@@ -750,7 +750,7 @@ button, input { font: inherit; color: inherit; border-radius: 0; }
   inset: 0;
   z-index: 30;
   display: grid;
-  grid-template-rows: var(--h) minmax(0, 1fr) auto auto;
+  grid-template-rows: var(--h) minmax(0, 1fr) auto auto auto;
   gap: 16px;
   padding: 16px var(--edge);
   background: var(--void);
@@ -765,6 +765,7 @@ button, input { font: inherit; color: inherit; border-radius: 0; }
 .splash-mark img { display: block; height: 40px; width: auto; transform: translateY(calc((0.5 - var(--mark-mid)) * 100%)); }
 
 .splash-art { position: relative; min-height: 0; }
+.splash-line { margin: 0; color: var(--bone); font: 400 var(--t-m)/1.2 var(--data); }
 .splash-go { justify-self: start; }
 /* the page's legal line, inside the splash grid */
 .splash-legal { margin: 0; padding: 0; }

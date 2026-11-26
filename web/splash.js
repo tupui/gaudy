@@ -59,7 +59,12 @@ export function createSplash({ art = {}, markSrc = './assets/gaudy.svg', pick = 
   const go = document.createElement('button');
   go.type = 'button';
   go.className = 'btn btn-acid btn-big splash-go';
-  go.textContent = 'ENTER THE DROP';
+  go.textContent = 'ENTER';
+
+  // the one line on the splash, the same as the link preview's
+  const line = document.createElement('p');
+  line.className = 'splash-line';
+  line.textContent = 'Dripping acid on chain';
 
   const legal = document.createElement('p');
   legal.className = 'legal splash-legal';
@@ -77,7 +82,7 @@ export function createSplash({ art = {}, markSrc = './assets/gaudy.svg', pick = 
   });
 
   el.append(head, stage);
-  if (!card) el.append(go, legal);
+  if (!card) el.append(line, go, legal);
   document.body.append(el);
 
   // ── state ───────────────────────────────────────────────────────────────
