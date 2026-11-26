@@ -1,0 +1,17 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "web-mock",
+      "runtimeExecutable": "bun",
+      "runtimeArgs": ["run", "--cwd", "web", "dev"],
+      "port": 8642
+    },
+    {
+      "name": "brand",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": ["-m", "http.server", "8651", "--bind", "127.0.0.1", "--directory", "brand"],
+      "port": 8651
+    }
+  ]
+}

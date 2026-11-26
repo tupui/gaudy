@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#050604">
+<title>GAUDY splash</title>
+<link rel="icon" href="../gaudy-1-symbol.svg" type="image/svg+xml">
+<link rel="preload" href="../fonts/rubik-mono-one-400.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../fonts/anonymous-pro-400.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="painter.webp" as="image">
+<!-- the gate, exactly as it goes in web/index.html's <head> -->
+<script>
+(() => {
+  const q = new URLSearchParams(location.search);
+  const d = document.documentElement;
+  if (q.has('card')) { d.dataset.splash = 'card'; return; }
+  let seen = null;
+  try { seen = localStorage.getItem('gaudy.entered'); } catch {}
+  if (q.has('splash') || !seen) d.dataset.splash = 'on';
+})();
+</script>
+<style>
+/* The parts of web/theme.css the splash uses, so the study stands alone. */
+@font-face { font-family: 'Rubik Mono One'; font-weight: 400; font-display: swap; src: url(../fonts/rubik-mono-one-400.woff2) format('woff2'); }
+@font-face { font-family: 'Anonymous Pro'; font-weight: 400; font-display: swap; src: url(../fonts/anonymous-pro-400.woff2) format('woff2'); }
+@font-face { font-family: 'Anonymous Pro'; font-weight: 700; font-display: swap; src: url(../fonts/anonymous-pro-700.woff2) format('woff2'); }
+:root {
+  --void: #050604; --sludge: #10140B; --rot: #2A3320; --ash: #7C886F;
+  --bone: #EEF3E2; --acid: #C6FF1A; --hazard: #FF5A1F;
+  --display: 'Rubik Mono One', 'Arial Black', Impact, sans-serif;
+  --data: 'Anonymous Pro', ui-monospace, Menlo, monospace;
+  --adv-display: 0.85;
+  --h: 52px; --b: 2px; --t-s: 13px; --t-m: 24px;
+  --gutter: clamp(16px, 4vw, 48px);
+  --column: 960px;
+  --edge: max(var(--gutter), calc((100% - var(--column)) / 2));
+  --speed: 0.16s;
+}
+*, *::before, *::after { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { height: 100%; }
+body { margin: 0; background: var(--void); color: var(--bone); font: 400 var(--t-s)/1.5 var(--data); font-variant-numeric: tabular-nums; }
+body::after {
+  content: ''; position: fixed; inset: 0; z-index: 100; pointer-events: none; opacity: 0.07;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 1.4 -.35'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+button { font: inherit; color: inherit; border-radius: 0; }
+:focus-visible { outline: var(--b) solid var(--acid); outline-offset: 3px; }
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  height: var(--h); padding: 0 16px; border: var(--b) solid var(--bone); background: none; color: var(--bone);
+  font: 400 var(--t-s)/1 var(--display); white-space: nowrap; cursor: pointer;
+  transition: color var(--speed), border-color var(--speed), background-color var(--speed);
+}
+.btn:hover { border-color: var(--acid); color: var(--acid); }
+.btn:active { transform: translateY(2px); }
+.btn-acid { background: var(--acid); border-color: var(--acid); color: var(--void); }
+.btn-acid:hover { background: var(--void); }
+.btn-acid:focus-visible { outline-color: var(--bone); }
+.btn-big { height: 72px; padding: 0 48px; font-size: clamp(20px, 2.6vw, 32px); }
+
+/* study only: the drop from the mock, under everything */
+.drop { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; background: var(--void); }
+
+/* study only: its controls, folded away */
+.study { position: fixed; top: 8px; right: 8px; z-index: 50; background: var(--sludge); border: 1px solid var(--rot); color: var(--ash); font: 400 10px/1 var(--display); }
+.study summary { padding: 9px 10px; cursor: pointer; list-style: none; text-align: right; }
+.study summary::-webkit-details-marker { display: none; }
+.study nav { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; padding: 0 4px 4px; }
+.study button { height: 28px; padding: 0 8px; border: 1px solid var(--rot); background: none; color: var(--ash); font: inherit; cursor: pointer; }
+.study button:hover { color: var(--bone); border-color: var(--bone); }
+:root[data-splash='card'] .study, :root[data-splash='card'] .drop { display: none; }
+/* the splash hides and freezes everything else; the study's controls stay usable */
+:root[data-splash='on'] body > .study { visibility: visible; }
+</style>
+<link rel="stylesheet" href="splash.css">
+<link rel="stylesheet" href="painter.css">
+</head>
+<body>
+
+<iframe id="drop" class="drop" title="The drop"></iframe>
+
+<details class="study">
+  <summary>STUDY</summary>
+  <nav aria-label="Study controls">
+    <button type="button" id="st-sold">SELL IT</button>
+    <button type="button" id="st-down">SERVER DOWN</button>
+    <button type="button" id="st-replay">REPLAY AS NEW</button>
+  </nav>
+</details>
+
+<script type="module">
+import { createSplash, KEY } from './splash.js';
+import { painterArt } from './art-painter.js';
+
+// ── the splash, as app.js would create it ────────────────────────────────
+const drop = document.getElementById('drop');
+// the card renders alone: a live drop behind it never lets a headless browser settle
+if (document.documentElement.dataset.splash !== 'card') drop.src = 'http://localhost:8642/';
+let shown = null;
+const splash = createSplash({
+  art: painterArt({ src: 'painter.webp' }),
+  markSrc: 'gaudy.svg',
+  pick: (pool) => (shown = pool.reduce((a, h) => (!a || Number(h.price) > Number(a.price) ? h : a), null)),
+  onEnter: () => drop.focus(),
+  onGrab: (hit) => console.info('openStage', hit.address),
+});
+
+document.querySelector('.study').inert = false;
+
+// ── study only: a fake drop priced like web/mock.ts ──────────────────────
+const LEN = 56;
+const A32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+const rc = () => A32[(Math.random() * 32) | 0];
+let ids = 0;
+function fakeHit(spec) {
+  const a = ['G', 'ABCD'[(Math.random() * 4) | 0]];
+  for (let i = 2; i < LEN; i++) a.push(rc());
+  const words = [];
+  let score = 0;
+  for (const [word, start] of spec) {
+    for (let i = 0; i < word.length; i++) a[start + i] = word[i];
+    words.push({ word, start, len: word.length });
+    score += start === 0 ? 2 + 5 * (word.length - 2) : 5 * word.length;
+  }
+  const anchored = spec[0][1] === 0;
+  return { id: `h${++ids}`, kind: 'G', address: a.join(''), words, score, anchored, price: String(anchored ? score * 2 : score) };
+}
+const BURST = [[['PHANTOM', 2]], [['GALAXY', 0]], [['KRAKEN', 2]], [['DEGEN', 2]], [['VENOM', 3]], [['GAINS', 0]], [['TITAN', 2]]];
+const LATER = [[['COSMIC', 2]], [['BANDIT', 4]], [['CHROME', 2]], [['SHILL', 2]]];
+
+if (splash.up) {
+  let kps = 41_337_000;
+  setInterval(() => { kps += (Math.random() - 0.5) * 900_000; splash.rate(kps); }, 1000);
+  setTimeout(() => BURST.forEach((s) => splash.offer(fakeHit(s))), 180);
+  let k = 0;
+  setInterval(() => splash.offer(fakeHit(LATER[k++ % LATER.length])), 2600);
+}
+
+document.getElementById('st-sold').addEventListener('click', () => { if (shown) splash.gone(shown.address); });
+document.getElementById('st-down').addEventListener('click', () => splash.down());
+document.getElementById('st-replay').addEventListener('click', () => {
+  try { localStorage.removeItem(KEY); } catch {}
+  location.search = '';
+});
+</script>
+</body>
+</html>

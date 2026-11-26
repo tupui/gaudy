@@ -1,0 +1,29 @@
+[workspace]
+resolver = "3"
+members = ["crates/vanity", "crates/fast", "crates/server"]
+
+[workspace.package]
+edition = "2024"
+rust-version = "1.95"
+
+[workspace.dependencies]
+vanity = { path = "crates/vanity" }
+vanity-fast = { path = "crates/fast" }
+curve25519-dalek = { version = "5.0.0", default-features = false, features = ["alloc", "precomputed-tables", "zeroize"] }
+ed25519-dalek = { version = "3.0.0", features = ["hazmat"] }
+sha2 = "0.11"
+stellar-strkey = "1.0"
+stellar-xdr = { version = "30", default-features = false, features = ["std", "base64"] }
+getrandom = "0.3"
+zeroize = "1.8"
+thiserror = "2"
+hex = "0.4"
+
+[profile.release]
+codegen-units = 1
+lto = "thin"
+panic = "abort"
+
+[profile.bench]
+codegen-units = 1
+lto = "thin"

@@ -1,0 +1,8 @@
+{
+  "name": "stellar-vanity-scripts",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@stellar/stellar-sdk": "^17.4.0"
+  }
+}

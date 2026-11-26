@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#050604">
+<title>GAUDY</title>
+<meta name="description" content="GAUDY grinds Stellar addresses until they spell something. Hunt a word, or grab one from the feed.">
+<link rel="icon" href="./assets/icon.svg" type="image/svg+xml">
+<link rel="preload" href="./assets/fonts/rubik-mono-one-400.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="./assets/fonts/anonymous-pro-400.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="./theme.css">
+<script type="module" src="./app.js"></script>
+</head>
+<body data-mode="G">
+
+<svg width="0" height="0" class="sr" aria-hidden="true">
+  <symbol id="i-top" viewBox="0 0 10 10"><path d="M5 1l4.5 8h-9z"/></symbol>
+  <symbol id="i-x" viewBox="0 0 20 20"><path d="M4 2.6l6 6 6-6L17.4 4l-6 6 6 6-1.4 1.4-6-6-6 6L2.6 16l6-6-6-6z"/></symbol>
+  <symbol id="i-prev" viewBox="0 0 20 20"><path d="M13.5 2l2.1 2.1L9.7 10l5.9 5.9-2.1 2.1-8-8z"/></symbol>
+  <symbol id="i-next" viewBox="0 0 20 20"><path d="M6.5 2l8 8-8 8-2.1-2.1 5.9-5.9-5.9-5.9z"/></symbol>
+</svg>
+
+<header class="chrome">
+  <div class="bar">
+    <a class="mark" href="./"><img src="./assets/gaudy.svg" alt="GAUDY" width="116" height="40"></a>
+    <div class="mode mode-bar" role="group" aria-label="Address kind">
+      <button type="button" data-mode="G" aria-pressed="true" title="Accounts">G</button>
+      <button type="button" data-mode="C" aria-pressed="false" title="Contracts">C</button>
+    </div>
+    <p id="rate" class="rate"><b id="kps">–</b>/s</p>
+    <div class="acts">
+      <button id="pause" class="btn btn-pause" type="button" aria-pressed="false" aria-label="Pause feed" aria-keyshortcuts="Space">
+        <svg class="icon" viewBox="0 0 20 20" aria-hidden="true">
+          <path class="i-pause" d="M4 3h4v14H4zM12 3h4v14h-4z"/>
+          <path class="i-play" d="M5 3l12 7-12 7z"/>
+        </svg>
+      </button>
+      <button id="connect" class="btn" type="button">CONNECT</button>
+    </div>
+  </div>
+
+  <form id="hunt" class="hunt" autocomplete="off" novalidate>
+    <div class="hunt-line">
+      <div class="mode mode-hunt" role="group" aria-label="Address kind">
+        <button type="button" data-mode="G" aria-pressed="true" title="Accounts">G</button>
+        <button type="button" data-mode="C" aria-pressed="false" title="Contracts">C</button>
+      </div>
+      <input id="word" class="field field-word" spellcheck="false" autocapitalize="characters" maxlength="16" placeholder="HUNT A WORD" aria-label="Hunt a word" aria-describedby="hunt-msg">
+    </div>
+    <div id="deployer" class="deployer" hidden>
+      <div class="line">
+        <input id="deployer-input" class="field" spellcheck="false" autocapitalize="characters" maxlength="56" placeholder="DEPLOYER G… OR C…" aria-label="Deployer" aria-describedby="deployer-msg">
+        <button id="use-wallet" class="btn" type="button" hidden>USE WALLET</button>
+      </div>
+      <p id="deployer-msg" class="msg" aria-live="polite"></p>
+    </div>
+    <p id="hunt-msg" class="msg" aria-live="polite"></p>
+    <div id="chips" class="chips" role="group" aria-label="Where the word goes"></div>
+    <div id="hunting" class="hunting" hidden>
+      <span id="hunting-what" class="pattern"></span>
+      <span class="track"><span id="hunting-bar" class="track-fill"></span></span>
+      <span id="hunting-eta" class="meta"></span>
+      <button id="hunt-stop" class="btn-x" type="button" aria-label="Cancel the hunt"><svg aria-hidden="true"><use href="#i-x"/></svg></button>
+    </div>
+    <div id="found" class="found" hidden>
+      <p id="found-addr" class="found-addr"></p>
+      <div class="found-deal">
+        <p class="found-price"><span id="found-top" class="top" hidden title="From the top"><svg aria-hidden="true"><use href="#i-top"/></svg></span><span id="found-price"></span> XLM<span id="found-funding" class="plus" hidden></span></p>
+        <div id="pager" class="pager" role="group" aria-label="Finds" hidden>
+          <button id="found-newest" class="newest" type="button" hidden>NEWEST</button>
+          <button id="found-prev" class="btn-x" type="button" aria-label="Previous find"><svg aria-hidden="true"><use href="#i-prev"/></svg></button>
+          <span id="found-count" class="count" aria-live="polite"></span>
+          <button id="found-next" class="btn-x" type="button" aria-label="Next find"><svg aria-hidden="true"><use href="#i-next"/></svg></button>
+        </div>
+        <button id="found-grab" class="btn btn-acid" type="button">GRAB</button>
+        <button id="found-x" class="btn-x" type="button" aria-label="Dismiss"><svg aria-hidden="true"><use href="#i-x"/></svg></button>
+      </div>
+    </div>
+  </form>
+
+  <div id="frozen" class="frozen" hidden>
+    <p class="frozen-word">FROZEN</p>
+    <button id="missed" class="frozen-count" type="button" aria-keyshortcuts="Space"><b id="missed-n">+0</b><span>WHILE YOU LOOKED</span></button>
+  </div>
+</header>
+
+<main class="feed-wrap">
+  <p id="feed-down" class="feed-down" hidden></p>
+  <ol id="feed" class="feed" aria-label="Live addresses"></ol>
+  <div id="feed-empty" class="feed-empty" hidden>
+    <p id="empty-big" class="empty-big"></p>
+  </div>
+</main>
+
+<footer class="legal">
+  <a href="./legal/impressum.html">Impressum</a><span aria-hidden="true">·</span><a href="./legal/privacy.html">Privacy</a><span aria-hidden="true">·</span><a href="./legal/terms.html">Terms</a>
+</footer>
+
+<section id="stage" class="stage" hidden role="dialog" aria-modal="true" aria-labelledby="hero">
+  <div class="stage-top">
+    <button id="stage-back" class="btn" type="button">FEED</button>
+    <span id="stage-wallet" class="stage-wallet"></span>
+  </div>
+
+  <div class="hero-wrap">
+    <h1 id="hero" class="hero" tabindex="-1"></h1>
+    <p id="stamp" class="stamp" hidden></p>
+  </div>
+
+  <div id="deal" class="deal">
+    <p class="price"><span id="top" class="top" hidden title="From the top"><svg aria-hidden="true"><use href="#i-top"/></svg></span><span id="price"></span><small>XLM</small><small id="funding" class="plus" hidden></small></p>
+    <button id="act" class="btn btn-acid btn-big" type="button">GRAB</button>
+    <p class="deal-status"><span id="clock" class="clock"></span><span id="status" aria-live="polite"></span></p>
+  </div>
+
+  <div id="lost" class="lost" hidden>
+    <p id="lost-why" class="lost-why"></p>
+    <p id="lost-detail" class="lost-detail"></p>
+    <div class="lost-act">
+      <button id="lost-retry" class="btn btn-acid" type="button" hidden>GRAB AGAIN</button>
+      <button id="lost-back" class="btn" type="button">BACK TO THE FEED</button>
+    </div>
+  </div>
+
+  <dl id="yours" class="yours" hidden></dl>
+  <div id="yours-act" class="yours-act" hidden>
+    <button id="print" class="btn" type="button">RECEIPT</button>
+  </div>
+</section>
+
+<!-- Printed, never shown: RECEIPT fills it and prints, and print hides the rest. -->
+<article id="receipt" class="receipt" hidden>
+  <p class="rc-mark">GAUDY</p>
+  <h2 class="rc-title">RECEIPT</h2>
+  <div id="rc-seller" class="rc-seller"></div>
+  <dl id="rc-lines" class="rc-lines"></dl>
+</article>
+
+</body>
+</html>
