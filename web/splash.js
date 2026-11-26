@@ -12,10 +12,9 @@
  *   show(hit | null)  the hit the splash presents, or none yet
  *   sold(hit)         the presented hit was sold or dumped
  *   rate(kps)         keys per second
- *   down()            /config failed: stop moving
  *   stop()            the splash is gone: clear timers
  *
- * app.js feeds it from its own handlers: offer, rate, gone, down. Nothing
+ * app.js feeds it from its own handlers: offer, rate, gone. Nothing
  * here waits on the network. Styles are in theme.css, under "the splash".
  */
 
@@ -28,7 +27,7 @@ const LEGAL = [
   ['Terms', './legal/terms.html'],
 ];
 
-const NOOP = { up: false, card: false, offer() {}, rate() {}, gone() {}, down() {}, enter() {} };
+const NOOP = { up: false, card: false, offer() {}, rate() {}, gone() {}, enter() {} };
 
 /** The priciest hit of a burst: the replay sends the shop's best first. */
 const byPrice = (pool) => pool.reduce((a, h) => (!a || Number(h.price) > Number(a.price) ? h : a), null);
@@ -88,7 +87,6 @@ export function createSplash({ art = {}, markSrc = './assets/gaudy.svg', pick = 
   let hit = null;
   let pool = [];
   let picking = false;
-  let isDown = false;
   const timers = new Set();
   const later = (fn, ms) => {
     const t = setTimeout(() => { timers.delete(t); fn(); }, ms);
@@ -97,7 +95,6 @@ export function createSplash({ art = {}, markSrc = './assets/gaudy.svg', pick = 
   const shown = () => el.classList.add('is-shown');
 
   const present = (h) => {
-    if (isDown) return;
     hit = h ?? null;
     art.show?.(hit);
     shown();
@@ -105,7 +102,7 @@ export function createSplash({ art = {}, markSrc = './assets/gaudy.svg', pick = 
 
   // ── what the page feeds in ──────────────────────────────────────────────
   api.offer = (h) => {
-    if (!api.up || isDown || card) return;
+    if (!api.up || card) return;
     art.offer?.(h);
     pool.push(h);
     if (pool.length > 24) pool.shift();
@@ -117,7 +114,7 @@ export function createSplash({ art = {}, markSrc = './assets/gaudy.svg', pick = 
   };
 
   api.rate = (kps) => {
-    if (api.up && !isDown && !card && Number.isFinite(kps)) art.rate?.(kps);
+    if (api.up && !card && Number.isFinite(kps)) art.rate?.(kps);
   };
 
   /** Sold or dumped, for everyone: the art marks it, then the next one goes up. */
@@ -129,24 +126,12 @@ export function createSplash({ art = {}, markSrc = './assets/gaudy.svg', pick = 
     later(() => { if (hit === sold) present(pick(pool)); }, 2200);
   };
 
-  /** /config failed: no pretty screen in front of a dead shop. */
-  api.down = () => {
-    if (!api.up) return;
-    isDown = true;
-    for (const t of timers) clearTimeout(t);
-    timers.clear();
-    art.down?.();
-    go.textContent = 'RELOAD';
-    shown();
-  };
-
   // ── the one way out ─────────────────────────────────────────────────────
   const others = [...document.body.children].filter((n) => n !== el);
   let grabbing = null;
 
   api.enter = () => {
     if (!api.up || card) return;
-    if (isDown) { location.reload(); return; }
     api.up = false;
     try { localStorage.setItem(KEY, String(Date.now())); } catch {}
     for (const t of timers) clearTimeout(t);
@@ -180,7 +165,7 @@ export function createSplash({ art = {}, markSrc = './assets/gaudy.svg', pick = 
     enter: api.enter,
     /** The art's hit was clicked: lift the curtain and open the grab for it. */
     grab(h) {
-      if (!h || isDown) return;
+      if (!h) return;
       grabbing = h;
       api.enter();
     },

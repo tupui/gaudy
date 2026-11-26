@@ -1356,7 +1356,6 @@ async function boot() {
     el.word.maxLength = limits().maxPrefix;
   } catch {
     setEmpty('SERVER DOWN');
-    splash.down();
     return;
   }
   openFeed();

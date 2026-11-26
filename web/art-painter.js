@@ -117,12 +117,6 @@ export function painterArt({ src = './assets/painter.webp' } = {}) {
       cost.textContent = 'SOLD';
     },
 
-    // no grinder, no find: the painter stands alone
-    down() {
-      clearInterval(timer);
-      if (poster) poster.hidden = true;
-    },
-
     stop() { clearInterval(timer); },
   };
 }
