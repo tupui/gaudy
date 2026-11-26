@@ -816,7 +816,8 @@ button, input { font: inherit; color: inherit; border-radius: 0; }
   word-break: break-all;
 }
 .painter-addr .w { color: var(--acid); }
-.painter-addr .spin { color: var(--rot); }
+/* a real key tried before the hit, or the part of it the hit has not typed over yet */
+.painter-addr .try { color: var(--rot); }
 .painter-hit:hover:not(:disabled) .painter-addr { color: var(--ash); }
 .painter-hit:hover:not(:disabled) .painter-addr .w { color: var(--acid); }
 .painter-cost { color: var(--ash); }

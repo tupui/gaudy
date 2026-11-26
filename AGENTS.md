@@ -19,7 +19,7 @@ GAUDY: vanity Stellar addresses sold as a live drop. The server grinds, and the 
 - `crates/fast`: the fast `G` kernel, a batched affine walk on fiat-crypto field ops, tested against `g_ref`.
 - `crates/server`: the binary `vanity` (axum, Stellar RPC, SQLite for finished orders).
 - `web/`: one static page (vanilla JS, one CSS), served by the server. `web/mock.ts` serves it on fake data.
-  - `splash.js`, `art-painter.js`: the splash a stranger sees once, GAUDY the melted painter in front of the drop. A gate in `index.html`'s `<head>` decides before the first paint (`localStorage` `gaudy.entered`; `?splash` forces it, `?card` renders the 1200×630 social card, `assets/card.png`). app.js feeds it `offer`, `rate` and `gone`; it has no failure state of its own, the drop shows those; while it is up it holds the keyboard and makes the rest of the page inert.
+  - `splash.js`, `art-painter.js`: the splash every load opens on, GAUDY the melted painter in front of the drop. A gate in `index.html`'s `<head>` sets it up before the first paint (`?card` renders the 1200×630 social card, `assets/card.png`). It shows only real data: live hits, and before one arrives, real addresses from keys the browser makes and discards (WebCrypto Ed25519), or nothing where that is missing. app.js feeds it `offer`, `rate` and `gone`; it has no failure state of its own, the drop shows those; while it is up it holds the keyboard and makes the rest of the page inert.
 - `words/degen.txt`: the bundled word list.
 
 ## Measured

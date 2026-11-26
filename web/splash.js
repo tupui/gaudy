@@ -1,9 +1,9 @@
 /**
  * The splash in front of the drop.
  *
- * A stranger sees it once. The drop boots and streams underneath from the
- * first paint; the splash lifts like a curtain onto it. A returning buyer never
- * sees it, `?splash` forces it, `?card` renders the 1200×630 social card.
+ * Every load opens on it, a reload too. The drop boots and streams underneath
+ * from the first paint; the splash lifts like a curtain onto it. `?card`
+ * renders the 1200×630 social card.
  *
  * The flow lives here; the picture is an `art` object, any of whose methods
  * may be left out:
@@ -17,8 +17,6 @@
  * app.js feeds it from its own handlers: offer, rate, gone. Nothing
  * here waits on the network. Styles are in theme.css, under "the splash".
  */
-
-export const KEY = 'gaudy.entered';
 
 // the page's own legal line: the Impressum has to be reachable from every page a visitor lands on
 const LEGAL = [
@@ -133,7 +131,6 @@ export function createSplash({ art = {}, markSrc = './assets/gaudy.svg', pick = 
   api.enter = () => {
     if (!api.up || card) return;
     api.up = false;
-    try { localStorage.setItem(KEY, String(Date.now())); } catch {}
     for (const t of timers) clearTimeout(t);
     timers.clear();
     art.stop?.();

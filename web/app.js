@@ -1361,8 +1361,8 @@ async function boot() {
   openFeed();
 }
 
-// A stranger's first visit: GAUDY in front of the drop, which boots underneath.
-// For a returning buyer this is a no-op; ?card renders the social card alone.
+// Every load opens on GAUDY in front of the drop, which boots underneath;
+// ?card renders the social card alone.
 const splash = createSplash({
   art: painterArt({ src: './assets/painter.webp' }),
   onGrab: (hit) => openStage(hit, null),
