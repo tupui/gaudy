@@ -119,6 +119,10 @@ letters. The old `PRICE_TABLE`, keyed by bits, is refused at start with a
 message on how to convert it. All settings are described in
 [docs/operating.md](docs/operating.md).
 
+The page is published on Radicle Pages, at <https://gaudy.dev>, from the
+`pages` branch, which holds only the static files. `make deploy-pages`
+publishes the committed `web/`, and `make live` checks the site serves it.
+
 ## How the grinding works
 
 Each character of an address carries 5 bits, except the second one, which
@@ -186,7 +190,8 @@ and `make bench`. The page can also run alone on fake data, see
 - `crates/server`: the `vanity` binary, which serves the page and the API.
 - `web/`: the page, in plain JavaScript and one stylesheet.
 - `words/degen.txt`: the words the feed looks for.
-- `brand/`: name and logo studies.
+- `brand/`: the logo's originals and their generator (`src/`), and the splash
+  in front of the page with its art (`splash/`).
 
 ## Status
 

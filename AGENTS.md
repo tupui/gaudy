@@ -73,4 +73,8 @@ make lint        # clippy and rustfmt --check
 make bench       # kernel throughput
 make serve       # the server on testnet, from .env
 make smoke       # testnet end to end
+make deploy-pages  # publish web/ on Radicle Pages (gaudy.dev), from the pages worktree
+make live        # whether gaudy.dev serves the pages branch
 ```
+
+The `pages` branch holds only the static allowlist, never the source. `make pages-init` made it once. The page still calls its API at the same origin, so on Radicle Pages it shows SERVER DOWN until it has a backend.
