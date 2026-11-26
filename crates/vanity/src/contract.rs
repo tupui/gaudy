@@ -6,10 +6,6 @@
 //! and pays one compression per candidate.
 
 use sha2::{Digest, Sha256, block_api::compress256};
-use stellar_xdr::{
-    AccountId, ContractId, ContractIdPreimage, ContractIdPreimageFromAddress, Hash, HashIdPreimage,
-    HashIdPreimageContractId, Limits, PublicKey, ScAddress, Uint256, WriteXdr,
-};
 
 use crate::grind::{Hit, Matcher, Secret, Walker};
 use crate::layout::{self, Kind};
@@ -63,8 +59,19 @@ pub fn preimage(network_id: &[u8; 32], deployer: &Deployer, salt: &[u8; 32]) -> 
     out
 }
 
-/// The contract id built with `stellar-xdr`: the slow, obvious path.
+/// The contract id: SHA-256 of the whole [`preimage`], without the kernel's
+/// midstate. [`crate::grind::verify`] re-derives every salt with it.
+pub fn contract_id(network_id: &[u8; 32], deployer: &Deployer, salt: &[u8; 32]) -> [u8; 32] {
+    Sha256::digest(preimage(network_id, deployer, salt)).into()
+}
+
+/// The contract id built with `stellar-xdr`, for tests: the reference.
+#[cfg(test)]
 pub fn contract_id_xdr(network_id: &[u8; 32], deployer: &Deployer, salt: &[u8; 32]) -> [u8; 32] {
+    use stellar_xdr::{
+        AccountId, ContractId, ContractIdPreimage, ContractIdPreimageFromAddress, Hash, HashIdPreimage,
+        HashIdPreimageContractId, Limits, PublicKey, ScAddress, Uint256, WriteXdr,
+    };
     let address = match deployer {
         Deployer::Account(key) => ScAddress::Account(AccountId(PublicKey::PublicKeyTypeEd25519(Uint256(*key)))),
         Deployer::Contract(id) => ScAddress::Contract(ContractId(Hash(*id))),

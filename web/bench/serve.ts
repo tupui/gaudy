@@ -1,6 +1,6 @@
 /**
  * Serves the bench on every interface, so a phone on the same network can
- * open it: only /bench/ and /src/grind/ under web/. A run posts its results
+ * open it: only /bench/, /src/ and /pkg/ under web/. A run posts its results
  * to /bench/report; they are printed and appended to target/bench-web.jsonl.
  *
  *   make bench-web      http://localhost:8643/bench/?auto
@@ -32,7 +32,7 @@ Bun.serve({
     let path = normalize(decodeURIComponent(url.pathname));
     if (path === '/bench' || path === '/') path = '/bench/';
     if (path.endsWith('/')) path += 'index.html';
-    const allowed = path.startsWith('/bench/') || path.startsWith('/src/grind/');
+    const allowed = path.startsWith('/bench/') || path.startsWith('/src/') || path.startsWith('/pkg/');
     const file = Bun.file(join(web, path));
     if (!allowed || path.includes('..') || !(await file.exists())) return new Response('not found', { status: 404 });
     return new Response(file, {

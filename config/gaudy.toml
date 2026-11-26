@@ -69,7 +69,6 @@ rpc = [
   "https://mainnet.sorobanrpc.com",
   "https://rpc.lightsail.network",
   "https://soroban-rpc.mainnet.stellar.gateway.fm",
-  "https://stellar.api.onfinality.io/public",
   "https://rpc.ankr.com/stellar_soroban",
 ]
 horizon = "https://horizon.stellar.org"

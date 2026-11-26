@@ -1,13 +1,14 @@
-// One grinder: a WebAssembly instance that runs batches until told to stop.
-// It yields to its event loop between chunks of about 20 ms, so `stop` lands
-// fast, and reports what it tried every SLICE_MS.
+// One grinder: an engine of the browser module that grinds until told to
+// stop, and sells its own finds. Finds leave it as handles only. It yields to
+// its event loop about every 20 ms, so messages land fast, and reports what it
+// tried and found every SLICE_MS.
 
 import { SLICE_MS } from './protocol.js';
 
 let glue = null;
-let memory = null;
-let bench = null;
+let engine = null;
 let running = false;
+let generation = 0;
 
 // A zero-delay yield: nested setTimeout is clamped to 4 ms, a message is not.
 const channel = new MessageChannel();
@@ -19,49 +20,66 @@ const breathe = () =>
 
 self.onmessage = async ({ data }) => {
   try {
-    if (data.type === 'init') {
-      const t0 = performance.now();
-      glue = await import(data.glue);
-      memory = glue.initSync({ module: data.module }).memory;
-      self.postMessage({ type: 'ready', build: glue.build(), ms: performance.now() - t0 });
-    } else if (data.type === 'start') {
-      await start(data);
-    } else if (data.type === 'stop') {
-      running = false;
-    } else if (data.type === 'close') {
-      running = false;
-      bench?.free();
-      self.close();
+    switch (data.type) {
+      case 'init': {
+        const t0 = performance.now();
+        glue = await import(data.glue);
+        glue.initSync({ module: data.module });
+        self.postMessage({ type: 'ready', build: glue.build(), ms: performance.now() - t0 });
+        break;
+      }
+      case 'start':
+        engine?.free();
+        engine = new glue.Engine(data.kind, data.deployer);
+        loop();
+        break;
+      case 'hunts':
+        engine?.setHunts(data.hunts);
+        break;
+      case 'stop':
+        running = false;
+        break;
+      case 'forget':
+        engine?.forget(data.handle);
+        break;
+      case 'sell':
+        try {
+          self.postMessage({ id: data.id, value: engine[data.method](...data.args) });
+        } catch (error) {
+          self.postMessage({ id: data.id, error: String(error?.message ?? error) });
+        }
+        break;
+      case 'close':
+        running = false;
+        engine?.free();
+        self.close();
+        break;
     }
   } catch (error) {
     self.postMessage({ type: 'fault', message: String(error?.message ?? error) });
   }
 };
 
-async function start({ kernel, index }) {
-  running = false;
-  await breathe();
-  bench?.free();
-  const t0 = performance.now();
-  bench = new glue.Bench(kernel, index);
-  self.postMessage({ type: 'started', setupMs: performance.now() - t0, memory: memory.buffer.byteLength });
-
+async function loop() {
+  const mine = ++generation;
   running = true;
   let batches = 1;
   let tried = 0;
-  let found = bench.found();
+  let finds = [];
   let since = performance.now();
-  while (running) {
+  while (running && mine === generation) {
     const c0 = performance.now();
-    tried += bench.run(batches);
+    const slice = engine.grind(batches);
+    tried += slice.tried;
+    finds = finds.concat(slice.finds);
     const took = performance.now() - c0;
     if (took < 10) batches *= 2;
     else if (took > 40 && batches > 1) batches >>= 1;
     const now = performance.now();
     if (now - since >= SLICE_MS) {
-      self.postMessage({ type: 'slice', tried, ms: now - since, found: bench.found() - found });
+      self.postMessage({ type: 'slice', tried, ms: now - since, finds });
       tried = 0;
-      found = bench.found();
+      finds = [];
       since = now;
     }
     await breathe();

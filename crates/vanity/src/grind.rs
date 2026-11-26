@@ -229,7 +229,7 @@ pub fn verify(hit: &Hit, matcher: &dyn Matcher) -> bool {
             Kind::Contract,
         ) => {
             if matcher.scope().is_some_and(|scope| scope != (*deployer, *network_id))
-                || contract::contract_id_xdr(network_id, deployer, salt) != hit.payload
+                || contract::contract_id(network_id, deployer, salt) != hit.payload
             {
                 return false;
             }

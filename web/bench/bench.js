@@ -32,7 +32,12 @@ async function gzipped(url) {
 }
 
 async function openPool(build, count = size) {
-  const pool = await createPool({ wasmUrl: pkg(build, 'gaudy_bg.wasm'), glueUrl: pkg(build, 'gaudy.js'), size: count });
+  const pool = await createPool({
+    wasmUrl: pkg(build, 'gaudy_bg.wasm'),
+    glueUrl: pkg(build, 'gaudy.js'),
+    worker: new URL('./worker.js', import.meta.url),
+    size: count,
+  });
   const ready = await pool.ready;
   return { pool, readyMs: Math.max(...ready.map((r) => r.ms)), label: ready[0].build };
 }

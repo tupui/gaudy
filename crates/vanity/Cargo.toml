@@ -17,6 +17,11 @@ thiserror.workspace = true
 hex.workspace = true
 chacha20poly1305.workspace = true
 
+[features]
+# dalek's precomputed basepoint table: faster key setup, 30 KB more. Native
+# builds turn it on; the browser module, which sets up a key per find, doesn't.
+precomputed = ["curve25519-dalek/precomputed-tables"]
+
 # build.rs compiles config/gaudy.toml and the word lists into `vanity::site`.
 [build-dependencies]
 serde = { version = "1", features = ["derive"] }

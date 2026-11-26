@@ -1,4 +1,4 @@
-.PHONY: test lint bench web wasm-bench bench-web
+.PHONY: test lint bench web wasm wasm-bench bench-web probe smoke
 
 # GAUDY_NETWORK picks the network a build compiles in: testnet unless .env
 # says mainnet. Deployed builds are always mainnet.
@@ -27,9 +27,9 @@ wasm_features := --enable-bulk-memory --enable-multivalue --enable-mutable-globa
 
 wasm-bench:
 	@for b in $(wasm_builds); do \
-		flags='--cfg getrandom_backend="wasm_js"'; opt="$(wasm_features)"; feat=""; \
+		flags='--cfg getrandom_backend="wasm_js"'; opt="$(wasm_features)"; feat="--features bench"; \
 		case $$b in *-simd) flags="$$flags -C target-feature=+simd128"; opt="$$opt --enable-simd";; esac; \
-		case $$b in field32*) feat="--features field32";; esac; \
+		case $$b in field32*) feat="--features bench,field32";; esac; \
 		RUSTFLAGS="$$flags" cargo build -q --release --target wasm32-unknown-unknown -p gaudy-web $$feat \
 			--target-dir target/wasm-$$b || exit 1; \
 		wasm-bindgen --target web --no-typescript --out-name gaudy --out-dir web/bench/pkg/$$b \
@@ -38,6 +38,16 @@ wasm-bench:
 		printf '%-14s %7d bytes, %6d gzipped\n' $$b $$(wc -c < web/bench/pkg/$$b/gaudy_bg.wasm) \
 			$$(gzip -9c web/bench/pkg/$$b/gaudy_bg.wasm | wc -c); \
 	done
+
+# The shipped module: 32-bit limbs and SIMD128, into web/pkg/ for the page,
+# its workers and the Node smoke test.
+wasm:
+	RUSTFLAGS='--cfg getrandom_backend="wasm_js" -C target-feature=+simd128' cargo build -q --release \
+		--target wasm32-unknown-unknown -p gaudy-web --features field32 --target-dir target/wasm-field32-simd
+	wasm-bindgen --target web --no-typescript --out-name gaudy --out-dir web/pkg \
+		target/wasm-field32-simd/wasm32-unknown-unknown/release/gaudy_web.wasm
+	wasm-opt -O3 $(wasm_features) --enable-simd web/pkg/gaudy_bg.wasm -o web/pkg/gaudy_bg.wasm
+	@printf 'web/pkg/gaudy_bg.wasm %d bytes, %d gzipped\n' $$(wc -c < web/pkg/gaudy_bg.wasm) $$(gzip -9c web/pkg/gaudy_bg.wasm | wc -c)
 
 # The bench page on every interface, so a phone on the same network can run it.
 bench-web: wasm-bench
@@ -78,3 +88,12 @@ live:
 	@curl -fsS $(site)app.js | cmp -s - $(pages_dir)/app.js \
 		&& curl -fsS $(site)dist/wallet.js | cmp -s - $(pages_dir)/dist/wallet.js \
 		&& echo "live is the pages branch" || { echo "live differs from the pages branch"; exit 1; }
+
+# Every RPC, Horizon and Kraken endpoint the page calls, before a deploy.
+probe:
+	cd scripts && bun install && bun probe-rpc.ts
+
+# Real sales on testnet through the module and the page's sale code, with a
+# throwaway friendbot wallet.
+smoke: wasm
+	cd scripts && bun install && bun smoke.ts

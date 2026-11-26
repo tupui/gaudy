@@ -26,6 +26,11 @@ use crate::site::{self, Network};
 /// only bounds memory if it doesn't.
 pub const KEEP: usize = 1024;
 
+/// The most finds one [`Engine::grind`] reports. A hunt of a letter or two
+/// matches a large share of all keys; the rest of a call's hits are dropped
+/// unverified, secrets included.
+pub const FINDS_PER_CALL: usize = 16;
+
 #[derive(Debug, Error, PartialEq, Eq)]
 pub enum EngineError {
     #[error("the find is gone")]
@@ -122,8 +127,8 @@ impl Engine {
         Ok(())
     }
 
-    /// Runs `batches` batches. Returns the candidates tried and every find
-    /// that passed [`verify`], each under a new handle.
+    /// Runs `batches` batches. Returns the candidates tried and up to
+    /// [`FINDS_PER_CALL`] finds that passed [`verify`], each under a new handle.
     pub fn grind(&mut self, batches: u32) -> (u64, Vec<Find>) {
         let mut tried = 0;
         for _ in 0..batches {
@@ -131,6 +136,9 @@ impl Engine {
         }
         let mut finds = Vec::new();
         for hit in std::mem::take(&mut self.hits) {
+            if finds.len() == FINDS_PER_CALL {
+                break;
+            }
             if !verify(&hit, &self.target) {
                 continue;
             }

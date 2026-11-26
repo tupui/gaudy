@@ -30,7 +30,11 @@ The product is moving from a server to a static site where the browser grinds, p
 - `crates/cli`: `gaudy`, the operator's command line: `grind`, `quote`, `rates`.
 - `crates/server`: the retired server (axum, Stellar RPC, SQLite), out of the workspace.
 - `web/`: the page (vanilla JS, one CSS). `web/mock.ts` serves the old page on fake data.
-  - `src/grind/`: the worker pool and its protocol; `bench/`: the speed bench (`make bench-web`), see `docs/browser.md`.
+  - `pkg/`: the shipped module (`make wasm`, not committed): 32-bit limbs and SIMD128, about 140 KB gzipped.
+  - `src/grind/`: the engine workers (`worker.js`), their pool and protocol, and `grinder.js`, which merges their slices and gives each find the engine that sells it.
+  - `src/net/`: every network call. `cache.js` (lazy, single-flight, TTL, backoff), `rpc.js` (failover), `stellar.js` (ledger, account, existence, submit, wait), `horizon.js` (a wallet's payments of the last year), `bytes.js`.
+  - `src/sale/`: `account.js` and `contract.js`, the two sales; `escrows.js`, pending `C` salts in IndexedDB; `purchases.js`, a wallet's sales from Horizon; `receipt.js`, a receipt priced on click (Reflector under 18 h, Kraken after).
+  - `bench/`: the speed bench (`make bench-web`, see `docs/browser.md`) and `engine.html`, a check of the engine workers.
   - `splash.js`, `art-painter.js`: the splash every load opens on, GAUDY the melted painter in front of the drop. A gate in `index.html`'s `<head>` sets it up before the first paint (`?card` renders the 1200×630 social card, `assets/card.png`). It shows only real data: live hits, and before one arrives, real addresses from keys the browser makes and discards (WebCrypto Ed25519), or nothing where that is missing. app.js feeds it `offer`, `rate` and `gone`; it has no failure state of its own, the drop shows those; while it is up it holds the keyboard and makes the rest of the page inert.
 
 ## Pricing
@@ -91,6 +95,9 @@ Config is in `.env.example`; `docs/` holds the human-readable docs. Defaults: `M
 make test        # cargo test for the workspace
 make lint        # clippy and rustfmt --check
 make bench       # native kernel throughput
+make wasm        # the shipped module into web/pkg/
+make smoke       # real G and C sales on testnet through the module and the page's sale code
+make probe       # every RPC, Horizon and Kraken endpoint: CORS and each method, before a deploy
 make wasm-bench  # the browser module in its four builds, sizes printed
 make bench-web   # the browser bench on every interface, for phones too (docs/browser.md)
 make deploy-pages  # publish web/ on Radicle Pages (gaudy.dev), from the pages worktree
@@ -100,6 +107,6 @@ cargo run --release -p gaudy-cli -- rates                # finds per minute by t
 cargo run --release -p gaudy-cli -- grind --kind g --prefix GDEGEN
 ```
 
-The server's `make serve` and `make smoke` are gone with it: `git checkout server-baseline` runs the old product, and phase 3 brings the smoke test back on the browser module.
+The server's `make serve` is gone with it: `git checkout server-baseline` runs the old product.
 
 The `pages` branch holds only the static allowlist, never the source. `make pages-init` made it once. The page still calls its API at the same origin, so on Radicle Pages it shows SERVER DOWN until it has a backend.

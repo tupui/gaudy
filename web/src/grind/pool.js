@@ -1,6 +1,8 @@
-// A pool of grinder workers sharing one compiled module. The module is
-// fetched and compiled once, then posted to every worker: there is no
-// SharedArrayBuffer on the host, so each worker has its own instance.
+// A pool of workers sharing one compiled module. The module is fetched and
+// compiled once, then posted to every worker: the host sends no COOP/COEP
+// headers, so there is no SharedArrayBuffer and each worker has its own
+// instance. `request` sends one message and resolves with the worker's reply
+// carrying the same `id`.
 
 export function poolSize() {
   const cores = navigator.hardwareConcurrency || 2;
@@ -8,23 +10,32 @@ export function poolSize() {
   return Math.max(1, Math.min(cores - 1, phone ? 4 : 8));
 }
 
-export async function createPool({ wasmUrl, glueUrl, size = poolSize() }) {
+export async function createPool({ wasmUrl, glueUrl, worker = new URL('./worker.js', import.meta.url), size = poolSize() }) {
   const module = await WebAssembly.compileStreaming(fetch(wasmUrl));
   const listeners = new Set();
-  const workers = Array.from({ length: size }, () => new Worker(new URL('./worker.js', import.meta.url), { type: 'module' }));
+  const waiting = new Map();
+  let next = 0;
+  const workers = Array.from({ length: size }, () => new Worker(worker, { type: 'module' }));
 
   const ready = Promise.all(
     workers.map(
-      (worker, i) =>
+      (w, i) =>
         new Promise((resolve, reject) => {
           const t0 = performance.now();
-          worker.onmessage = ({ data }) => {
+          w.onmessage = ({ data }) => {
             if (data.type === 'ready') resolve({ build: data.build, ms: performance.now() - t0 });
-            else if (data.type === 'fault') reject(new Error(data.message));
+            else if (data.type === 'fault' && !waiting.size) reject(new Error(data.message));
+            if (data.id !== undefined && waiting.has(data.id)) {
+              const { resolve: done, reject: fail } = waiting.get(data.id);
+              waiting.delete(data.id);
+              if (data.error) fail(new Error(data.error));
+              else done(data.value);
+              return;
+            }
             for (const listener of listeners) listener(i, data);
           };
-          worker.onerror = (event) => reject(new Error(event.message));
-          worker.postMessage({ type: 'init', module, glue: glueUrl });
+          w.onerror = (event) => reject(new Error(event.message));
+          w.postMessage({ type: 'init', module, glue: glueUrl });
         }),
     ),
   );
@@ -36,14 +47,28 @@ export async function createPool({ wasmUrl, glueUrl, size = poolSize() }) {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
-    start(job, count = size) {
-      workers.forEach((worker, i) => worker.postMessage(i < count ? { type: 'start', ...job } : { type: 'stop' }));
+    /** Sends `message` to every worker, or to the first `count`; the others stop. */
+    start(message, count = size) {
+      workers.forEach((w, i) => w.postMessage(i < count ? { type: 'start', ...message } : { type: 'stop' }));
+    },
+    post(i, message) {
+      workers[i].postMessage(message);
+    },
+    broadcast(message) {
+      for (const w of workers) w.postMessage(message);
+    },
+    request(i, message) {
+      const id = ++next;
+      return new Promise((resolve, reject) => {
+        waiting.set(id, { resolve, reject });
+        workers[i].postMessage({ ...message, id });
+      });
     },
     stop() {
-      for (const worker of workers) worker.postMessage({ type: 'stop' });
+      for (const w of workers) w.postMessage({ type: 'stop' });
     },
     close() {
-      for (const worker of workers) worker.postMessage({ type: 'close' });
+      for (const w of workers) w.postMessage({ type: 'close' });
       listeners.clear();
     },
   };

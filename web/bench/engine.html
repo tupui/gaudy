@@ -1,0 +1,31 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>GAUDY engine check</title>
+<pre id="out">…</pre>
+<script type="module">
+  // Grinds G for 4 s in the page's worker pool with a hunt, then asks the
+  // worker holding a hunt find to sell it to a made-up wallet.
+  import { createGrinder } from '../src/grind/grinder.js';
+  const out = document.getElementById('out');
+  let tried = 0, ms = 0;
+  const finds = [];
+  const grinder = await createGrinder({
+    wasmUrl: new URL('../pkg/gaudy_bg.wasm', import.meta.url),
+    glueUrl: new URL('../pkg/gaudy.js', import.meta.url).href,
+    onSlice: (s) => { tried += s.tried; ms = Math.max(ms, s.ms); finds.push(...s.finds); },
+  });
+  const t0 = performance.now();
+  grinder.start('G');
+  grinder.hunts([{ id: 1, prefix: 'GDEGEN', suffix: '' }]);
+  await new Promise((r) => setTimeout(r, 4000));
+  grinder.stop();
+  const secs = (performance.now() - t0) / 1000;
+  const hunt = finds.find((f) => f.hunt === 1);
+  let sale = 'no hunt find';
+  if (hunt) {
+    const offer = await grinder.engineFor(hunt).sellAccount(hunt.handle, 'GAAZI4TCR3TY5OJHCTJC2A4QSY6CJWJH5IAJTGKIN2ER7LBNVKOCCWN7', 41n, 5000000, Math.floor(Date.now() / 1000), hunt.price);
+    sale = `offer ${offer.hash.slice(0, 12)}… price ${offer.price} funding ${offer.funding} tx ${offer.tx.length} bytes`;
+  }
+  window.engineCheck = { workers: grinder.size, rate: tried / secs, finds: finds.length, hunt: hunt?.address, sale };
+  out.textContent = JSON.stringify(window.engineCheck, null, 2);
+</script>

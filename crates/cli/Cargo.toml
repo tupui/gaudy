@@ -11,7 +11,7 @@ name = "gaudy"
 path = "src/main.rs"
 
 [dependencies]
-vanity.workspace = true
+vanity = { workspace = true, features = ["precomputed"] }
 vanity-fast.workspace = true
 hex.workspace = true
 clap = { version = "4", features = ["derive"] }

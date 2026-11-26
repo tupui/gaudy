@@ -8,3 +8,4 @@ scripts/node_modules
 incidents.jsonl
 /pages
 web/bench/pkg
+web/pkg
