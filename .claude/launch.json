@@ -4,8 +4,21 @@
     {
       "name": "web-mock",
       "runtimeExecutable": "bun",
-      "runtimeArgs": ["run", "--cwd", "web", "dev"],
+      "runtimeArgs": [
+        "run",
+        "--cwd",
+        "web",
+        "dev"
+      ],
       "port": 8642
+    },
+    {
+      "name": "bench",
+      "runtimeExecutable": "bun",
+      "runtimeArgs": [
+        "web/bench/serve.ts"
+      ],
+      "port": 8643
     }
   ]
 }

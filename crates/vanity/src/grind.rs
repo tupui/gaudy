@@ -1,36 +1,40 @@
-//! What a kernel looks for, what it reports, and the threads that run it.
+//! What a kernel looks for and what it reports.
 //!
-//! A kernel ([`Walker`]) only reports candidates; [`Grinder`] re-derives
+//! A kernel ([`Walker`]) only reports candidates; whoever runs it re-derives
 //! every hit the slow way ([`verify`]) before it leaves, so a kernel bug can
-//! lose hits but never sell a wrong key.
-
-use std::sync::{
-    Arc, RwLock,
-    atomic::{AtomicBool, AtomicU64, Ordering},
-};
-use std::thread::JoinHandle;
+//! lose hits but never sell a wrong key. The core runs no threads: the
+//! browser runs kernels in Web Workers, and the CLI on threads.
 
 use crate::contract::{self, Deployer};
 use crate::key::VanityKey;
 use crate::layout::{self, Kind, LEN, Pattern};
-use crate::words::{WordIndex, WordSpan};
+use crate::pricing::Prices;
+use crate::site;
+use crate::words::{Grade, Tier, WordIndex, WordSpan};
+use zeroize::Zeroize;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Found {
+    /// What the address shows: the hunt's span, then the priciest listed
+    /// word at the start and at the end.
     pub spans: Vec<WordSpan>,
-    /// Rarity in bits of the best span: the expected tries are `2^score`.
-    pub score: u32,
+    /// The price in stroops: that of its priciest span ([`crate::pricing`]).
+    pub price: i64,
+    /// Rarity in bits of the priciest span: the expected tries are `2^bits`.
+    pub bits: u32,
     /// The hunt this hit answers, if any.
     pub hunt: Option<u64>,
-    /// The best span reads from the top: it fixes character 1, right after
-    /// the version letter (`GALAXY…`, `GDEGEN…`). Priced at a premium.
-    pub anchored: bool,
 }
 
 pub trait Matcher: Send + Sync {
-    /// Cheap filter on the address head ([`layout::head`]): `false` means
-    /// the candidate cannot match.
-    fn head(&self, head: u64) -> bool;
+    /// Cheap filter: `false` means the candidate cannot match. `head` is
+    /// [`layout::head`]; `tail` is [`layout::tail`] when the kernel has the
+    /// whole payload before encoding it, which only the salt kernel does.
+    fn want(&self, head: u64, tail: Option<u32>) -> bool;
+    /// Whether [`Matcher::want`] reads the tail, so the kernel computes it.
+    fn tails(&self) -> bool {
+        false
+    }
     /// The full decision on the encoded address.
     fn check(&self, address: &[u8; LEN]) -> Option<Found>;
     /// For contract targets: the only `(deployer, network_id)` whose salts
@@ -41,59 +45,132 @@ pub trait Matcher: Send + Sync {
 }
 
 /// Words for the feed plus the patterns being hunted.
-#[derive(Default)]
 pub struct Target {
     pub words: Option<WordIndex>,
-    /// Smallest word score (bits) worth reporting.
-    pub min_score: u32,
-    /// Smallest score for a word that starts from the first character.
-    /// Such words are rarer to the eye than to the grinder, so they get
-    /// their own bar.
-    pub min_score_anchored: u32,
     pub hunts: Vec<(u64, Pattern)>,
     /// Set for a contract grinder: salts for any other deployer or network
     /// fail [`verify`].
     pub scope: Option<(Deployer, [u8; 32])>,
+    pub prices: Prices,
+    /// The fewest letters a word of each tier needs to show in the feed, by
+    /// [`Tier`] order. A hunt's find always shows.
+    pub bars: [u32; 3],
+}
+
+impl Default for Target {
+    fn default() -> Self {
+        Self {
+            words: None,
+            hunts: Vec::new(),
+            scope: None,
+            prices: site::PRICES,
+            bars: site::FEED.bars,
+        }
+    }
+}
+
+/// What an address is worth, and whether the feed shows it.
+pub struct Appraisal {
+    pub spans: Vec<WordSpan>,
+    pub price: i64,
+    pub bits: u32,
+    pub shown: bool,
+}
+
+impl Target {
+    /// Prices `address` as found by `hunt`, or by the feed when `None`: the
+    /// priciest of the hunt's span and of every listed word it shows, so a
+    /// hunt never sells a word below its price. `None` when it shows a denied
+    /// word or nothing at all. Finds and quotes ([`crate::quote`]) both
+    /// come here, so they always agree.
+    pub fn appraise(&self, address: &[u8; LEN], hunt: Option<&Pattern>) -> Option<Appraisal> {
+        let words = self.words.as_ref().map(|w| w.find(address)).unwrap_or_default();
+        if words.iter().any(|s| s.grade == Grade::Denied) {
+            return None;
+        }
+        let mut best: Option<(i64, u32)> = None;
+        let mut spans = Vec::new();
+        if let Some(pattern) = hunt {
+            let tier = match self.words.as_ref().and_then(|w| w.grade_of(pattern)) {
+                Some(Grade::Denied) => return None,
+                Some(Grade::Word(tier)) => tier,
+                None => Tier::Plain,
+            };
+            let price = self
+                .prices
+                .price(layout::letters(pattern.bits()), pattern.anchored(), tier);
+            best = Some((price, pattern.bits()));
+            spans.extend(pattern.spans().into_iter().map(|(start, len)| WordSpan {
+                start,
+                len,
+                word: String::from_utf8_lossy(&address[start..start + len]).into_owned(),
+                bits: pattern.bits(),
+                grade: Grade::Word(tier),
+            }));
+        }
+        let mut shown = hunt.is_some();
+        // The priciest word at the start and at the end, with its price.
+        let mut head: Option<(i64, WordSpan)> = None;
+        let mut tail: Option<(i64, WordSpan)> = None;
+        for span in words {
+            let Grade::Word(tier) = span.grade else { continue };
+            let letters = layout::letters(span.bits);
+            let price = self.prices.price(letters, span.start <= 1, tier);
+            shown |= letters >= self.bars[tier as usize];
+            best = best.max(Some((price, span.bits)));
+            let region = if span.start + span.len == LEN {
+                &mut tail
+            } else {
+                &mut head
+            };
+            if region.as_ref().is_none_or(|(p, s)| (price, span.bits) > (*p, s.bits)) {
+                *region = Some((price, span));
+            }
+        }
+        for (_, span) in head.into_iter().chain(tail) {
+            // A listed word over the hunt's own span replaces it: it carries the tier.
+            spans.retain(|s| (s.start, s.len) != (span.start, span.len));
+            spans.push(span);
+        }
+        let (price, bits) = best?;
+        Some(Appraisal {
+            spans,
+            price,
+            bits,
+            shown,
+        })
+    }
 }
 
 impl Matcher for Target {
     #[inline(always)]
-    fn head(&self, head: u64) -> bool {
-        self.words.as_ref().is_some_and(|w| w.head(head)) || self.hunts.iter().any(|(_, p)| p.head(head))
+    fn want(&self, head: u64, tail: Option<u32>) -> bool {
+        let words = self.words.as_ref().is_some_and(|w| {
+            w.head(head)
+                || match tail {
+                    Some(tail) => w.tail(tail),
+                    None => w.use_suffix(),
+                }
+        });
+        words
+            || self
+                .hunts
+                .iter()
+                .any(|(_, p)| p.head(head) && tail.is_none_or(|t| p.tail(t)))
+    }
+
+    fn tails(&self) -> bool {
+        self.words.as_ref().is_some_and(WordIndex::use_suffix) || self.hunts.iter().any(|(_, p)| p.has_suffix())
     }
 
     fn check(&self, address: &[u8; LEN]) -> Option<Found> {
-        if let Some((id, pattern)) = self.hunts.iter().find(|(_, p)| p.matches(address)) {
-            let spans = pattern
-                .spans()
-                .into_iter()
-                .map(|(start, len)| WordSpan {
-                    start,
-                    len,
-                    word: String::from_utf8_lossy(&address[start..start + len]).into_owned(),
-                    bits: pattern.bits(),
-                })
-                .collect();
-            return Some(Found {
-                spans,
-                score: pattern.bits(),
-                hunt: Some(*id),
-                anchored: pattern.anchored(),
-            });
-        }
-        let spans = self.words.as_ref()?.find(address);
-        // A span from the top covers character 1: `GALAXY…` or `GDEGEN…`.
-        let top = |s: &WordSpan| s.start <= 1;
-        let shown = spans
-            .iter()
-            .any(|s| s.bits >= self.min_score || top(s) && s.bits >= self.min_score_anchored);
-        // The hit is priced by its best span: the most letters, then from the top.
-        let best = spans.iter().max_by_key(|s| (layout::letters(s.bits), top(s), s.bits))?;
-        shown.then_some(Found {
-            score: best.bits,
-            anchored: top(best),
-            spans,
-            hunt: None,
+        let hunt = self.hunts.iter().find(|(_, p)| p.matches(address));
+        let appraisal = self.appraise(address, hunt.map(|(_, p)| p))?;
+        appraisal.shown.then(|| Found {
+            spans: appraisal.spans,
+            price: appraisal.price,
+            bits: appraisal.bits,
+            hunt: hunt.map(|(id, _)| *id),
         })
     }
 
@@ -109,6 +186,14 @@ pub enum Secret {
         deployer: Deployer,
         network_id: [u8; 32],
     },
+}
+
+impl Drop for Secret {
+    fn drop(&mut self) {
+        if let Secret::Salt { salt, .. } = self {
+            salt.zeroize();
+        }
+    }
 }
 
 pub struct Hit {
@@ -156,127 +241,4 @@ pub fn verify(hit: &Hit, matcher: &dyn Matcher) -> bool {
     address.as_bytes() == encoded
         && hit.address.as_bytes() == encoded
         && matcher.check(&encoded).as_ref() == Some(&hit.found)
-}
-
-/// Walkers on threads, sharing a matcher that can be swapped while running.
-pub struct Grinder {
-    stop: Arc<AtomicBool>,
-    total: Arc<AtomicU64>,
-    matcher: Arc<RwLock<Arc<dyn Matcher>>>,
-    threads: Vec<JoinHandle<()>>,
-}
-
-impl Grinder {
-    /// `sink` receives verified hits; returning `false` stops the grinder.
-    pub fn start(
-        threads: usize,
-        matcher: Arc<dyn Matcher>,
-        make: impl Fn() -> Box<dyn Walker> + Send + Sync + 'static,
-        sink: impl Fn(Hit) -> bool + Send + Sync + 'static,
-    ) -> Self {
-        let stop = Arc::new(AtomicBool::new(false));
-        let total = Arc::new(AtomicU64::new(0));
-        let matcher = Arc::new(RwLock::new(matcher));
-        let make = Arc::new(make);
-        let sink = Arc::new(sink);
-        let threads = (0..threads.max(1))
-            .map(|_| {
-                let (stop, total, matcher, make, sink) =
-                    (stop.clone(), total.clone(), matcher.clone(), make.clone(), sink.clone());
-                std::thread::spawn(move || {
-                    let mut walker = make();
-                    let mut hits = Vec::new();
-                    while !stop.load(Ordering::Relaxed) {
-                        let current = matcher.read().expect("matcher lock").clone();
-                        total.fetch_add(walker.batch(&*current, &mut hits), Ordering::Relaxed);
-                        for hit in hits.drain(..) {
-                            if !verify(&hit, &*current) {
-                                eprintln!(
-                                    "vanity: kernel reported {} which fails re-derivation; dropped",
-                                    hit.address
-                                );
-                            } else if !sink(hit) {
-                                stop.store(true, Ordering::Relaxed);
-                            }
-                        }
-                    }
-                })
-            })
-            .collect();
-        Self {
-            stop,
-            total,
-            matcher,
-            threads,
-        }
-    }
-
-    pub fn set_matcher(&self, matcher: Arc<dyn Matcher>) {
-        *self.matcher.write().expect("matcher lock") = matcher;
-    }
-
-    /// Candidates tried so far.
-    pub fn total(&self) -> u64 {
-        self.total.load(Ordering::Relaxed)
-    }
-
-    pub fn is_stopped(&self) -> bool {
-        self.stop.load(Ordering::Relaxed)
-    }
-
-    pub fn stop(&self) {
-        self.stop.store(true, Ordering::Relaxed);
-    }
-}
-
-impl Drop for Grinder {
-    fn drop(&mut self) {
-        self.stop();
-        for thread in self.threads.drain(..) {
-            let _ = thread.join();
-        }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::words::WordIndex;
-
-    fn address(text: &str, at: usize) -> [u8; LEN] {
-        let mut a = [b'A'; LEN];
-        a[0] = b'G';
-        a[at..at + text.len()].copy_from_slice(text.as_bytes());
-        a
-    }
-
-    #[test]
-    fn anchored_words_have_their_own_bar() {
-        let target = Target {
-            words: Some(WordIndex::new(Kind::Account, ["galaxy", "moonboy"], 5, false)),
-            min_score: 30,
-            min_score_anchored: 20,
-            ..Default::default()
-        };
-        // GALAXY from the first character: 22 bits, under 30 but anchored.
-        let found = target.check(&address("GALAXY", 0)).unwrap();
-        assert!(found.anchored);
-        assert_eq!(found.score, 22);
-        // MOONBOY at character 2: 35 bits, shown, not anchored.
-        let found = target.check(&address("MOONBOY", 2)).unwrap();
-        assert!(!found.anchored);
-        // DEGEN at character 1 reads from the top too, and has the same bar.
-        let target = Target {
-            words: Some(WordIndex::new(Kind::Account, ["degen"], 5, false)),
-            min_score: 30,
-            min_score_anchored: 22,
-            ..Default::default()
-        };
-        let found = target.check(&address("DEGEN", 1)).unwrap();
-        assert!(found.anchored);
-        assert_eq!(found.score, 22);
-        assert!(target.check(&address("DEGEN", 2)).is_none());
-        // Nothing worth showing.
-        assert!(target.check(&address("ZZZZZZ", 2)).is_none());
-    }
 }

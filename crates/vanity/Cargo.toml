@@ -15,3 +15,11 @@ getrandom.workspace = true
 zeroize.workspace = true
 thiserror.workspace = true
 hex.workspace = true
+chacha20poly1305.workspace = true
+
+# build.rs compiles config/gaudy.toml and the word lists into `vanity::site`.
+[build-dependencies]
+serde = { version = "1", features = ["derive"] }
+toml = { version = "0.9", default-features = false, features = ["parse", "serde"] }
+sha2.workspace = true
+stellar-strkey.workspace = true

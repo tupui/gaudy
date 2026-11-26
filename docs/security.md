@@ -39,6 +39,15 @@ The buyer still has to trust the following.
 - That their wallet can sign for an account whose signer is another key. Not
   every wallet does this today.
 
+## The browser module
+
+The site is moving to the browser: the visitor's machine grinds, prices and builds the sale in a WebAssembly module (`crates/web` over `vanity::engine`). Outside the module a find is a handle, and no key or salt is ever returned.
+
+- **`G` accounts.** The module signs only a transaction it built itself, from its own data: the find's price, the compiled `PAY_TO` and network, and the three operations. The page can assert the price it showed, but never set it. The signature is worth nothing without the payment, since the network applies the operations together.
+- **`C` salts.** The salt is sealed with the payment transaction into an escrow (XChaCha20-Poly1305, `vanity::gate`). `release` opens it only for that transaction, carrying the wallet's signature, with a success result. The escrow key ships in every build, so it is not a secret: it only keeps the salt out of plainly readable storage.
+
+This protects against normal use and against scripts that call the module. It does not protect against someone who reads the module's memory or patches the binary. A script that passes `release` a forged success result also gets the salt, since the module cannot tell a forged RPC answer from a real one. A sale is worth at most 50 XLM, and this risk is accepted. Only a server could close it, by holding half of each `G` key, and the owner chose to run none.
+
 ## Server state
 
 - **No long-lived secret.** `PAY_TO` is a public address that receives the

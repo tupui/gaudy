@@ -1,0 +1,12 @@
+# The core does no I/O, reads no clock and starts no thread: it runs the same
+# in the browser's Web Workers and in the CLI, and is tested natively.
+disallowed-methods = [
+  { path = "std::thread::spawn", reason = "the core runs no threads" },
+  { path = "std::time::SystemTime::now", reason = "time is an argument" },
+  { path = "std::time::Instant::now", reason = "time is an argument" },
+  { path = "std::fs::read", reason = "the core does no I/O" },
+  { path = "std::fs::read_to_string", reason = "the core does no I/O" },
+  { path = "std::fs::write", reason = "the core does no I/O" },
+  { path = "std::fs::File::open", reason = "the core does no I/O" },
+  { path = "std::fs::File::create", reason = "the core does no I/O" },
+]

@@ -133,17 +133,19 @@ impl Walker for SaltWalker {
     fn batch(&mut self, matcher: &dyn Matcher, hits: &mut Vec<Hit>) -> u64 {
         let version = (Kind::Contract.version() as u64) << 56;
         let counter_at = self.salt_at + 28;
+        let tails = matcher.tails();
         let mut reseed = false;
         for _ in 0..self.batch {
             self.block[counter_at..counter_at + 4].copy_from_slice(&self.counter.to_be_bytes());
             let mut state = self.midstate;
             compress256(&mut state, core::slice::from_ref(&self.block));
             let head = version | (state[0] as u64) << 24 | (state[1] as u64) >> 8;
-            if matcher.head(head) {
-                let mut payload = [0u8; 32];
-                for (chunk, word) in payload.chunks_exact_mut(4).zip(state) {
-                    chunk.copy_from_slice(&word.to_be_bytes());
-                }
+            let mut payload = [0u8; 32];
+            for (chunk, word) in payload.chunks_exact_mut(4).zip(state) {
+                chunk.copy_from_slice(&word.to_be_bytes());
+            }
+            let tail = tails.then(|| layout::tail(Kind::Contract, &payload));
+            if matcher.want(head, tail) {
                 let address = layout::encode(Kind::Contract, &payload);
                 if let Some(found) = matcher.check(&address) {
                     hits.push(Hit {

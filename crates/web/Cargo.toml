@@ -1,0 +1,22 @@
+[package]
+name = "gaudy-web"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+description = "The browser module: wasm-bindgen exports over the vanity core"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[features]
+# Ten 32-bit field limbs instead of five 64-bit ones in the fast kernel.
+field32 = ["vanity-fast/field32"]
+
+[dependencies]
+vanity.workspace = true
+vanity-fast.workspace = true
+wasm-bindgen = "=0.2.130"
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+getrandom = { workspace = true, features = ["wasm_js"] }

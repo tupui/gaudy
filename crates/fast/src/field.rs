@@ -1,20 +1,35 @@
-//! GF(2^255 - 19) on fiat-crypto's verified 64-bit limbs.
+//! GF(2^255 - 19) on fiat-crypto's verified limbs: five 64-bit limbs by
+//! default, or ten 32-bit limbs with the `field32` feature. WebAssembly has
+//! no 64×64→128 multiply, so the 32-bit form may be faster there.
 //!
 //! `Tight` is a reduced element, `Loose` the result of an add or sub that
 //! can feed a multiplication directly, without a carry.
 
-use fiat_crypto::curve25519_64::{
+use fiat::{
     fiat_25519_add, fiat_25519_carry, fiat_25519_carry_mul, fiat_25519_carry_square, fiat_25519_from_bytes,
     fiat_25519_loose_field_element, fiat_25519_opp, fiat_25519_relax, fiat_25519_sub, fiat_25519_tight_field_element,
     fiat_25519_to_bytes,
 };
+#[cfg(feature = "field32")]
+use fiat_crypto::curve25519_32 as fiat;
+#[cfg(not(feature = "field32"))]
+use fiat_crypto::curve25519_64 as fiat;
+
+#[cfg(feature = "field32")]
+const LIMBS: usize = 10;
+#[cfg(not(feature = "field32"))]
+const LIMBS: usize = 5;
 
 pub type Tight = fiat_25519_tight_field_element;
 pub type Loose = fiat_25519_loose_field_element;
 
-pub const ZERO: Tight = fiat_25519_tight_field_element([0; 5]);
-pub const ONE: Tight = fiat_25519_tight_field_element([1, 0, 0, 0, 0]);
-pub const LOOSE_ZERO: Loose = fiat_25519_loose_field_element([0; 5]);
+pub const ZERO: Tight = fiat_25519_tight_field_element([0; LIMBS]);
+pub const ONE: Tight = {
+    let mut limbs = [0; LIMBS];
+    limbs[0] = 1;
+    fiat_25519_tight_field_element(limbs)
+};
+pub const LOOSE_ZERO: Loose = fiat_25519_loose_field_element([0; LIMBS]);
 
 #[inline(always)]
 pub fn relax(a: &Tight) -> Loose {

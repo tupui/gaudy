@@ -1,6 +1,8 @@
 [workspace]
 resolver = "3"
-members = ["crates/vanity", "crates/fast", "crates/server"]
+# crates/server is out of the workspace: it stays buildable at the tag
+# server-baseline and is deleted in phase 6.
+members = ["crates/vanity", "crates/fast", "crates/web", "crates/cli"]
 
 [workspace.package]
 edition = "2024"
@@ -16,6 +18,7 @@ stellar-strkey = "1.0"
 stellar-xdr = { version = "30", default-features = false, features = ["std", "base64"] }
 getrandom = "0.3"
 zeroize = "1.8"
+chacha20poly1305 = { version = "0.11", default-features = false, features = ["zeroize"] }
 thiserror = "2"
 hex = "0.4"
 

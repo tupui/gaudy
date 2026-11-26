@@ -41,8 +41,7 @@ pub enum HandoverError {
     BadSignature,
 }
 
-/// One XLM in stroops.
-pub const XLM: i64 = 10_000_000;
+pub use crate::amount::XLM;
 
 pub struct Offer {
     pub tx: Transaction,

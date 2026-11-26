@@ -1,0 +1,78 @@
+# GAUDY's one configuration. crates/vanity/build.rs checks it, together with
+# the word lists, and compiles it into the core (`vanity::site`), so the page,
+# the module and the CLI all read the same values and ship no TOML parser.
+# The network a build uses comes from GAUDY_NETWORK (testnet unless set).
+version = 1
+
+# price = min(cap, letters step × top × tier), in XLM. `letters` is what a
+# match fixes after the kind letter (vanity::layout::letters). Below the first
+# step the first applies; beyond the last, the cap.
+[price]
+cap = "50"
+top = "2"          # the match fixes character 1: GALAXY…, GDEGEN…
+letters = [[4, "2"], [5, "5"], [6, "12"], [7, "25"]]
+
+[price.tier]
+legendary = "3"
+cool = "1.5"
+plain = "1"        # custom strings count as plain
+
+[words]
+min_len = 4
+legendary = "words/legendary.txt"
+cool = "words/cool.txt"
+plain = "words/plain.txt"
+deny = "words/deny.txt"   # never sold, hunted or shown; wins over every tier
+
+# What the feed shows: the fewest letters a word of each tier needs. One row
+# per word, the best find of each window, and a word waits `cooldown_secs`
+# before it shows again. `gaudy rates` gives the finds per minute at a speed.
+[feed]
+legendary = 5
+cool = 6
+plain = 7
+window_ms = 1000
+cooldown_secs = 60
+
+[sale]
+fee_per_op = 10000            # stroops per operation
+starting_balance_margin = "1" # XLM on top of 3 base reserves, for a new account's first fees
+valid_secs = 300              # the transaction's max time, from when it is built
+vat_rate = "20"               # percent, included in every price
+
+[seller]
+name = "Consulting Manao GmbH"
+address = "Köpplingberg 124, 8561 Söding-Sankt Johann, Österreich"
+vat_id = "ATU77780135"
+email = "legal@consulting-manao.com"
+
+# Seals a pending C salt in the browser's IndexedDB until its payment lands.
+# It ships in every build, so it is not a secret: it only keeps the salt out of
+# plainly readable storage. Never change it once mainnet sells, or pending
+# salts can no longer be opened.
+[escrow]
+key = "f78787b9dc92e63da0279ad3edf10818ec8d05df93815a371b7c4836c93b4c07"
+
+[network.testnet]
+passphrase = "Test SDF Network ; September 2015"
+pay_to = "GCFLJXAELSFRR6AL7CPVEXL7QBJJ2UXWFG7HDWNXAKDA563YZYLQPH4F"
+rpc = ["https://soroban-testnet.stellar.org", "https://soroban-rpc.testnet.stellar.gateway.fm"]
+horizon = "https://horizon-testnet.stellar.org"
+explorer = "https://stellar.expert/explorer/testnet"
+oracle_xlm = "CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63"
+oracle_fx = "CCSSOHTBL3LEWUCBBEB5NJFC2OKFRC74OWEIJIZLRJBGAAU4VMU5NV4W"
+
+[network.mainnet]
+passphrase = "Public Global Stellar Network ; September 2015"
+pay_to = ""   # open: a mainnet build refuses to compile until it is set
+rpc = [
+  "https://mainnet.sorobanrpc.com",
+  "https://rpc.lightsail.network",
+  "https://soroban-rpc.mainnet.stellar.gateway.fm",
+  "https://stellar.api.onfinality.io/public",
+  "https://rpc.ankr.com/stellar_soroban",
+]
+horizon = "https://horizon.stellar.org"
+explorer = "https://stellar.expert/explorer/public"
+oracle_xlm = "CAFJZQWSED6YAWZU3GWRTOCNPPCGBN32L7QV43XX5LZLFTK6JLN34DLN"
+oracle_fx = "CBKGPWGKSKZF52CFHMTRR23TBWTPMRDIYZ4O2P5VS65BMHYH4DXMCJZC"

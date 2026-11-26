@@ -1,5 +1,5 @@
 //! Candidates per second for the three kernels, on a matcher that rejects
-//! every head (the pure kernel) and on the bundled word index.
+//! every head (the pure kernel) and on every listed word.
 
 use std::hint::black_box;
 use std::time::{Duration, Instant};
@@ -9,7 +9,7 @@ use vanity::contract::{Deployer, SaltWalker, network_id};
 use vanity::g_ref::RefWalker;
 use vanity::grind::{Matcher, Target, Walker};
 use vanity::layout::Kind;
-use vanity::words::{DEGEN, WordIndex};
+use vanity::site;
 use vanity_fast::FastWalker;
 
 const DEPLOYER: &str = "GAAZI4TCR3TY5OJHCTJC2A4QSY6CJWJH5IAJTGKIN2ER7LBNVKOCCWN7";
@@ -30,8 +30,7 @@ fn matchers() -> Vec<(&'static str, Target)> {
         (
             "words",
             Target {
-                words: Some(WordIndex::new(Kind::Account, DEGEN.lines(), 5, false)),
-                min_score: 25,
+                words: Some(site::index(Kind::Account)),
                 ..Default::default()
             },
         ),

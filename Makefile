@@ -1,4 +1,9 @@
-.PHONY: test lint bench serve smoke web
+.PHONY: test lint bench web wasm-bench bench-web
+
+# GAUDY_NETWORK picks the network a build compiles in: testnet unless .env
+# says mainnet. Deployed builds are always mainnet.
+-include .env
+export GAUDY_NETWORK
 
 test:
 	cargo test --workspace
@@ -10,16 +15,33 @@ lint:
 bench:
 	cargo bench -p vanity-fast
 
-# Testnet, from .env (copy .env.example). Release: the curve code is far too slow in debug.
-serve: web
-	cargo run --release -p vanity-server -- serve
-
-# End to end on testnet with throwaway plaintext keys. Writes a testnet .env if there is none.
-smoke:
-	cd scripts && bun install && bun smoke.ts
-
 web:
 	@if [ -f web/package.json ]; then cd web && bun install && bun run build; else echo "web/ has no package.json"; fi
+
+# The browser module, in the four builds the phase-1 speed gate compares:
+# 64- or 32-bit field limbs, with or without SIMD128. Each build has its own
+# target dir, since RUSTFLAGS differ. Output: web/bench/pkg/<build>/.
+wasm_builds := field64 field64-simd field32 field32-simd
+wasm_features := --enable-bulk-memory --enable-multivalue --enable-mutable-globals \
+	--enable-nontrapping-float-to-int --enable-reference-types --enable-sign-ext
+
+wasm-bench:
+	@for b in $(wasm_builds); do \
+		flags='--cfg getrandom_backend="wasm_js"'; opt="$(wasm_features)"; feat=""; \
+		case $$b in *-simd) flags="$$flags -C target-feature=+simd128"; opt="$$opt --enable-simd";; esac; \
+		case $$b in field32*) feat="--features field32";; esac; \
+		RUSTFLAGS="$$flags" cargo build -q --release --target wasm32-unknown-unknown -p gaudy-web $$feat \
+			--target-dir target/wasm-$$b || exit 1; \
+		wasm-bindgen --target web --no-typescript --out-name gaudy --out-dir web/bench/pkg/$$b \
+			target/wasm-$$b/wasm32-unknown-unknown/release/gaudy_web.wasm || exit 1; \
+		wasm-opt -O3 $$opt web/bench/pkg/$$b/gaudy_bg.wasm -o web/bench/pkg/$$b/gaudy_bg.wasm || exit 1; \
+		printf '%-14s %7d bytes, %6d gzipped\n' $$b $$(wc -c < web/bench/pkg/$$b/gaudy_bg.wasm) \
+			$$(gzip -9c web/bench/pkg/$$b/gaudy_bg.wasm | wc -c); \
+	done
+
+# The bench page on every interface, so a phone on the same network can run it.
+bench-web: wasm-bench
+	bun web/bench/serve.ts
 
 # The site is the whole content of the `pages` branch, which Radicle Pages
 # serves at gaudy.dev and consulting-manao.radicle.page/gaudy/. That branch is

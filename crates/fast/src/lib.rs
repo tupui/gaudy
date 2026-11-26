@@ -248,7 +248,7 @@ impl Walker for FastWalker {
         let s0 = self.scalar;
         let before = hits.len();
         self.run(
-            |y| matcher.head(layout::head(Kind::Account, y)),
+            |y| matcher.want(layout::head(Kind::Account, y), None),
             |offset, payload| {
                 let address = layout::encode(Kind::Account, &payload);
                 if let Some(found) = matcher.check(&address) {

@@ -1,26 +1,41 @@
 # AGENTS.md
 
-GAUDY: vanity Stellar addresses sold as a live drop. The server grinds, and the page streams addresses that look like words. A buyer pauses the feed, connects a wallet, grabs one and signs.
+GAUDY: vanity Stellar addresses sold as a live drop. The page streams addresses that look like words; a buyer pauses the feed, connects a wallet, grabs one and signs.
+
+The product is moving from a server to a static site where the browser grinds, prices and sells, with no server of ours (the plan's phases 0–6). Until phase 6, `crates/server` and `web/app.js` stay as they were at the tag `server-baseline`, out of the workspace.
 
 - **`G…`**: one atomic transaction from the buyer's wallet. It pays our fee to `PAY_TO`, creates the vanity account with its own XLM, and becomes the account's only signer with our master weight at 0. We send no XLM and hand out no secret.
-- **`C…`**: we grind salts for the buyer's own deployer and reveal the salt once the payment succeeds.
-- **Already on chain**: a `G` that already exists is dumped and written to `incidents.jsonl`; a `C` with an instance is dropped.
+- **`C…`**: salts are ground for the buyer's own deployer, and the salt is revealed once the payment succeeds.
 
 ## Layout
 
-- `crates/vanity`: the core, with no I/O.
-  - `layout`: strkey bits and patterns.
-  - `words`: the word index.
-  - `grind`: the `Matcher`/`Walker` traits, the `Grinder` threads, and `verify`, which re-derives every hit the slow way before it leaves.
+- `config/gaudy.toml`: the one configuration: prices, word lists, feed bars, sale, seller, escrow key, networks. `crates/vanity/build.rs` checks it and compiles it into `vanity::site`; `GAUDY_NETWORK` (testnet unless set) picks the network of a build.
+- `words/`: `legendary.txt`, `cool.txt`, `plain.txt` (EFF) and `deny.txt`; see `words/README.md`.
+- `crates/vanity`: the core. No I/O, no clock, no threads (`crates/vanity/clippy.toml`): it runs the same in the browser's workers and in the CLI.
+  - `site`: the compiled config.
+  - `layout`: strkey bits, patterns, and the head and tail keys the kernels filter on.
+  - `words`: the word index, with a `Grade` per word: a `Tier` (plain, cool, legendary) or denied.
+  - `grind`: the `Matcher`/`Walker` traits, `Target` (words plus hunts, and `appraise`, which prices an address), and `verify`, which re-derives every hit the slow way before it leaves.
+  - `pricing`: the one place a price is computed. `quote`: where a typed word can go and what each placement costs, through `appraise`, so a quote and a find agree.
+  - `amount`, `vat`, `rate`, `receipt`: XLM text, VAT inside a price, the XLM/EUR rate (Reflector or Kraken) and a receipt's numbers.
+  - `engine`: a worker's grinder. Its finds sit behind handles; it sells them from its own data (price, `PAY_TO`, network) and checks the price the page shows.
+  - `xdr`, `sale`: raw XDR for exactly the shapes the module writes and reads, and the sale transactions, byte for byte the same as `handover`'s, so the browser build needs no `stellar-xdr`.
+  - `escrow`, `gate`: a `C` salt sealed with its payment transaction, released once that payment succeeds (see docs/security.md for what this does not stop).
   - `g_ref`: the reference `G` kernel, built on dalek's public API, and the oracle.
   - `contract`: contract ids and the salt kernel.
   - `key`: `VanityKey`, a walked scalar that signs through `ed25519_dalek::hazmat::raw_sign` only after checking `scalar·B`.
-  - `handover`: the offers a wallet signs, checking the signed transaction is exactly the one offered, and the final envelope.
-- `crates/fast`: the fast `G` kernel, a batched affine walk on fiat-crypto field ops, tested against `g_ref`.
-- `crates/server`: the binary `vanity` (axum, Stellar RPC, SQLite for finished orders).
-- `web/`: one static page (vanilla JS, one CSS), served by the server. `web/mock.ts` serves it on fake data.
+  - `handover`: the server's sale builder on stellar-xdr, kept until phase 6.
+- `crates/fast`: the fast `G` kernel, a batched affine walk on fiat-crypto field ops (64-bit limbs, or 32-bit with `field32`, the WebAssembly build), tested against `g_ref`.
+- `crates/web`: the browser module, wasm-bindgen wrappers over the core. Its exports are the attack surface.
+- `crates/cli`: `gaudy`, the operator's command line: `grind`, `quote`, `rates`.
+- `crates/server`: the retired server (axum, Stellar RPC, SQLite), out of the workspace.
+- `web/`: the page (vanilla JS, one CSS). `web/mock.ts` serves the old page on fake data.
+  - `src/grind/`: the worker pool and its protocol; `bench/`: the speed bench (`make bench-web`), see `docs/browser.md`.
   - `splash.js`, `art-painter.js`: the splash every load opens on, GAUDY the melted painter in front of the drop. A gate in `index.html`'s `<head>` sets it up before the first paint (`?card` renders the 1200×630 social card, `assets/card.png`). It shows only real data: live hits, and before one arrives, real addresses from keys the browser makes and discards (WebCrypto Ed25519), or nothing where that is missing. app.js feeds it `offer`, `rate` and `gone`; it has no failure state of its own, the drop shows those; while it is up it holds the keyboard and makes the rest of the page inert.
-- `words/degen.txt`: the bundled word list.
+
+## Pricing
+
+`price = min(cap, step(letters) × top × tier)`, in stroops (`vanity::pricing`). `letters` is what a match fixes after the kind letter, `bits / 5` rounded up. `top` (×2) applies when it fixes character 1 (`GALAXY…`, `GDEGEN…`). The tier is the word's: legendary ×3, cool ×1.5, plain ×1, and custom strings count as plain. An address costs its priciest span, the hunt's included, so a hunt never sells a word below its price. A hunt's span takes the tier of the words its pattern spells. Denied words are never quoted, hunted or reported. The steps, multipliers, cap (50 XLM) and feed bars are in `config/gaudy.toml`; `gaudy rates` shows how often each tier turns up at a given speed.
 
 ## Measured
 
@@ -32,17 +47,21 @@ GAUDY: vanity Stellar addresses sold as a live drop. The server grinds, and the 
 | `fast::FastWalker` (half batch 256) | 12.1 M | 11.7 M |
 | `contract::SaltWalker` (batch 1024) | 48.6 M | 46.5 M |
 
+In the browser, field32+simd on 7 workers does about 19 M `G` keys/s in Chromium and 17 M in Safari (`docs/browser.md`).
+
 `FastWalker` costs about 5.5 field multiplications per candidate on the prefix path; a hit adds 2 for the sign of `x`. Expected tries are `2^bits`. At one core, a 5-character word (25 bits) takes about 3 s, 6 characters about 90 s, and 7 characters about 50 min. Divide by the number of cores in use.
 
 ## Rules
 
+- Tests check the product against its spec: end-to-end flows and table-driven business rules (prices, gates). No tests per helper, no property tests, no fuzzing.
+- Every price comes from `vanity::pricing` through `Target::appraise`; nothing else computes one.
 - A `G` scalar never touches disk. It lives in memory from the hit to the handover and is dropped after.
 - Our one signature, the vanity key's, is added only by the server, right before it submits. The wallet signs the unsigned offer first.
 - Every sale carries a hash memo: the 32 raw bytes of the address it pays for. Payments to `PAY_TO` are the sales ledger on chain.
 - Anything that signs or builds a transaction lives in `crates/vanity` with tests. The server only wires it up.
 - The server holds no long-lived secret: `PAY_TO` is a public address. Test wallets in scripts are throwaway testnet keys.
 
-## API
+## API of the retired server
 
 Same origin as the page. JSON errors are `{"error", "detail"?}`. Static files are an allowlist: `/`, `/index.html`, `/theme.css`, `/app.js`, `/strkey.js`, `/splash.js`, `/art-painter.js`, `/dist/*`, `/assets/*`, `/legal/*`. The mock, lockfiles and screenshots are never served.
 
@@ -71,11 +90,16 @@ Config is in `.env.example`; `docs/` holds the human-readable docs. Defaults: `M
 ```bash
 make test        # cargo test for the workspace
 make lint        # clippy and rustfmt --check
-make bench       # kernel throughput
-make serve       # the server on testnet, from .env
-make smoke       # testnet end to end
+make bench       # native kernel throughput
+make wasm-bench  # the browser module in its four builds, sizes printed
+make bench-web   # the browser bench on every interface, for phones too (docs/browser.md)
 make deploy-pages  # publish web/ on Radicle Pages (gaudy.dev), from the pages worktree
 make live        # whether gaudy.dev serves the pages branch
+cargo run --release -p gaudy-cli -- quote degen          # placements, prices, times
+cargo run --release -p gaudy-cli -- rates                # finds per minute by tier, to set the feed bars
+cargo run --release -p gaudy-cli -- grind --kind g --prefix GDEGEN
 ```
+
+The server's `make serve` and `make smoke` are gone with it: `git checkout server-baseline` runs the old product, and phase 3 brings the smoke test back on the browser module.
 
 The `pages` branch holds only the static allowlist, never the source. `make pages-init` made it once. The page still calls its API at the same origin, so on Radicle Pages it shows SERVER DOWN until it has a backend.

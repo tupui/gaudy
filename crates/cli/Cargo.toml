@@ -1,0 +1,17 @@
+[package]
+name = "gaudy-cli"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+description = "gaudy: the operator's command line: grind, quote, rates"
+publish = false
+
+[[bin]]
+name = "gaudy"
+path = "src/main.rs"
+
+[dependencies]
+vanity.workspace = true
+vanity-fast.workspace = true
+hex.workspace = true
+clap = { version = "4", features = ["derive"] }

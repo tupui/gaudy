@@ -118,6 +118,24 @@ pub fn head(kind: Kind, payload: &[u8; 32]) -> u64 {
     u64::from_be_bytes(bytes)
 }
 
+/// The last four characters of the address as a 20-bit key, five bits per
+/// character, the first of them highest: the key [`crate::words`] builds from
+/// a word's last four letters. It needs the checksum, so only kernels that
+/// hold the whole payload before encoding it (salts) can afford it.
+#[inline(always)]
+pub fn tail(kind: Kind, payload: &[u8; 32]) -> u32 {
+    let raw = raw(kind, payload);
+    u32::from(raw[32] & 0x0f) << 16 | u32::from(raw[33]) << 8 | u32::from(raw[34])
+}
+
+/// The 20-bit key of four address characters, as [`tail`] and the word index
+/// build it. `None` if one is outside the alphabet.
+pub fn key4(chars: &[u8]) -> Option<u32> {
+    chars[..4]
+        .iter()
+        .try_fold(0u32, |k, &c| Some(k << 5 | u32::from(index(c)?)))
+}
+
 /// The letters a match of `bits` fixes after the version letter. Every
 /// character carries 5 bits except character 1, which carries 2 (it is always
 /// A–D), and a match fixes it at most once: so it is `bits / 5` rounded up,
@@ -158,6 +176,8 @@ pub struct Pattern {
     suffix: Vec<u8>,
     head_mask: u64,
     head_value: u64,
+    tail_mask: u32,
+    tail_value: u32,
     bits: u32,
 }
 
@@ -201,12 +221,22 @@ impl Pattern {
         if bits == 0 {
             return Err(PatternError::Empty);
         }
+        // The last four characters, last one lowest, as `tail` keys them.
+        let (mut tail_mask, mut tail_value) = (0u32, 0u32);
+        for (k, &ch) in suffix.iter().rev().take(4).enumerate() {
+            if ch != ANY {
+                tail_mask |= 31 << (5 * k);
+                tail_value |= u32::from(index(ch).expect("checked")) << (5 * k);
+            }
+        }
         Ok(Self {
             kind,
             prefix,
             suffix,
             head_mask,
             head_value,
+            tail_mask,
+            tail_value,
             bits,
         })
     }
@@ -234,6 +264,16 @@ impl Pattern {
     #[inline(always)]
     pub fn head(&self, head: u64) -> bool {
         head & self.head_mask == self.head_value
+    }
+
+    /// `false` means no address with this tail ([`tail`]) can match.
+    #[inline(always)]
+    pub fn tail(&self, tail: u32) -> bool {
+        tail & self.tail_mask == self.tail_value
+    }
+
+    pub fn has_suffix(&self) -> bool {
+        !self.suffix.is_empty()
     }
 
     pub fn matches(&self, address: &[u8; LEN]) -> bool {
@@ -331,6 +371,17 @@ mod tests {
         assert_eq!(count("GD?GEN", ""), 4);
         assert_eq!(count("", "MOON"), 4);
         assert_eq!(count("GA", "MOON"), 5);
+    }
+
+    #[test]
+    fn tail_keys_the_last_four_characters() {
+        for seed in 0u8..50 {
+            let payload: [u8; 32] = core::array::from_fn(|i| seed.wrapping_mul(29) ^ (i as u8).wrapping_mul(11));
+            let address = encode(Kind::Contract, &payload);
+            assert_eq!(Some(tail(Kind::Contract, &payload)), key4(&address[LEN - 4..]));
+            let pattern = Pattern::new(Kind::Contract, "", std::str::from_utf8(&address[LEN - 3..]).unwrap()).unwrap();
+            assert!(pattern.tail(tail(Kind::Contract, &payload)));
+        }
     }
 
     #[test]

@@ -66,7 +66,7 @@ impl Walker for RefWalker {
         let mut reseed = false;
         for (j, compressed) in EdwardsPoint::compress_batch_alloc(&self.points).iter().enumerate() {
             let payload = compressed.to_bytes();
-            if !matcher.head(layout::head(Kind::Account, &payload)) {
+            if !matcher.want(layout::head(Kind::Account, &payload), None) {
                 continue;
             }
             let address = layout::encode(Kind::Account, &payload);
