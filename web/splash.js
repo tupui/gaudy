@@ -15,19 +15,20 @@
  *   down()            /config failed: stop moving
  *   stop()            the splash is gone: clear timers
  *
- * The page feeds it from its own handlers (see INTEGRATION.md): offer, rate,
- * gone, down. Nothing here waits on the network.
+ * app.js feeds it from its own handlers: offer, rate, gone, down. Nothing
+ * here waits on the network. Styles are in theme.css, under "the splash".
  */
 
 export const KEY = 'gaudy.entered';
 
+// the page's own legal line: the Impressum has to be reachable from every page a visitor lands on
 const LEGAL = [
-  ['Impressum', '/legal/impressum.html'],
-  ['Privacy', '/legal/privacy.html'],
-  ['Terms', '/legal/terms.html'],
+  ['Impressum', './legal/impressum.html'],
+  ['Privacy', './legal/privacy.html'],
+  ['Terms', './legal/terms.html'],
 ];
 
-const NOOP = { up: false, offer() {}, rate() {}, gone() {}, down() {}, enter() {} };
+const NOOP = { up: false, card: false, offer() {}, rate() {}, gone() {}, down() {}, enter() {} };
 
 /** The priciest hit of a burst: the replay sends the shop's best first. */
 const byPrice = (pool) => pool.reduce((a, h) => (!a || Number(h.price) > Number(a.price) ? h : a), null);
@@ -64,9 +65,14 @@ export function createSplash({ art = {}, markSrc = './assets/gaudy.svg', pick = 
   go.textContent = 'ENTER THE DROP';
 
   const legal = document.createElement('p');
-  legal.className = 'splash-legal';
+  legal.className = 'legal splash-legal';
   LEGAL.forEach(([text, href], i) => {
-    if (i) legal.append(' · ');
+    if (i) {
+      const dot = document.createElement('span');
+      dot.setAttribute('aria-hidden', 'true');
+      dot.textContent = '·';
+      legal.append(dot);
+    }
     const a = document.createElement('a');
     a.href = href;
     a.textContent = text;
@@ -78,7 +84,7 @@ export function createSplash({ art = {}, markSrc = './assets/gaudy.svg', pick = 
   document.body.append(el);
 
   // ── state ───────────────────────────────────────────────────────────────
-  const api = { up: true };
+  const api = { up: true, card };
   let hit = null;
   let pool = [];
   let picking = false;

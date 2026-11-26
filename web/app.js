@@ -5,6 +5,8 @@
  * loads on the first CONNECT.
  */
 import { LEN, checkPattern, kindOf } from './strkey.js';
+import { createSplash } from './splash.js';
+import { painterArt } from './art-painter.js';
 
 const $ = (id) => document.getElementById(id);
 const el = {
@@ -262,6 +264,7 @@ function onHit(hit) {
   const same = (h) => h.id === hit.id;
   if (state.hits.has(hit.id) || state.queue.some(same) || state.held.some(same)) return;
   if (repeats(hit)) return;
+  if (hit.kind === 'G') splash.offer(hit);
   if (state.paused) {
     state.held.push(hit);
     if (state.held.length > MAX_ROWS) state.held.shift();
@@ -279,6 +282,7 @@ function onHit(hit) {
 function onGone(data) {
   const address = data?.address;
   if (typeof address !== 'string' || !/^[A-Z2-7]{56}$/.test(address)) return;
+  splash.gone(address);
   goneEverywhere(address);
   const s = state.stage;
   if (s?.hit.address === address && ['ready', 'connecting', 'locking', 'signing', 'offer'].includes(s.phase)) {
@@ -306,6 +310,7 @@ function goneEverywhere(address) {
 
 function onRate(r) {
   if (!r || !Number.isFinite(r.keys_per_sec)) return;
+  splash.rate(r.keys_per_sec);
   state.kps = r.keys_per_sec;
   el.kps.textContent = si(r.keys_per_sec);
   if (Number.isFinite(r.total)) el.rate.title = `${nf.format(r.total)} keys tried`;
@@ -1351,9 +1356,16 @@ async function boot() {
     el.word.maxLength = limits().maxPrefix;
   } catch {
     setEmpty('SERVER DOWN');
+    splash.down();
     return;
   }
   openFeed();
 }
 
-boot();
+// A stranger's first visit: GAUDY in front of the drop, which boots underneath.
+// For a returning buyer this is a no-op; ?card renders the social card alone.
+const splash = createSplash({
+  art: painterArt({ src: './assets/painter.webp' }),
+  onGrab: (hit) => openStage(hit, null),
+});
+if (!splash.card) boot();

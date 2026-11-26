@@ -5,7 +5,7 @@
  * the live hit, set like a poster, spinning like the grinder until it locks.
  * Clicking it lifts the curtain and opens the grab. The card shows him alone.
  *
- * Plugs into createSplash({ art: painterArt({ src }) }); styles in painter.css.
+ * Plugs into createSplash({ art: painterArt({ src }) }); styles in theme.css.
  */
 
 const LEN = 56;

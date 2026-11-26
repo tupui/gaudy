@@ -28,7 +28,7 @@ web:
 # the mock, lockfiles and screenshots are never served.
 pages_dir := pages
 site ?= https://gaudy.dev/
-site_files := index.html theme.css app.js strkey.js dist assets legal
+site_files := index.html theme.css app.js strkey.js splash.js art-painter.js dist assets legal
 
 .PHONY: pages-init deploy-pages live
 

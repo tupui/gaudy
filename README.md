@@ -188,10 +188,11 @@ and `make bench`. The page can also run alone on fake data, see
   salts, key signing and the sale transaction. It does no I/O.
 - `crates/fast`: the fast account kernel, tested against the reference one.
 - `crates/server`: the `vanity` binary, which serves the page and the API.
-- `web/`: the page, in plain JavaScript and one stylesheet.
+- `web/`: the page, in plain JavaScript and one stylesheet, with the splash a
+  first-time visitor sees in front of it.
 - `words/degen.txt`: the words the feed looks for.
-- `brand/`: the logo's originals and their generator (`src/`), and the splash
-  in front of the page with its art (`splash/`).
+- `brand/`: the logo's originals and their generator (`src/`), and the
+  splash art's master image, source and card script (`splash/`).
 
 ## Status
 

@@ -55,6 +55,8 @@ pub fn router(app: Arc<App>) -> Router {
         .route_service("/theme.css", ServeFile::new(web.join("theme.css")))
         .route_service("/app.js", ServeFile::new(web.join("app.js")))
         .route_service("/strkey.js", ServeFile::new(web.join("strkey.js")))
+        .route_service("/splash.js", ServeFile::new(web.join("splash.js")))
+        .route_service("/art-painter.js", ServeFile::new(web.join("art-painter.js")))
         .nest_service("/dist", ServeDir::new(web.join("dist")))
         .nest_service("/assets", ServeDir::new(web.join("assets")))
         .nest_service("/legal", ServeDir::new(web.join("legal")))

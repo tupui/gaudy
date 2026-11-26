@@ -19,6 +19,7 @@ GAUDY: vanity Stellar addresses sold as a live drop. The server grinds, and the 
 - `crates/fast`: the fast `G` kernel, a batched affine walk on fiat-crypto field ops, tested against `g_ref`.
 - `crates/server`: the binary `vanity` (axum, Stellar RPC, SQLite for finished orders).
 - `web/`: one static page (vanilla JS, one CSS), served by the server. `web/mock.ts` serves it on fake data.
+  - `splash.js`, `art-painter.js`: the splash a stranger sees once, GAUDY the melted painter in front of the drop. A gate in `index.html`'s `<head>` decides before the first paint (`localStorage` `gaudy.entered`; `?splash` forces it, `?card` renders the 1200×630 social card, `assets/card.png`). app.js feeds it `offer`, `rate`, `gone` and `down`; while it is up it holds the keyboard and makes the rest of the page inert.
 - `words/degen.txt`: the bundled word list.
 
 ## Measured
@@ -43,7 +44,7 @@ GAUDY: vanity Stellar addresses sold as a live drop. The server grinds, and the 
 
 ## API
 
-Same origin as the page. JSON errors are `{"error", "detail"?}`. Static files are an allowlist: `/`, `/index.html`, `/theme.css`, `/app.js`, `/strkey.js`, `/dist/*`, `/assets/*`, `/legal/*`. The mock, lockfiles and screenshots are never served.
+Same origin as the page. JSON errors are `{"error", "detail"?}`. Static files are an allowlist: `/`, `/index.html`, `/theme.css`, `/app.js`, `/strkey.js`, `/splash.js`, `/art-painter.js`, `/dist/*`, `/assets/*`, `/legal/*`. The mock, lockfiles and screenshots are never served.
 
 | Route | Reply |
 |---|---|

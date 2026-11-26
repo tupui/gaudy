@@ -465,7 +465,7 @@ async function file(req: Request, pathname: string): Promise<Response> {
   if (pathname === '/') pathname = '/index.html';
   const rel = normalize(decodeURIComponent(pathname)).replace(/^\/+/, '');
   // The Rust server's allowlist, nothing else.
-  const served = ['index.html', 'theme.css', 'app.js', 'strkey.js'].includes(rel) || /^(dist|assets)\/[^.][^]*$/.test(rel);
+  const served = ['index.html', 'theme.css', 'app.js', 'strkey.js', 'splash.js', 'art-painter.js'].includes(rel) || /^(dist|assets|legal)\/[^.][^]*$/.test(rel);
   if (!served || rel.includes('..')) return new Response('not found', { status: 404 });
   const f = Bun.file(join(ROOT, rel));
   if (!(await f.exists())) return new Response('not found', { status: 404 });
