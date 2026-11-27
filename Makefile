@@ -1,4 +1,4 @@
-.PHONY: test lint bench web wasm wasm-bench bench-web probe smoke
+.PHONY: test lint bench web wasm wasm-bench bench-web probe smoke e2e
 
 # GAUDY_NETWORK picks the network a build compiles in: testnet unless .env
 # says mainnet. Deployed builds are always mainnet.
@@ -7,6 +7,7 @@ export GAUDY_NETWORK
 
 test:
 	cargo test --workspace
+	cd web && bun test src
 
 lint:
 	cargo clippy --workspace --all-targets -- -D warnings
@@ -15,10 +16,13 @@ lint:
 bench:
 	cargo bench -p vanity-fast
 
+# The site, into web/out, from web/ and the module `make wasm` left in web/pkg:
+# every file but the pages named by a hash of its content, every URL relative,
+# and the CSP in _headers (web/build.ts).
 web:
-	@if [ -f web/package.json ]; then cd web && bun install && bun run build; else echo "web/ has no package.json"; fi
+	cd web && bun install && bun build.ts
 
-# The browser module, in the four builds the phase-1 speed gate compares:
+# The browser module, in the four builds the bench compares:
 # 64- or 32-bit field limbs, with or without SIMD128. Each build has its own
 # target dir, since RUSTFLAGS differ. Output: web/bench/pkg/<build>/.
 wasm_builds := field64 field64-simd field32 field32-simd
@@ -56,11 +60,14 @@ bench-web: wasm-bench
 # The site is the whole content of the `pages` branch, which Radicle Pages
 # serves at gaudy.dev and consulting-manao.radicle.page/gaudy/. That branch is
 # checked out once as an orphan worktree in `pages/`, so a deployment is the
-# page copied there, committed and pushed. Only the static allowlist is copied:
-# the mock, lockfiles and screenshots are never served.
+# build in web/out copied there, committed and pushed. The build holds only
+# what is served, and only a mainnet build is published: the check loads the
+# built module and asks it its network.
 pages_dir := pages
 site ?= https://gaudy.dev/
-site_files := index.html theme.css app.js strkey.js splash.js art-painter.js dist assets legal
+out_network = cd web/out && bun -e 'const [glue] = new Bun.Glob("gaudy-*.js").scanSync(), \
+	[wasm] = new Bun.Glob("pkg/*.wasm").scanSync(); const m = await import("./" + glue); \
+	m.initSync({ module: await Bun.file(wasm).bytes() }); console.log(m.site().network)'
 
 .PHONY: pages-init deploy-pages live
 
@@ -72,21 +79,26 @@ pages-init:
 	rad sync
 	git worktree add --orphan -b $(pages_dir) $(pages_dir)
 
-deploy-pages: web
+deploy-pages:
 	@test -e $(pages_dir)/.git || { echo "run 'make pages-init' first"; exit 1; }
-	@test -z "$$(git status --porcelain -- web Makefile)" \
-		|| { echo "commit web/ first: a publish names the commit it was built from"; exit 1; }
+	@test -z "$$(git status --porcelain)" \
+		|| { echo "commit first: a publish names the commit it was built from"; exit 1; }
+	$(MAKE) wasm web
+	@net=$$($(out_network)) && test "$$net" = mainnet \
+		|| { echo "web/out is a $$net build: run 'make deploy-pages GAUDY_NETWORK=mainnet'"; exit 1; }
 	find $(pages_dir) -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
-	cd web && cp -R $(site_files) ../$(pages_dir)/
+	cp -R web/out/. $(pages_dir)/
 	git -C $(pages_dir) add -A
 	git -C $(pages_dir) commit -q -m "Publish $(shell git rev-parse --short HEAD)" \
 		|| echo "the build is identical, publishing it again"
 	git -C $(pages_dir) push rad $(pages_dir)
 
-# Whether the site serves what `pages` holds, a minute of cache aside.
+# Whether the site serves what `pages` holds, a minute of cache aside: the
+# page, which names every hashed file, and the page's bundle it names.
 live:
-	@curl -fsS $(site)app.js | cmp -s - $(pages_dir)/app.js \
-		&& curl -fsS $(site)dist/wallet.js | cmp -s - $(pages_dir)/dist/wallet.js \
+	@app=$$(grep -o 'app-[a-z0-9]*\.js' $(pages_dir)/index.html) \
+		&& curl -fsS $(site) | cmp -s - $(pages_dir)/index.html \
+		&& curl -fsS $(site)$$app | cmp -s - $(pages_dir)/$$app \
 		&& echo "live is the pages branch" || { echo "live differs from the pages branch"; exit 1; }
 
 # Every RPC, Horizon and Kraken endpoint the page calls, before a deploy.
@@ -97,3 +109,8 @@ probe:
 # throwaway friendbot wallet.
 smoke: wasm
 	cd scripts && bun install && bun smoke.ts
+
+# The page end to end in headless Chromium on testnet, with a stub wallet:
+# a G and a C bought, BOUGHT and RECEIPT, no call before a grab, every RPC down.
+e2e: wasm
+	cd web/e2e && bun install && bunx playwright test

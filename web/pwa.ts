@@ -12,8 +12,8 @@
  * browser installs, and reload.js reloads the page into it.
  *
  * The worker answers page loads and the files it installed, from its cache
- * first. Everything else (the feed, the API, other hosts) goes to the network
- * untouched: nothing live is ever served from a cache.
+ * first. Everything else (RPC, Horizon, Kraken, any other host) goes to the
+ * network untouched: nothing live is ever served from a cache.
  */
 import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -72,7 +72,7 @@ const CACHE = \`gaudy-\${VERSION}\`;
 
 const SHELL = [];
 
-/** The shell as absolute paths, to tell its files from the API and the feed. */
+/** The shell as absolute paths, to tell this release's files from any other request. */
 const PATHS = new Set(SHELL.map((f) => new URL(f, self.registration.scope).pathname));
 
 async function seed() {
@@ -101,7 +101,7 @@ self.addEventListener('activate', (event) => {
   })());
 });
 
-/** A file named by its hash (build.ts): one of a release's own, never the API's. */
+/** A file named by its hash (build.ts): one of a release's own. */
 const HASHED = /-[0-9a-z]{8}\\.[0-9a-z]+$/;
 
 self.addEventListener('fetch', (event) => {
