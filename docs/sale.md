@@ -26,8 +26,8 @@ An account is sold with one transaction whose source is the buyer's wallet.
 It is made of three operations:
 
 1. `Payment` of the price from the wallet to `PAY_TO`,
-2. `CreateAccount` of the vanity address, funded by the wallet with 3 base
-   reserves plus the margin in the config,
+2. `CreateAccount` of the vanity address, funded by the wallet with its
+   starting balance,
 3. `SetOptions` on the vanity account, which adds the wallet as a signer of
    weight 1 and sets the master weight to 0.
 
@@ -36,13 +36,33 @@ on an account that already exists, which makes it the last check that the
 address is free, at the moment the transaction is applied. The worker builds
 this transaction from its own data: the find's price, the compiled `PAY_TO`
 and network. The page may only assert the price it showed; another price
-refuses the sale. The vanity key signs exactly this transaction. Its
-signature is worth nothing without the payment, so it can be handed to the
-page before the wallet signs.
+refuses the sale.
+
+The vanity key signs exactly this transaction. A Stellar signature covers the
+hash of the whole transaction: its source, fee, sequence number, time limit,
+memo and every operation. A transaction without the payment, or with a
+smaller one, has another hash, and the vanity key's signature does not verify
+on it. The network then refuses it, since its `SetOptions` has the vanity
+account as source and needs that signature. Hence the signature can be handed
+to the page before the wallet signs, and no step checks a payment first: the
+network applies the payment and the handover together, or neither.
+
+The starting balance is 3 base reserves plus the margin in the config, 2.5 XLM
+at today's base reserve of 0.5 XLM. An account must hold 2 base reserves, and
+one more for each signer, so the `SetOptions` that adds the wallet needs 3. An
+account at exactly that minimum cannot pay a fee, since a fee may not take it
+below its minimum. The margin, 1 XLM, lets the new account send its own
+transactions from the start. The starting balance stays in the account and
+belongs to the buyer.
 
 A contract address is sold with a plain `Payment` from the wallet to
-`PAY_TO`. The worker seals the salt, with that payment, into an escrow the
-page keeps.
+`PAY_TO`. A salt cannot be handed over the way an account is: it is data the
+buyer has to learn, and no operation delivers it. The sale is then pay first,
+show after. The worker seals the salt, with that payment, into an escrow the
+page keeps, and the module opens it once the payment succeeds. The salt is of
+use to the buyer only: the address hashes in the deployer, and a deploy needs
+the deployer's authorization. What the escrow does not stop is in
+[security.md](security.md#the-browser-module).
 
 Every sale carries a hash memo, the 32 raw bytes of the address it pays for.
 Each payment to `PAY_TO` then names what it bought, and the payments to

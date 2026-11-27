@@ -27,7 +27,8 @@ signs nothing else. After the sale the key has no weight on the account, and
 it is wiped from the browser's memory.
 
 A contract address is the hash of the network, the deployer and a 32-byte
-salt. The browser grinds salts for the buyer's own deployer. The buyer pays,
+salt. The browser grinds salts for the buyer's own deployer. A salt cannot be
+handed over in a transaction the way an account is, so the buyer pays first,
 then the page shows the salt. Only that deployer can deploy a contract at the
 address, so the salt is useless to anyone else. A tab closed between the
 payment and the salt finds it again on the next visit.
@@ -72,8 +73,10 @@ hunt for `GA` that finds `GALPHA…` sells a legendary word, at its price.
 
 Prices are in XLM and contain VAT. The page shows their value in euro beside
 them. A buyer of an account also puts its starting balance into the new
-account, 2.5 XLM with today's reserve, which stays theirs. The prices, tiers,
-cap and word lists are all in [config/gaudy.toml](config/gaudy.toml).
+account, which stays theirs: 3 base reserves, for the account and the wallet
+as its signer, and 1 XLM for its first fees, 2.5 XLM with today's reserve.
+The prices, tiers, cap and word lists are all in
+[config/gaudy.toml](config/gaudy.toml).
 
 The logic is the following. The price follows what the buyer sees, not the
 cost of finding it, since the visitor's machine does the work. A letter more

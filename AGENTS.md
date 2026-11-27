@@ -38,7 +38,7 @@ GAUDY sells vanity Stellar addresses as a live drop. The site is static: the vis
 
 ## The sale, and what it does not stop
 
-The module builds every transaction it signs, from the find's price and the compiled `PAY_TO` and network, so normal use and scripts calling its exports cannot get a `G` key without paying. It does not stop someone who reads the module's memory, patches the binary, or passes `releaseContract` a forged success result. A sale is at most 50 XLM; the owner accepts that risk (`docs/security.md`).
+The module builds every transaction it signs, from the find's price and the compiled `PAY_TO` and network, so normal use and scripts calling its exports cannot get a `G` key without paying. It does not stop someone who reads the module's memory or patches the binary, nor, for a `C` sale, anyone who opens the escrow with its key, public in the config, or passes `releaseContract` a forged success result. A sale is at most 50 XLM; the owner accepts that risk (`docs/security.md`).
 
 ## Pricing
 

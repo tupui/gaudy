@@ -60,7 +60,8 @@ impl From<KeyError> for EngineError {
 }
 
 /// What a buyer puts into their new account on top of the price: 3 base
-/// reserves (the account and the wallet as its signer) plus the margin.
+/// reserves (the account and the wallet as its signer) plus the margin, for
+/// the account's own fees.
 pub fn funding(base_reserve: i64) -> i64 {
     3 * base_reserve + site::SALE.starting_balance_margin
 }

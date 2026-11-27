@@ -15,6 +15,12 @@ the account once it is sold, whether we keep it or not.
 the signer change are the operations of one transaction. Either all of them
 are applied or none is. A buyer cannot pay for an account they do not get.
 
+**No delivery without payment.** The vanity key signs the hash of the whole
+transaction, payment included. A transaction without the payment, or with a
+smaller one, carries no valid signature of the vanity key, and the network
+refuses it, since its `SetOptions` needs one. Hence nothing checks a payment
+before the handover: there is no handover without it.
+
 **The signed transaction is the offered one.** The wallet signs the transaction
 first. The module checks that the signed transaction is exactly the one it
 built, with one valid signature of the wallet, before anything is sent. A
@@ -43,10 +49,10 @@ The buyer still has to trust the following.
 
 The visitor's machine grinds, prices and builds the sale in a WebAssembly module (`crates/web` over `vanity::engine`). Outside the module a find is a handle, and no key or salt is ever returned, except a salt whose payment succeeded.
 
-- **`G` accounts.** The module signs only a transaction it built itself, from its own data: the find's price, the compiled `PAY_TO` and network, and the three operations. The page can assert the price it showed, but never set it. The signature is worth nothing without the payment, since the network applies the operations together.
-- **`C` salts.** The salt is sealed with the payment transaction into an escrow (XChaCha20-Poly1305, `vanity::gate`). `release` opens it only for that transaction, carrying the wallet's signature, with a success result. The escrow key ships in every build, so it is not a secret: it only keeps the salt out of plainly readable storage.
+- **`G` accounts.** The module signs only a transaction it built itself, from its own data: the find's price, the compiled `PAY_TO` and network, and the three operations. The page can assert the price it showed, but never set it. The signature covers the whole transaction, so it is worth nothing on one without the payment.
+- **`C` salts.** The salt is sealed with the payment transaction into an escrow (XChaCha20-Poly1305, `vanity::gate`). `release` opens it only for that transaction, carrying the wallet's signature, with a success result. The page gets the escrow when the sale is built, before the wallet signs, and the escrow key is in the public config and in every build. Anyone who takes that key can open the escrow without paying. The escrow keeps the salt hidden in normal use and out of plainly readable storage, nothing more.
 
-This protects against normal use and against scripts that call the module. It does not protect against someone who reads the module's memory or patches the binary. A script that passes `release` a forged success result also gets the salt, since the module cannot tell a forged RPC answer from a real one. A sale is worth at most 50 XLM, and this risk is accepted. Only a server could close it, by holding half of each `G` key, and the owner chose to run none.
+For an account, this protects against normal use and against scripts that call the module. It does not protect against someone who reads the module's memory or patches the binary. For a contract, it protects against normal use only. A script that opens the escrow with the public key gets the salt without paying, and so does one that passes `release` a forged success result, since the module cannot tell a forged RPC answer from a real one. A sale is worth at most 50 XLM, and this risk is accepted. Only a server could close it, by holding half of each `G` key and each salt until its payment lands, and the owner chose to run none.
 
 ## What the browser holds
 

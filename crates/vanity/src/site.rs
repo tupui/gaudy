@@ -46,7 +46,8 @@ impl Feed {
 pub struct Sale {
     /// Stroops per operation.
     pub fee_per_op: u32,
-    /// Stroops a new account gets on top of 3 base reserves.
+    /// Stroops a new account gets on top of 3 base reserves, so it can pay
+    /// its own fees: at its minimum balance it cannot.
     pub starting_balance_margin: i64,
     /// The transaction's max time, in seconds from when it is built.
     pub valid_secs: u64,
