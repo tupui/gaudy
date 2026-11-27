@@ -12,7 +12,6 @@
 - **Duplicates.** A word listed twice keeps one place: the deny list wins, then the higher tier. Words outside every list price as plain.
 - **Short words.** Words under 4 letters are left out: the price table starts at 4 letters, and a 3-letter word turns up every 32,768 keys.
 - **The deny list** matches its words anywhere in a hunted pattern, and at characters 1 and 2 of a find.
-- **`degen.txt`** is the old single list, still read by the retired server. It is deleted with the server.
 
 ## plain.txt
 

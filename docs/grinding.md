@@ -1,7 +1,7 @@
 # The grinding
 
 This document explains how an address is found: how rare a word is, how the
-server looks for words, and how the feed and hunts share the work.
+visitor's browser looks for words, and how the feed and hunts share the work.
 
 ## Address layout
 
@@ -37,8 +37,10 @@ reasons are given in the [README](../README.md#pricing).
 
 ## The word index
 
-The feed looks for the words of `words/degen.txt` and of `WORD_FILES`, with at
-least `MIN_WORD_LEN` letters. A word can sit at three places in a prefix:
+The feed looks for the words of the four lists in `words/`, of 4 letters or
+more: legendary, cool, plain, and denied. A word listed twice keeps one
+place, denied first, then the higher tier. A word can sit at three places in
+a prefix:
 
 - right after the version letter, using it, when the word starts with `G`
   (resp. `C`) followed by A–D, as `GALAXY…`,
@@ -47,16 +49,15 @@ least `MIN_WORD_LEN` letters. A word can sit at three places in a prefix:
 
 The first two read from the top. A contract address is also checked for a
 word at its end. An account address is not, since this would need the full
-key of every candidate.
+key of every candidate; a word hunted at the end of an account still gets
+its tier from the hunt's pattern.
 
-The kernels only ask a cheap question for each candidate: can a word start
-here? This is two bitmaps of 2^20 bits, indexed by the first four characters
-at positions 1 and 2. The full search runs on the few candidates that pass.
-
-A hit is shown in the feed when one of its words has at least `MIN_SCORE`
-bits (30 by default, 6 letters after the first two characters), or at least
-`MIN_SCORE_ANCHORED` bits when it reads from the top (22 by default, 5
-letters).
+The kernels only ask a cheap question for each candidate: can a word start,
+or end, here? This is three bitmaps of 2^20 bits, indexed by the first four
+characters at positions 1 and 2, and for a contract by the last four, read
+from the payload and its checksum before any encoding. The full search runs
+on the few candidates that pass. An address showing a denied word is never
+reported.
 
 ## Kernels
 
@@ -81,8 +82,9 @@ computes it once. Each candidate then costs one SHA-256 compression.
 | Account, fast | 12.1 M | 11.7 M |
 | Contract salt | 48.6 M | 46.5 M |
 
-These numbers come from `make bench`. The server runs `THREADS` threads on
-the account feed, all cores but two by default.
+These numbers come from `make bench`. In the browser the module runs one
+worker per core but one, 8 at most and 4 on a phone, at about a third of a
+native core each ([browser.md](browser.md)).
 
 Every hit is derived again the slow way before it leaves the grinder
 (`grind::verify`). An account hit is checked by computing its public key and
@@ -92,37 +94,31 @@ sell a wrong key.
 
 ## The feed
 
-The account feed is shared by every visitor. Its threads run all the time
-and send the hits they find to the shop. The shop keeps up to 5,000 hits in
-memory for 30 minutes at most. The same word sits in the shop at most 3
-times at once. Every 250 ms, the 3 most expensive new hits are announced to
-every open page. A new page first receives its own unbought hunt hits, then
-the 10 most expensive hits on sale.
+Each visitor's browser grinds its own feed. The workers report what they find
+every 250 ms, and the page keeps one find per window of `window_ms` (1 second):
+the one with the highest tier, then the highest price, whose words did not
+show in the last `cooldown_secs` (60 seconds). A word shows on one row at a
+time. Finds the page drops are forgotten by their worker, secrets included.
 
-A contract address depends on the deployer. Hence each visitor in contract
-mode gets their own grinder, on 2 threads, for their own deployer. It stops
-when the page closes or after 15 minutes.
+A find is reported when one of its words has at least as many letters as its
+tier's bar in `[feed]`: 5 for legendary words, 6 for cool ones, 7 for plain
+ones. `gaudy rates` gives what each bar lets through. At 19 million account
+keys per second, these bars report about 38 finds a second, of which the
+window keeps one.
 
-With the bundled words and 40 million account keys per second, the feed
-finds the following on average.
-
-| Words | Hits per second |
-|---|---:|
-| 5 letters from the top (33 words) | about 300 |
-| 6 letters after the first two characters (35 words) | about 1.3 |
-| 6 letters from the top (11 words) | about 3 |
-| 7 letters after the first two characters (11 words) | one every 80 s |
-| 7 letters from the top (3 words) | one every 36 s |
+A contract address depends on the deployer. Hence contract mode grinds only
+once the buyer gives a deployer, for that deployer and network alone.
 
 ## Hunts
 
-A buyer can ask for a pattern of their own (`POST /hunt`), with `?` for any
-character. The pattern joins the matcher of the running grinder, so a hunt
-costs no extra thread. The page first asks for a quote (`POST /hunt/quote`),
-which gives the bits, the expected time and the price without starting
-anything.
+A buyer types a word, with `?` for any character. The module quotes every
+placement of it, with its bits, its price and its expected time, without
+grinding anything. Picking a placement sends the pattern to every worker,
+where it joins the matcher of the running grinder, so a hunt costs no extra
+work. A pattern holding a denied word is refused.
 
-A hunt is refused when its expected time is above `HUNT_ETA_CAP_SECS`, 600
-seconds by default. A session runs 3 hunts at most. A hunt keeps going after
-its first find and stops after 20 finds, when the buyer stops it, or after
-twice the time cap. Its finds go to the buyer's page only.
+One hunt runs at a time. It keeps going after its first find, and stops after
+20 finds or when the buyer stops it. A worker's engine returns at most 16 finds
+per grind call, about every 20 ms, so a hunt of a letter or two cannot flood
+the page. A hunt has no time
+limit: it runs on the visitor's machine, as long as they like.

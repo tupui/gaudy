@@ -11,11 +11,11 @@
 <main>
   <header>
     <a href="../"><img src="../assets/gaudy.svg" alt="GAUDY" height="32"></a>
-    <nav>
+  <nav>
       <a href="./impressum.html">Impressum</a>
       <a href="./privacy.html" aria-current="page">Privacy</a>
       <a href="./terms.html">Terms</a>
-    </nav>
+  </nav>
   </header>
 
   <h1>Privacy</h1>
@@ -33,28 +33,55 @@
 
   <h2>The page</h2>
   <p>
-    Our server delivers the page and its live feed, which discloses your IP address and your
-    requests to it. The server keeps no access logs and runs no analytics. The page loads no
-    fonts, scripts or images from other hosts.
+    GAUDY runs no server. The page is a set of static files, served at gaudy.dev by Radicle
+    Garden's Pages host, which receives your IP address to deliver them. We keep no logs, run no
+    analytics, and set no cookies. The page loads no fonts or scripts from other hosts. When you
+    connect a wallet, the wallet list shows icons loaded from stellar.creit.tech,
+    uni.onekey-asset.com and scopuly.com, which receive your IP address.
   </p>
   <p>
-    The server sets one cookie, <code>sid</code>: a random identifier that ties your hunts and
-    their results to your page, for up to 24 hours. It is strictly necessary for the service you
-    ask for (§165(3) TKG 2021), so it needs no consent. There are no other cookies.
-  </p>
-
-  <h2>Hunts</h2>
-  <p>
-    The pattern you hunt for, and the deployer you name for a contract address, are sent to our
-    server. They are kept in memory while the hunt runs and dropped when it ends.
+    Addresses are searched for in your browser, on your device. The patterns you hunt for and
+    the deployer you name never leave it.
   </p>
 
-  <h2>Purchases</h2>
+  <h2>What your browser stores</h2>
   <p>
-    When you grab an address, our server receives your wallet's public address to prepare the
-    transaction. When you buy, it records your wallet's address, the address bought, the price,
-    the transaction hash, the time, the network and the XLM to EUR rate at that time. We keep
-    this record for seven years, as Austrian law requires for accounting (§132 BAO).
+    The page's own files, in your browser's cache storage, so that each release loads whole. They
+    hold nothing about you.
+  </p>
+  <p>
+    When you buy a contract address, the purchase, from the moment you sign, sealed in your
+    browser's IndexedDB, so that a closed tab finds its salt again on your next visit. It is
+    deleted when you close the card that shows the salt, or once the network shows the payment
+    will never go through.
+  </p>
+  <p>
+    Both are strictly necessary for the service you ask for (§165(3) TKG 2021), so they need no
+    consent.
+  </p>
+
+  <h2>Calls from your browser</h2>
+  <p>
+    To sell you an address, your browser talks to the Stellar network directly, never through us:
+  </p>
+  <ul>
+    <li>Stellar RPC servers, to read your wallet's account and the latest ledger, and to send
+    your purchase: on mainnet Lightsail, and Ankr when Lightsail does not answer;</li>
+    <li>Stellar Horizon (the Stellar Development Foundation), to list your purchases when you
+    ask for them;</li>
+    <li>the Reflector oracle, read through those RPC servers, for the XLM to EUR rate;</li>
+    <li>Kraken's public market data, only for the receipt of a purchase older than 18 hours.</li>
+  </ul>
+  <p>
+    Each of them receives your IP address and the request, under its own privacy policy. Your
+    wallet's public address goes to them only as part of these requests.
+  </p>
+
+  <h2>Our books</h2>
+  <p>
+    We record each sale for our accounts from the public chain: the transaction, the time, your
+    wallet's address, the address bought, the price, and the XLM to EUR rate at that time. We
+    keep these records for seven years, as Austrian law requires (§132 BAO).
   </p>
 
   <h2>The Stellar network</h2>
@@ -63,10 +90,6 @@
     read your wallet's address, the price and the address bought, which the transaction names in
     its memo. Neither we nor anyone else can delete it. That is a property of the network, not of
     this site.
-  </p>
-  <p>
-    Our server sends transactions to the network and reads it through Stellar RPC servers. The
-    XLM to EUR rate is read from the Reflector oracle on the network.
   </p>
 
   <h2>Your wallet</h2>

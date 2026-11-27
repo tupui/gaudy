@@ -1,26 +1,24 @@
 # The sale
 
-This document follows one address from the moment a buyer grabs it to the
-receipt. The HTTP routes are listed in [AGENTS.md](../AGENTS.md#api), and the
-price itself is explained in the [README](../README.md#pricing).
+This document follows one address from the moment a buyer opens its card to
+the receipt. Everything happens in the buyer's browser, through the module
+(`crates/web` over `vanity::engine`) and the page's sale code
+(`web/src/sale/`). The price itself is explained in the
+[README](../README.md#pricing).
 
-## Grab
+## The card
 
-A buyer pauses the feed, connects a wallet and grabs an address
-(`POST /grab/{address}`). The server first checks that the wallet account
-exists on the network. Then it asks the network whether the address is still
-free. An account that already exists, or a contract that already has an
-instance, is removed from the shop and the grab answers `410 taken`.
+A find lives in the Web Worker that ground it. The page only holds a handle,
+and the key or salt never leaves the worker. Opening a card shows the address
+huge, its price in XLM with the euro value beside it, and for an account the
+starting balance the wallet will put into it.
 
-The address is then held for this order during `HOLD_SECS`, 120 seconds by
-default. While the hold runs, no one else can grab it (`409 sniped`). The same
-wallet grabbing again gets the same offer back. The hold time is also the
-`max_time` of the transaction. Hence the network refuses the transaction once
-the hold has run out, and a late signature can never pay for an address that
-went back on sale.
-
-The grab answers with the order id, the unsigned transaction, the price and,
-for an account, the starting balance the wallet puts into the new account.
+The buyer connects a wallet, ticks the consent to immediate delivery, and
+presses BUY NOW. Pressed before the consent, BUY NOW only points at it. The
+page then reads three things from the network, at once: the latest ledger for
+the base reserve (cached a minute), the wallet's sequence number, and whether
+the address already exists. An address on the network shows TAKEN, and
+nothing is signed.
 
 ## The transactions
 
@@ -29,75 +27,83 @@ It is made of three operations:
 
 1. `Payment` of the price from the wallet to `PAY_TO`,
 2. `CreateAccount` of the vanity address, funded by the wallet with 3 base
-   reserves plus `STARTING_BALANCE_MARGIN`,
+   reserves plus the margin in the config,
 3. `SetOptions` on the vanity account, which adds the wallet as a signer of
    weight 1 and sets the master weight to 0.
 
 The three operations succeed together or fail together. `CreateAccount` fails
-on an account that already exists. This makes it the last check that the
-address is free, at the moment the transaction is applied. The third
-operation is the only one the vanity key signs. Once it is applied, the
-vanity key has no weight on the account and the wallet is its only signer.
+on an account that already exists, which makes it the last check that the
+address is free, at the moment the transaction is applied. The worker builds
+this transaction from its own data: the find's price, the compiled `PAY_TO`
+and network. The page may only assert the price it showed; another price
+refuses the sale. The vanity key signs exactly this transaction. Its
+signature is worth nothing without the payment, so it can be handed to the
+page before the wallet signs.
 
 A contract address is sold with a plain `Payment` from the wallet to
-`PAY_TO`. Once the payment succeeds, the server reveals the salt. The buyer
-then deploys with their own deployer and this salt.
+`PAY_TO`. The worker seals the salt, with that payment, into an escrow the
+page keeps.
 
-Every sale carries a hash memo, which is the 32 raw bytes of the address it
-pays for. Each payment to `PAY_TO` then names what it bought, and the list of
-payments to `PAY_TO` is a full record of the sales on chain.
+Every sale carries a hash memo, the 32 raw bytes of the address it pays for.
+Each payment to `PAY_TO` then names what it bought, and the payments to
+`PAY_TO` are a full record of the sales on chain. Every sale transaction is
+valid for 5 minutes (`valid_secs`).
 
 ## Signing and submitting
 
-The wallet signs the unsigned transaction first and the page sends it back
-(`POST /orders/{id}`). The server checks that the signed transaction is
-exactly the one it offered and that it carries exactly one valid signature
-from the wallet. Any change, or a bad signature, answers `400 bad_signature`.
-The address is then released and can be grabbed again.
+The wallet signs first. For an account, the module then checks that the
+signed transaction is exactly the one it built, with one valid signature of
+the wallet, adds the vanity key's signature and returns the envelope. For a
+contract, the module checks the signed payment the same way before it is
+sent, since a payment the wallet changed would leave a paid buyer without a
+salt. The pending escrow goes to the browser's IndexedDB before the payment
+is sent.
 
-For an account, the server adds the vanity key's signature right before it
-submits. This is the only signature we ever add. The server then follows the
-transaction for up to 40 seconds.
+The page sends the transaction and asks for it until the network answers
+(`web/src/net/stellar.js`). Only a definitive answer settles a sale. A failed
+call says nothing about whether money moved, since through failover another
+endpoint may have sent the transaction already. A refused send is final only
+once the transaction is nowhere to be found a ledger later. A transaction not
+found is final only once a ledger has closed after its time limit, on a node
+that still holds every ledger of its window; past that node's history,
+Horizon decides.
 
-| Outcome | Answer | What happens to the address |
+| Answer | Shown | What happens |
 |---|---|---|
-| The transaction succeeds | `200` with the receipt | Sold. The vanity key is dropped, or the salt is revealed. |
-| The account already exists | `410 taken` | Removed from the shop and written to `incidents.jsonl`. |
-| Another failure, such as an underfunded wallet | `422 tx_failed` | Released, and can be grabbed again. |
-| No answer from the network | `202 pending` | Locked until the reconciler decides. |
+| Success | YOURS | An account: the key is wiped. A contract: the escrow opens and the salt shows. |
+| The account already exists | TAKEN | Nothing moved. |
+| Another failure, such as an underfunded wallet | REKT | Nothing moved; the escrow is deleted. |
+| Not in any ledger of its window | TOO SLOW | Nothing moved; the escrow is deleted. |
+| No answer two minutes past the time limit | NO SIGNAL | The outcome is unknown; the escrow stays. |
 
-## Unknown outcomes
+The escrow of a contract sale goes to the browser's IndexedDB before the
+payment is sent. Once the payment lands, the record keeps the network's
+answer, so the salt opens again from the record alone. The record is deleted
+when the buyer closes the card that shows the salt, or on a definitive
+answer that the payment never lands. Nothing else removes it.
 
-An order whose outcome is unknown stays locked. It is never freed by time
-alone, since the transaction might still land. A reconciler runs every 5
-seconds. Once the latest ledger has closed after the transaction's `max_time`,
-the transaction can no longer be included. The reconciler then asks the
-network. If the transaction is found, its result decides. Otherwise, for an
-account, the order counts as delivered when the wallet is a signer of the
-vanity account, and the address is released when it is not.
+A tab closed during a contract sale is settled on the next visit: the page
+asks the network once about every pending escrow, and shows each salt that is
+ready, one card after another. The rest wait for the next visit. A second try
+on the same address waits for the first payment and never pays again: the
+network has no record of a contract address being paid for, only the
+browser does.
 
-## Incidents
+## Confirmation and receipts
 
-An account address found already on the network is not sold. It is written to
-`incidents.jsonl` with the time, the network, the reason, and what the account
-looks like. The two reasons are `taken_at_grab` and `create_account_exists`.
-Such an address should not happen, since the keys are walked from a random
-scalar. Hence each line is worth a look by the operator. A contract address
-that already has an instance is only dropped from the shop.
+The moment a sale lands, the page saves an order confirmation to the device:
+the seller, the item, the price with its VAT, the consent to immediate
+delivery, a line on the statutory warranty, and the Terms as they stand. It
+is the durable copy the law asks for. RECEIPT prints the same lines at any
+time, and BOUGHT lists the wallet's sales of the last year, read from Horizon.
 
-## Receipts, EUR and VAT
+A receipt is priced when it is opened. The rate is XLM in USD over EUR in
+USD, read from Reflector's oracles at the time of the sale, through
+`simulateTransaction`. Reflector keeps about 18 hours, so an older sale is
+priced from Kraken's first XLM/EUR trade at or after the sale, and the
+receipt names its source. Our books, kept with `gaudy ledger`, read
+Reflector within the window, so an old receipt can differ slightly from them;
+invoices come from the books.
 
-A delivered order is stored in SQLite (`DB_PATH`) and the page offers a
-printable receipt. It holds the address, the wallet, the network, the price,
-`PAY_TO`, the memo and the transaction. A contract receipt adds the salt, the
-deployer and the commands to deploy at the address. The `SELLER_*` settings are printed on it.
-
-Each sale also records its price in EUR for the books. The rate is XLM in USD
-over EUR in USD, read from two Reflector oracles on chain. It is fetched only
-when a grab or a sale needs it and the cached rate is older than 5 minutes. A
-grab never waits for the oracle. A delivery waits 2 seconds at most, after
-which the sale goes on without EUR. `ORACLE=off` leaves EUR out.
-
-Prices contain VAT at `VAT_RATE`, 20% by default. The receipt shows the VAT
+Prices contain VAT at the configured rate, 20%. The receipt shows the VAT
 inside the price, `price × rate / (100 + rate)`, and never adds it on top.
-`VAT_RATE=0` leaves VAT out.

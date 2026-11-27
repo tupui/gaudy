@@ -21,53 +21,74 @@
   <h1>Terms</h1>
   <p>
     GAUDY is a service of Consulting Manao GmbH, whose details are in the
-    <a href="./impressum.html">Impressum</a>. It computes Stellar addresses that contain words
-    and sells them. These terms apply to every purchase.
+    <a href="./impressum.html">Impressum</a>. Its software, running in your browser, searches for
+    Stellar addresses that contain words, and sells them. These terms apply to every purchase.
+    For anything about them, write to
+    <a href="mailto:legal@consulting-manao.com">legal@consulting-manao.com</a>.
   </p>
 
   <h2>What we sell</h2>
   <p>
-    <strong>Accounts.</strong> We compute a key whose account address matches a word or a
+    <strong>Accounts.</strong> The software finds a key whose account address shows a word or a
     pattern. When you buy, your wallet signs one transaction. It pays our price, creates the
     account with a starting balance from your wallet, and adds your wallet as the account's only
-    signer. The same transaction sets the weight of our key to 0. From then on only your wallet
-    can use the account.
+    signer. The same transaction sets the weight of the found key to 0. From then on only your
+    wallet can use the account. If you later merge the account away, you give the address up.
   </p>
   <p>
-    <strong>Contract addresses.</strong> We compute a salt for the deployer you name. After
-    payment we show the salt. Deploying with it from that deployer, on the network shown, creates
-    the contract at the address you bought. The salt is of no use to anyone else.
+    <strong>Contract addresses.</strong> The software finds a salt for the deployer you name.
+    Once your payment is on the network, the page shows the salt. Deploying with it from that
+    deployer, on the network shown, creates the contract at the address you bought. The salt is
+    of no use to anyone else. Keep the page open until the salt shows; if it closes, the salt
+    shows on your next visit in the same browser.
+  </p>
+  <p>
+    You need a Stellar wallet that can sign transactions on the network shown, with enough XLM
+    for the price, the network fee and, for an account, its starting balance.
   </p>
 
-  <h2>Price and payment</h2>
+  <h2>Price</h2>
   <p>
-    Prices are in XLM and shown before you sign. They include VAT. You pay on the Stellar network
-    from your wallet. The network fee comes from your wallet too. For an account, so does its
-    starting balance, which stays in the new account and is not part of the price.
+    Prices are in XLM and include VAT. The page also shows their value in euro at the current
+    rate. A price follows a fixed rule: the letters an address fixes, whether it reads from
+    the first character, and the word's tier, up to 50 XLM. The network fee and an account's
+    starting balance come from your wallet too; the starting balance stays in the new account
+    and is not part of the price.
   </p>
+
+  <h2>Ordering</h2>
   <p>
-    Every purchase has a receipt, which you can print after the sale. A business that needs an
-    invoice can ask for one at
-    <a href="mailto:legal@consulting-manao.com">legal@consulting-manao.com</a>.
+    You choose an address, confirm that you agree to immediate delivery and that you lose your
+    right of withdrawal once the transaction confirms, and press BUY NOW. Your wallet then shows
+    the transaction, and signing it places your order and pays. Until you sign, you can change
+    your choice or cancel. The page saves a confirmation of the order, with these terms, to your
+    device when the sale completes, and prints a receipt at any time from BOUGHT. A business that
+    needs an invoice can ask for one at
+    <a href="mailto:legal@consulting-manao.com">legal@consulting-manao.com</a>. Orders are in
+    English.
   </p>
 
   <h2>Delivery</h2>
   <p>
     A purchase is a single transaction. If the network accepts it, the delivery is complete at
-    that moment. If it fails, nothing is paid and nothing is delivered. An address you grab is
-    held for you for two minutes.
+    that moment. If it fails, nothing is paid and nothing is delivered.
   </p>
 
   <h2>Right of withdrawal</h2>
   <p>
-    If you are a consumer, you ask us to perform the service at once, and you acknowledge that
-    you lose your right of withdrawal once the transaction is confirmed.
+    If you are a consumer, you ask us to deliver at once, and you acknowledge that you lose your
+    right of withdrawal once the transaction confirms.
+  </p>
+
+  <h2>Warranty</h2>
+  <p>
+    Your statutory warranty rights for digital content apply.
   </p>
 
   <h2>Hunts</h2>
   <p>
-    A hunt searches for the pattern you typed until it finds it or stops. The times shown are
-    estimates. We do not promise that a pattern is found.
+    A hunt runs on your device and searches for the pattern you typed until it finds it or you
+    stop it. The times shown are estimates. We do not promise that a pattern is found.
   </p>
 
   <h2>Your wallet</h2>
@@ -87,6 +108,12 @@
   <p>
     GAUDY is not operated by the Stellar Development Foundation. The Stellar network, its RPC
     servers and your wallet are run by others, under their own terms.
+  </p>
+
+  <h2>Words</h2>
+  <p>
+    The plain word list is the EFF large wordlist by the Electronic Frontier Foundation, used
+    under a Creative Commons Attribution licence.
   </p>
 
   <h2>Liability</h2>
