@@ -43,7 +43,7 @@ const el = {
   deal: $('deal'), price: $('price'), funding: $('funding'), act: $('act'), status: $('status'),
   consent: $('consent'), consentBox: $('consent-box'),
   lost: $('lost'), lostWhy: $('lost-why'), lostDetail: $('lost-detail'), lostRetry: $('lost-retry'), lostBack: $('lost-back'),
-  yours: $('yours'), yoursAct: $('yours-act'), print: $('print'), confirmation: $('confirmation'),
+  yours: $('yours'), yoursAct: $('yours-act'), print: $('print'),
   shelf: $('shelf'), shelfList: $('shelf-list'), shelfBack: $('shelf-back'), shelfMsg: $('shelf-msg'),
   shelfWallet: $('shelf-wallet'), disconnect: $('disconnect'),
   receipt: $('receipt'), rcSeller: $('rc-seller'), rcLines: $('rc-lines'),
@@ -893,7 +893,7 @@ function closeStage() {
   setBehind(false);
   if (s.phase === 'won') {
     drop(s.hit);
-    // The buyer has seen the salt, and its confirmation is saved.
+    // The buyer has seen the salt.
     if (s.sale?.kind === 'C') app.escrows.delete(s.sale.hash).catch(() => {});
   }
   if (s.from?.isConnected && !s.from.disabled) s.from.focus({ preventScroll: true });
@@ -1068,7 +1068,7 @@ async function copyText(text, button) {
   setTimeout(() => { button.textContent = 'COPY'; }, 1400);
 }
 
-/** The sale landed: the address is yours. A confirmation saves itself to the device. */
+/** The sale landed: the address is yours. */
 function win(result) {
   const s = state.stage;
   s.phase = 'won';
@@ -1106,7 +1106,6 @@ function win(result) {
   state.sales.unshift(s.sale);
   app.horizon.forget(result.wallet);
   goneEverywhere(hit.address);
-  saveConfirmation(s.sale).catch(() => {});
   el.yours.querySelector('a, button')?.focus({ preventScroll: true });
 }
 
@@ -1223,37 +1222,6 @@ window.addEventListener('afterprint', () => {
   el.body.classList.remove('has-receipt');
 });
 
-/**
- * The order confirmation, saved to the device the moment a sale lands, with
- * the consent and the Terms as they stand: the durable copy the law asks for
- * (FAGG §7(3)). RECEIPT prints the same lines at any time.
- */
-async function saveConfirmation(sale) {
-  let r;
-  try {
-    r = await receiptFor({ gaudy, rpc: app.rpc, sale });
-  } catch {
-    r = gaudy.receipt(sale.price);
-  }
-  fillReceipt(r, sale);
-  let terms = '';
-  try {
-    const page = new DOMParser().parseFromString(await (await fetch('./legal/terms.html')).text(), 'text/html');
-    terms = page.querySelector('main')?.innerHTML ?? '';
-  } catch {}
-  const doc = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>GAUDY order ${sale.hash.slice(0, 8)}</title>
-<style>body{font:14px/1.5 ui-monospace,Menlo,monospace;max-width:46rem;margin:2rem auto;padding:0 1rem;color:#111}
-dt{font-weight:bold;margin-top:.6rem}dd{margin:0;overflow-wrap:anywhere}h1{font-size:1.4rem}hr{margin:2rem 0}</style></head>
-<body><h1>GAUDY · Order confirmation</h1>${el.rcSeller.outerHTML}<dl>${el.rcLines.innerHTML}</dl>
-<p>Your statutory warranty rights for digital content apply.</p><hr>${terms}</body></html>`;
-  const url = URL.createObjectURL(new Blob([doc], { type: 'text/html' }));
-  const a = Object.assign(document.createElement('a'), { href: url, download: `gaudy-${sale.address.slice(0, 10)}-${sale.hash.slice(0, 8)}.html` });
-  document.body.append(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 10_000);
-}
-
 // ── goo: the lit word melts when the address goes huge ───────────────────
 //
 // The lit letters are redrawn in an SVG layer under the address with two or
@@ -1318,12 +1286,20 @@ function dripShape(x, base, foot, stream, length, size) {
   ].join(' ');
 }
 
+/** The address's size when its drips were last drawn. */
+let dripped = '';
+const heroSize = () => {
+  const r = el.hero.getBoundingClientRect();
+  return `${r.width}x${r.height}`;
+};
+
 async function drip(animate) {
   const s = state.stage;
   const svg = el.drips;
   svg.replaceChildren();
   el.hero.classList.remove('is-goo');
   if (!s) return;
+  dripped = heroSize();
   await document.fonts.ready;
   if (state.stage !== s) return;
   const wrap = svg.parentElement.getBoundingClientRect();
@@ -1424,11 +1400,13 @@ async function drip(animate) {
   svg.classList.toggle('is-still', !animate || reduced.matches);
 }
 
+// The address resizes with the window and with the deal under it: its drips
+// are drawn again once it settles at a size they were not drawn for.
 let resizing = 0;
-addEventListener('resize', () => {
+new ResizeObserver(() => {
   clearTimeout(resizing);
-  resizing = setTimeout(() => { if (state.stage) drip(false); }, 120);
-});
+  resizing = setTimeout(() => { if (state.stage && heroSize() !== dripped) drip(false); }, 120);
+}).observe(el.hero);
 
 // ── wiring ─────────────────────────────────────────────────────────────────
 
@@ -1470,7 +1448,6 @@ function wire() {
   el.back.addEventListener('click', closeStage);
   el.lostBack.addEventListener('click', closeStage);
   el.print.addEventListener('click', () => state.stage?.sale && printReceipt(state.stage.sale));
-  el.confirmation.addEventListener('click', () => state.stage?.sale && saveConfirmation(state.stage.sale).catch(() => {}));
   el.lostRetry.addEventListener('click', () => {
     const s = state.stage;
     if (!s) return;

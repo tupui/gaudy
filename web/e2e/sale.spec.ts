@@ -40,12 +40,8 @@ test('buy a G account', async ({ page }) => {
   const price = stroops(shown!.match(/^([\d.]+)\s*XLM/)![1]);
 
   await funded;
-  const download = page.waitForEvent('download', { timeout: 30_000 });
   await consentAndBuy(page);
   await expect(page.locator('#stamp')).toHaveText('YOURS', { timeout: 30_000 });
-
-  // The order confirmation saves itself to the device.
-  expect((await download).suggestedFilename()).toMatch(/^gaudy-/);
 
   // On chain: the wallet is the only signer, with weight 1; the master key weighs 0.
   const account = await horizon(`/accounts/${address}`);

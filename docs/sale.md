@@ -89,13 +89,12 @@ on the same address waits for the first payment and never pays again: the
 network has no record of a contract address being paid for, only the
 browser does.
 
-## Confirmation and receipts
+## Receipts
 
-The moment a sale lands, the page saves an order confirmation to the device:
-the seller, the item, the price with its VAT, the consent to immediate
-delivery, a line on the statutory warranty, and the Terms as they stand. It
-is the durable copy the law asks for. RECEIPT prints the same lines at any
-time, and BOUGHT lists the wallet's sales of the last year, read from Horizon.
+RECEIPT prints the sale: the seller, the item, the price with its VAT, and
+the consent to immediate delivery. It is on the YOURS card, and on every row
+of BOUGHT, which lists the wallet's sales of the last year, read from Horizon.
+The page saves no file of its own.
 
 A receipt is priced when it is opened. The rate is XLM in USD over EUR in
 USD, read from Reflector's oracles at the time of the sale, through
