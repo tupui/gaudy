@@ -5,7 +5,7 @@ and in EUR, with the VAT it contains (20%, `sale.vat_rate` in
 `config/gaudy.toml`). It reads only public data and needs no key.
 
 ```bash
-cargo build --release -p gaudy-cli
+cargo install --locked --path crates/cli              # gaudy, into ~/.cargo/bin
 gaudy ledger --network mainnet --dir ledger sync      # append the new sales
 gaudy ledger --network mainnet --dir ledger status    # last sync and totals
 gaudy ledger --network mainnet --dir ledger report --month 2026-11
@@ -88,20 +88,20 @@ them can be missed. `scripts/launchd/dev.gaudy.ledger.plist` runs
 `gaudy ledger --network mainnet sync` every 21600 seconds and when it is
 loaded. It writes its output to `ledger.log`, next to the ledger directory.
 
-1. Build the binary and copy it out of the repository, so that a rebuild
-   doesn't change it under the schedule. The binary includes
-   `config/gaudy.toml`, so rebuild and copy it again after changing the
-   config.
+1. Install the binary. `cargo install` copies it to `~/.cargo/bin`, out of
+   the repository, so a rebuild doesn't change it under the schedule. The
+   binary includes `config/gaudy.toml`, so install it again after changing
+   the config.
 
    ```bash
-   cargo build --release -p gaudy-cli
-   mkdir -p ~/gaudy && cp target/release/gaudy ~/gaudy/gaudy
+   cargo install --locked --path crates/cli
+   mkdir -p ~/gaudy
    ```
 
-2. Edit the plist. Replace each `/Users/CHANGE_ME/gaudy/…` path, for the
-   binary, the ledger directory and the log, with an absolute path, because
-   launchd expands neither `~` nor `$HOME`. The log's folder must exist.
-   `sync` creates the ledger directory itself.
+2. Edit the plist. Replace `CHANGE_ME` in each path with your user name: the
+   binary in `~/.cargo/bin`, the ledger directory and the log in `~/gaudy`.
+   launchd expands neither `~` nor `$HOME`, so the paths stay absolute. The
+   log's folder must exist. `sync` creates the ledger directory itself.
 
 3. Load the plist:
 

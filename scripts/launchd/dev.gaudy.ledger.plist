@@ -2,9 +2,9 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!--
   GAUDY's books: `gaudy ledger --network mainnet sync` every 6 hours and at
-  load (docs/bookkeeping.md). Replace every /Users/CHANGE_ME/gaudy path with
-  an absolute path: launchd expands neither ~ nor $HOME. Everything it reads
-  is public; it holds no secret.
+  load (docs/bookkeeping.md). Replace CHANGE_ME with your user name:
+  launchd expands neither ~ nor $HOME. Everything it reads is public; it
+  holds no secret.
 -->
 <plist version="1.0">
 <dict>
@@ -12,7 +12,7 @@
   <string>dev.gaudy.ledger</string>
   <key>ProgramArguments</key>
   <array>
-    <string>/Users/CHANGE_ME/gaudy/gaudy</string>
+    <string>/Users/CHANGE_ME/.cargo/bin/gaudy</string>
     <string>ledger</string>
     <string>--network</string>
     <string>mainnet</string>
