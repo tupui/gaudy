@@ -101,22 +101,27 @@ and tries again. Kraken gets at most one call per second.
 Every sale should be priced through Reflector, so `sync` runs every 6 hours.
 Each sale is then inside Reflector's 18-hour window for three runs, and two of
 them can be missed. `scripts/launchd/dev.gaudy.ledger.plist` runs
-`gaudy ledger --network mainnet sync --commit --alert` on the repository's
+`gaudy ledger --network mainnet sync --commit --push --alert` on the repository's
 `ledger/` every 21600 seconds and when it is loaded. It writes its output to
 `~/Library/Logs/gaudy-ledger.log`.
 
 - `--commit` commits `ledger/` when it differs from `HEAD`, with a message
   that counts the new rows, such as `Book 2 sales and 1 other payment`. It
   commits the ledger's files only, so the rest of the working tree stays as
-  it is. It commits only on `main`, so the books have one history, and it
-  never pushes.
-- `--alert` shows a notification, "GAUDY books are stale", when no sync has
-  read to the end for more than 12 hours, which means two runs in a row
-  failed, or when none ever finished. `status` exits with 1 on the same rule.
+  it is. It commits only on `main`, so the books have one history.
+- `--push` pushes `main` to its upstream, `rad/main`, when every commit the
+  upstream lacks changes `ledger/` only. Other work waiting on `main` is never
+  published: the books then wait for the owner's next push. Radicle signs the
+  push with the key held by the macOS ssh-agent, which launchd jobs share.
+  After a restart the agent is empty until `rad auth`.
+- `--alert` shows a notification. "GAUDY books are stale" appears when no
+  sync has read to the end for more than 12 hours, which means two runs in a
+  row failed, or when none ever finished. `status` exits with 1 on the same
+  rule. "GAUDY books not pushed" appears when a push fails.
 
 macOS keeps background jobs out of `~/Documents` unless they are granted
 access. launchd starts `gaudy`, so `gaudy` needs that access when the
-repository lives there. It runs `git` and `osascript` itself, so one grant
+repository lives there. It runs `git`, Radicle's `git-remote-rad` and `osascript` itself, so one grant
 covers the whole job. The grant belongs to the binary's signature. Cargo
 signs each build with a new ad hoc identity, so the binary is signed with an
 Apple Development identity, which stays the same across builds.

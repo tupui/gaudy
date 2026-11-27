@@ -1,5 +1,6 @@
 //! What the schedule adds to `sync` (docs/bookkeeping.md): `--commit` keeps
-//! the books in git, and `--alert` says when they are stale.
+//! the books in git, `--push` publishes them, and `--alert` says when they
+//! are stale or could not be pushed.
 
 use std::path::Path;
 use std::process::Command;
@@ -8,29 +9,63 @@ use super::books::{OTHER, SALES, VOIDS};
 
 /// Commits the ledger directory when it differs from `HEAD`. It commits the
 /// directory's own files only, so the rest of the working tree stays as it
-/// is, and only on `main`, so the books have one history. It never pushes.
+/// is, and only on `main`, so the books have one history.
 pub fn commit(dir: &Path) -> Result<(), String> {
-    let git = |args: &[&str]| run(Command::new("git").arg("-C").arg(dir).args(args));
-    if git(&["status", "--porcelain", "--", "."])?.is_empty() {
+    if git(dir, &["status", "--porcelain", "--", "."])?.is_empty() {
         return Ok(());
     }
-    let branch = git(&["symbolic-ref", "--quiet", "--short", "HEAD"]).unwrap_or_default();
+    let branch = git(dir, &["symbolic-ref", "--quiet", "--short", "HEAD"]).unwrap_or_default();
     if branch != "main" {
         return Err(format!(
             "{} changed, but the checkout is not on main: not committed",
             dir.display()
         ));
     }
-    git(&["add", "--all", "--", "."])?;
-    let message = message(&git(&["diff", "--cached", "--numstat", "--relative", "--", "."])?);
-    git(&["commit", "--quiet", "--message", &message, "--", "."])?;
+    git(dir, &["add", "--all", "--", "."])?;
+    let message = message(&git(dir, &["diff", "--cached", "--numstat", "--relative", "--", "."])?);
+    git(dir, &["commit", "--quiet", "--message", &message, "--", "."])?;
     println!("committed: {message}");
+    Ok(())
+}
+
+/// Pushes `main` to its upstream when every commit the upstream lacks
+/// changes the ledger directory only. Other work waiting on `main` is never
+/// published: the push then waits for the owner's own.
+pub fn push(dir: &Path) -> Result<(), String> {
+    let prefix = git(dir, &["rev-parse", "--show-prefix"])?;
+    if prefix.is_empty() {
+        return Err(format!(
+            "{} is the repository's root, not a directory of the books: not pushed",
+            dir.display()
+        ));
+    }
+    let upstream = git(dir, &["rev-parse", "--abbrev-ref", "main@{upstream}"])?;
+    let range = format!("{upstream}..main");
+    let count: usize = git(dir, &["rev-list", "--count", &range])?
+        .parse()
+        .map_err(|e| format!("git rev-list: {e}"))?;
+    if count == 0 {
+        return Ok(());
+    }
+    let files = git(dir, &["log", "--format=", "--name-only", &range])?;
+    if let Some(other) = files.lines().find(|f| !f.is_empty() && !f.starts_with(&prefix)) {
+        println!("not pushed: main also holds unpushed work, such as {other}");
+        return Ok(());
+    }
+    let (remote, branch) = upstream
+        .split_once('/')
+        .ok_or_else(|| format!("main's upstream is {upstream}, not a remote branch"))?;
+    git(dir, &["push", "--quiet", remote, &format!("main:{branch}")])?;
+    println!(
+        "pushed {count} commit{} to {upstream}",
+        if count == 1 { "" } else { "s" }
+    );
     Ok(())
 }
 
 /// A notification on the Mac's screen. Failing to show one only prints: the
 /// sync's own result goes on to the log either way.
-pub fn alert(why: &str) {
+pub fn alert(title: &str, why: &str) {
     let shown = run(Command::new("osascript").args([
         "-e",
         "on run argv",
@@ -38,7 +73,7 @@ pub fn alert(why: &str) {
         "display notification (item 2 of argv) with title (item 1 of argv)",
         "-e",
         "end run",
-        "GAUDY books are stale",
+        title,
         why,
     ]));
     if let Err(e) = shown {
@@ -75,6 +110,11 @@ fn message(numstat: &str) -> String {
         [one] => format!("Book {one}"),
         [rest @ .., last] => format!("Book {} and {last}", rest.join(", ")),
     }
+}
+
+/// `git -C dir args`.
+fn git(dir: &Path, args: &[&str]) -> Result<String, String> {
+    run(Command::new("git").arg("-C").arg(dir).args(args))
 }
 
 /// Runs `command` and returns its output, or its error output as the error.

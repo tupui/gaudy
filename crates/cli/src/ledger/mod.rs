@@ -38,10 +38,13 @@ use books::Books;
 pub enum Command {
     /// Append `PAY_TO`'s new payments: sales priced in EUR, the rest as they are.
     Sync {
-        /// Commit the books to git when they changed, on `main` only. Never pushes.
+        /// Commit the books to git when they changed, on `main` only.
         #[arg(long)]
         commit: bool,
-        /// Show a notification when the books are stale after this run.
+        /// Push `main` to its upstream when its unpushed commits are the books' only.
+        #[arg(long)]
+        push: bool,
+        /// Show a notification when the books are stale or could not be pushed.
         #[arg(long)]
         alert: bool,
     },
@@ -68,18 +71,27 @@ pub enum Command {
 pub fn run(network: &'static Network, dir: &Path, command: Command) -> Result<(), String> {
     let books = Books::new(dir);
     match command {
-        Command::Sync { commit, alert } => {
+        Command::Sync { commit, push, alert } => {
             let synced = sync::sync(network, &books);
             let committed = if commit { schedule::commit(dir) } else { Ok(()) };
+            let pushed = if push { schedule::push(dir) } else { Ok(()) };
             if alert {
                 match report::stale(&books) {
                     Ok(None) => {}
-                    Ok(Some(why)) | Err(why) => schedule::alert(&why),
+                    Ok(Some(why)) | Err(why) => schedule::alert("GAUDY books are stale", &why),
+                }
+                if let Err(why) = &pushed {
+                    schedule::alert("GAUDY books not pushed", why);
                 }
             }
-            match (synced, committed) {
-                (Err(s), Err(c)) => Err(format!("{s}; {c}")),
-                (s, c) => s.and(c),
+            let errors: Vec<String> = [synced, committed, pushed]
+                .into_iter()
+                .filter_map(Result::err)
+                .collect();
+            if errors.is_empty() {
+                Ok(())
+            } else {
+                Err(errors.join("; "))
             }
         }
         Command::Status => report::status(network, &books),

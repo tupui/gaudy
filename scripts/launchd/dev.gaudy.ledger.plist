@@ -3,8 +3,9 @@
 <!--
   GAUDY's books (docs/bookkeeping.md): every 6 hours and at load, sync
   mainnet into the repository's ledger/, commit the books when they changed,
-  and show a notification when they are stale. The sed line in the guide
-  fills in @HOME@ and @REPO@, since launchd expands neither ~ nor $HOME.
+  push them to Radicle, and show a notification when they are stale or not
+  pushed. The sed line in the guide fills in @HOME@ and @REPO@, since launchd
+  expands neither ~ nor $HOME. PATH adds Radicle's git-remote-rad.
   Everything it reads is public; it holds no secret.
 -->
 <plist version="1.0">
@@ -21,8 +22,14 @@
     <string>@REPO@/ledger</string>
     <string>sync</string>
     <string>--commit</string>
+    <string>--push</string>
     <string>--alert</string>
   </array>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key>
+    <string>@HOME@/.radicle/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+  </dict>
   <key>StartInterval</key>
   <integer>21600</integer>
   <key>RunAtLoad</key>
