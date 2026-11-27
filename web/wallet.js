@@ -10,6 +10,18 @@ import { SwkAppDarkTheme } from '@creit.tech/stellar-wallets-kit/types';
 
 let started = false;
 
+/**
+ * The kit writes the connected address, the chosen wallet and the wallets used
+ * before to localStorage. GAUDY never reads them back (a buyer connects on
+ * every visit), so they go as soon as the kit has written them; the kit keeps
+ * its state in memory. Privacy says so.
+ */
+function forget() {
+  try {
+    for (const key of Object.keys(localStorage)) if (key.startsWith('@StellarWalletsKit/')) localStorage.removeItem(key);
+  } catch {}
+}
+
 function start(networkPassphrase) {
   if (started) return;
   StellarWalletsKit.init({
@@ -31,22 +43,32 @@ function start(networkPassphrase) {
     },
   });
   started = true;
+  forget();
 }
 
 /** Opens the kit's wallet picker; resolves to the chosen G address. */
 export async function connect(networkPassphrase) {
   start(networkPassphrase);
-  const { address } = await StellarWalletsKit.authModal();
-  return address;
+  try {
+    const { address } = await StellarWalletsKit.authModal();
+    return address;
+  } finally {
+    forget();
+  }
 }
 
 /** Has the connected wallet sign `xdr`; resolves to the signed envelope. */
 export async function sign(xdr, { networkPassphrase, address }) {
   start(networkPassphrase);
-  const { signedTxXdr } = await StellarWalletsKit.signTransaction(xdr, { networkPassphrase, address });
-  return signedTxXdr;
+  try {
+    const { signedTxXdr } = await StellarWalletsKit.signTransaction(xdr, { networkPassphrase, address });
+    return signedTxXdr;
+  } finally {
+    forget();
+  }
 }
 
 export async function disconnect() {
   if (started) await StellarWalletsKit.disconnect();
+  forget();
 }
