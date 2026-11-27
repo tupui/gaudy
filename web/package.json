@@ -4,10 +4,9 @@
   "type": "module",
   "scripts": {
     "build": "bun build wallet.js --outdir dist --target browser --format esm --minify --splitting",
-    "mock": "bun mock.ts",
-    "dev": "bun run build && bun mock.ts"
+    "dev": "bun run build && bun dev.ts"
   },
   "devDependencies": {
-    "@creit.tech/stellar-wallets-kit": "2.7.1"
+    "@creit.tech/stellar-wallets-kit": "2.8.0"
   }
 }

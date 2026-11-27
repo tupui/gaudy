@@ -1,0 +1,12 @@
+{
+  "name": "stellar-vanity-e2e",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.1",
+    "@stellar/stellar-sdk": "^17.4.0"
+  }
+}

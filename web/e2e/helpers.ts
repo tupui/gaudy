@@ -1,0 +1,135 @@
+// What the specs share: the build's own network settings, a throwaway testnet
+// wallet behind a stub of dist/wallet.js, and the few steps every flow takes.
+
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { expect, type BrowserContext, type Page } from '@playwright/test';
+import { Address, Keypair, StrKey, TransactionBuilder, hash, xdr } from '@stellar/stellar-sdk';
+
+import { initSync, site as siteOf } from '../pkg/gaudy.js';
+
+// Hosts, PAY_TO and passphrase come from the module the page runs, as in scripts/smoke.ts.
+initSync({ module: readFileSync(fileURLToPath(new URL('../pkg/gaudy_bg.wasm', import.meta.url))) });
+export const site = siteOf();
+if (site.network !== 'testnet') throw new Error(`the e2e suite buys on testnet, web/pkg is built for ${site.network}`);
+
+/** A wallet the test process holds: the stub kit connects it, and every sign lands here. */
+export class Wallet {
+  keys = Keypair.random();
+  signs = 0;
+
+  get address() {
+    return this.keys.publicKey();
+  }
+
+  sign(unsigned: string) {
+    this.signs++;
+    const tx = TransactionBuilder.fromXDR(unsigned, site.passphrase);
+    tx.sign(this.keys);
+    return tx.toEnvelope().toXDR('base64');
+  }
+
+  async fund() {
+    const response = await fetch(`https://friendbot.stellar.org?addr=${this.address}`, { signal: AbortSignal.timeout(30_000) });
+    if (!response.ok) throw new Error(`friendbot would not fund ${this.address}: HTTP ${response.status}`);
+  }
+}
+
+/**
+ * Serves a stub kit in place of dist/wallet.js on every tab of `context`, with
+ * the same three exports, and stubs window.print to count its calls.
+ */
+export async function stubKit(context: BrowserContext, wallet: Wallet) {
+  await context.exposeFunction('e2eSign', (unsigned: string) => wallet.sign(unsigned));
+  await context.route('**/dist/wallet.js', (route) =>
+    route.fulfill({
+      contentType: 'text/javascript',
+      body: `export async function connect() { return ${JSON.stringify(wallet.address)}; }
+export async function sign(xdr) { return window.e2eSign(xdr); }
+export async function disconnect() {}`,
+    }),
+  );
+  await context.addInitScript(() => {
+    window.print = () => {
+      (window as any).e2ePrints = ((window as any).e2ePrints ?? 0) + 1;
+    };
+  });
+}
+
+/** Loads the page and leaves the splash for the drop. */
+export async function enter(page: Page) {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'ENTER' }).click();
+  await expect(page.locator('.splash')).toHaveCount(0);
+}
+
+/** Hunts `word` at its first placement and opens the first find's card. Returns the find's address. */
+export async function huntAndGrab(page: Page, word: string) {
+  await page.locator('#word').fill(word);
+  await page.locator('#chips .chip').first().click();
+  const found = page.locator('#found-addr');
+  await expect(found).toHaveAttribute('data-address', /.{56}/, { timeout: 30_000 });
+  const address = (await found.getAttribute('data-address'))!;
+  await page.locator('#found-grab').click();
+  await expect(page.locator('#stage')).toBeVisible();
+  return address;
+}
+
+/** Presses BUY NOW, which first asks for the consent, then ticks the consent and buys. */
+export async function consentAndBuy(page: Page) {
+  const act = page.locator('#act');
+  await expect(act).toHaveText('BUY NOW');
+  await expect(act).toHaveAttribute('aria-disabled', 'true');
+  // aria-disabled, not disabled: a user can press it, which Playwright only does when forced.
+  await act.click({ force: true });
+  await expect(page.locator('#consent-box')).toBeFocused();
+  await page.locator('#consent-box').check();
+  await expect(act).toHaveAttribute('aria-disabled', 'false');
+  await act.click();
+}
+
+/** The value of a `<dt>term</dt><dd>…</dd>` line in the list `dl` (#yours, #rc-lines). */
+export function line(page: Page, dl: string, term: string) {
+  return page.locator(`${dl} > div`).filter({ has: page.locator('dt', { hasText: new RegExp(`^${term}$`) }) }).locator('dd');
+}
+
+/** An address as the page shortens it. */
+export const short = (a: string) => `${a.slice(0, 4)}…${a.slice(-4)}`;
+
+/** Stroops of a decimal XLM amount such as "30" or "25.5000000", exactly. */
+export function stroops(amount: string) {
+  const [whole, frac = ''] = amount.split('.');
+  return Number(whole) * 1e7 + Number(frac.padEnd(7, '0').slice(0, 7));
+}
+
+/** A Horizon resource, polled until Horizon has ingested it. */
+export async function horizon(path: string) {
+  let body: any;
+  await expect
+    .poll(
+      async () => {
+        const response = await fetch(`${site.horizon}${path}`);
+        if (response.ok) body = await response.json();
+        return response.status;
+      },
+      { timeout: 30_000, intervals: [500, 1000] },
+    )
+    .toBe(200);
+  return body;
+}
+
+/** The contract id `deployer` gets with `salt` (hex), computed by stellar-sdk as in scripts/smoke.ts. */
+export function contractId(deployer: string, salt: string) {
+  const preimage = xdr.HashIdPreimage.envelopeTypeContractId(
+    new xdr.HashIdPreimageContractId({
+      networkId: hash(Buffer.from(site.passphrase)),
+      contractIdPreimage: xdr.ContractIdPreimage.contractIdPreimageFromAddress(
+        new xdr.ContractIdPreimageFromAddress({
+          address: Address.fromString(deployer).toScAddress(),
+          salt: Buffer.from(salt, 'hex'),
+        }),
+      ),
+    }),
+  );
+  return StrKey.encodeContract(hash(preimage.toXDR()));
+}

@@ -17,36 +17,22 @@
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="GAUDY: a painter whose head has melted into acid-green goo">
 <meta name="twitter:card" content="summary_large_image">
-<link rel="icon" href="./assets/icon.svg" type="image/svg+xml">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="32x32" href="./assets/favicon-32.png">
+<link rel="icon" type="image/svg+xml" href="./assets/icon.svg">
+<link rel="apple-touch-icon" href="./assets/icon-180.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="GAUDY">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
 <link rel="preload" href="./assets/fonts/rubik-mono-one-400.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="./assets/fonts/anonymous-pro-400.woff2" as="font" type="font/woff2" crossorigin>
-<script>
-/* The splash gate, before the first paint: every load opens on the splash, a
-   reload too; ?card renders the 1200×630 social card. splash.js draws it;
-   theme.css hides the shop meanwhile. */
-(() => {
-  const d = document.documentElement;
-  if (new URLSearchParams(location.search).has('card')) { d.dataset.splash = 'card'; return; }
-  d.dataset.splash = 'on';
-  const art = document.createElement('link');
-  art.rel = 'preload';
-  art.as = 'image';
-  art.href = './assets/painter.webp';
-  document.head.append(art);
-  // The host may serve a stale app.js for a while after a deploy. If no splash was
-  // drawn by the time the page has loaded, show the drop rather than a hidden one.
-  addEventListener('load', () => {
-    if (d.dataset.splash === 'on' && !document.querySelector('.splash')) delete d.dataset.splash;
-  });
-})();
-</script>
+<script src="./gate.js"></script>
 <link rel="stylesheet" href="./theme.css">
 <script type="module" src="./app.js"></script>
 </head>
 <body data-mode="G">
 
 <svg width="0" height="0" class="sr" aria-hidden="true">
-  <symbol id="i-top" viewBox="0 0 10 10"><path d="M5 1l4.5 8h-9z"/></symbol>
   <symbol id="i-x" viewBox="0 0 20 20"><path d="M4 2.6l6 6 6-6L17.4 4l-6 6 6 6-1.4 1.4-6-6-6 6L2.6 16l6-6-6-6z"/></symbol>
   <symbol id="i-prev" viewBox="0 0 20 20"><path d="M13.5 2l2.1 2.1L9.7 10l5.9 5.9-2.1 2.1-8-8z"/></symbol>
   <symbol id="i-next" viewBox="0 0 20 20"><path d="M6.5 2l8 8-8 8-2.1-2.1 5.9-5.9-5.9-5.9z"/></symbol>
@@ -55,10 +41,6 @@
 <header class="chrome">
   <div class="bar">
     <a class="mark" href="./"><img src="./assets/gaudy.svg" alt="GAUDY" width="116" height="40"></a>
-    <div class="mode mode-bar" role="group" aria-label="Address kind">
-      <button type="button" data-mode="G" aria-pressed="true" title="Accounts">G</button>
-      <button type="button" data-mode="C" aria-pressed="false" title="Contracts">C</button>
-    </div>
     <p id="rate" class="rate"><b id="kps">–</b>/s</p>
     <div class="acts">
       <button id="pause" class="btn btn-pause" type="button" aria-pressed="false" aria-label="Pause feed" aria-keyshortcuts="Space">
@@ -73,9 +55,9 @@
 
   <form id="hunt" class="hunt" autocomplete="off" novalidate>
     <div class="hunt-line">
-      <div class="mode mode-hunt" role="group" aria-label="Address kind">
-        <button type="button" data-mode="G" aria-pressed="true" title="Accounts">G</button>
-        <button type="button" data-mode="C" aria-pressed="false" title="Contracts">C</button>
+      <div class="mode" role="group" aria-label="Address kind">
+        <button type="button" data-mode="G" aria-pressed="true" aria-label="G accounts" title="Accounts">G</button>
+        <button type="button" data-mode="C" aria-pressed="false" aria-label="C contracts" title="Contracts">C</button>
       </div>
       <input id="word" class="field field-word" spellcheck="false" autocapitalize="characters" maxlength="16" placeholder="HUNT A WORD" aria-label="Hunt a word" aria-describedby="hunt-msg">
     </div>
@@ -97,7 +79,7 @@
     <div id="found" class="found" hidden>
       <p id="found-addr" class="found-addr"></p>
       <div class="found-deal">
-        <p class="found-price"><span id="found-top" class="top" hidden title="From the top"><svg aria-hidden="true"><use href="#i-top"/></svg></span><span id="found-price"></span> XLM<span id="found-funding" class="plus" hidden></span></p>
+        <p class="found-price"><span id="found-price"></span> XLM<span id="found-eur"></span><span id="found-funding" class="plus" hidden></span></p>
         <div id="pager" class="pager" role="group" aria-label="Finds" hidden>
           <button id="found-newest" class="newest" type="button" hidden>NEWEST</button>
           <button id="found-prev" class="btn-x" type="button" aria-label="Previous find"><svg aria-hidden="true"><use href="#i-prev"/></svg></button>
@@ -125,7 +107,7 @@
 </main>
 
 <footer class="legal">
-  <a href="./legal/impressum.html">Impressum</a><span aria-hidden="true">·</span><a href="./legal/privacy.html">Privacy</a><span aria-hidden="true">·</span><a href="./legal/terms.html">Terms</a>
+  <a href="./legal/impressum.html" target="_blank" rel="noopener">Impressum</a><span aria-hidden="true">·</span><a href="./legal/privacy.html" target="_blank" rel="noopener">Privacy</a><span aria-hidden="true">·</span><a href="./legal/terms.html" target="_blank" rel="noopener">Terms</a>
 </footer>
 
 <section id="stage" class="stage" hidden role="dialog" aria-modal="true" aria-labelledby="hero">
@@ -135,14 +117,19 @@
   </div>
 
   <div class="hero-wrap">
+    <svg id="drips" class="drips" aria-hidden="true"></svg>
     <h1 id="hero" class="hero" tabindex="-1"></h1>
     <p id="stamp" class="stamp" hidden></p>
   </div>
 
   <div id="deal" class="deal">
-    <p class="price"><span id="top" class="top" hidden title="From the top"><svg aria-hidden="true"><use href="#i-top"/></svg></span><span id="price"></span><small>XLM</small><small id="funding" class="plus" hidden></small></p>
-    <button id="act" class="btn btn-acid btn-big" type="button">GRAB</button>
-    <p class="deal-status"><span id="clock" class="clock"></span><span id="status" aria-live="polite"></span></p>
+    <div class="price">
+      <p id="price" class="amounts"></p>
+      <p id="funding" class="funding" hidden></p>
+    </div>
+    <label id="consent" class="consent"><input id="consent-box" type="checkbox"><span>I agree to immediate delivery and acknowledge that I lose my right of withdrawal once the transaction confirms.</span></label>
+    <button id="act" class="btn btn-acid btn-big" type="button">BUY NOW</button>
+    <p class="deal-status"><span id="status" aria-live="polite"></span></p>
   </div>
 
   <div id="lost" class="lost" hidden>
@@ -150,14 +137,26 @@
     <p id="lost-detail" class="lost-detail"></p>
     <div class="lost-act">
       <button id="lost-retry" class="btn btn-acid" type="button" hidden>GRAB AGAIN</button>
-      <button id="lost-back" class="btn" type="button">BACK TO THE FEED</button>
+      <button id="lost-back" class="btn" type="button">FEED</button>
     </div>
   </div>
 
   <dl id="yours" class="yours" hidden></dl>
   <div id="yours-act" class="yours-act" hidden>
     <button id="print" class="btn" type="button">RECEIPT</button>
+    <button id="confirmation" class="btn" type="button">CONFIRMATION</button>
   </div>
+</section>
+
+<section id="shelf" class="stage shelf" hidden role="dialog" aria-modal="true" aria-labelledby="shelf-title">
+  <div class="stage-top">
+    <button id="shelf-back" class="btn" type="button">FEED</button>
+    <span id="shelf-wallet" class="stage-wallet"></span>
+    <button id="disconnect" class="btn" type="button">DISCONNECT</button>
+  </div>
+  <h2 id="shelf-title" class="shelf-title">BOUGHT</h2>
+  <p id="shelf-msg" class="msg" aria-live="polite"></p>
+  <ol id="shelf-list" class="shelf-list"></ol>
 </section>
 
 <!-- Printed, never shown: RECEIPT fills it and prints, and print hides the rest. -->

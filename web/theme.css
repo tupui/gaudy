@@ -46,6 +46,8 @@
   --bone:   #EEF3E2;
   --acid:   #C6FF1A;
   --hazard: #FF5A1F;
+  /* control borders: 3:1 against the void, where --rot only draws dividers */
+  --line:   #536345;
 
   --display: 'Rubik Mono One', 'Arial Black', Impact, sans-serif;
   --data:    'Anonymous Pro', ui-monospace, Menlo, monospace;
@@ -106,10 +108,6 @@ button, input { font: inherit; color: inherit; border-radius: 0; }
   overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
 }
 
-/* the anchored marker, the same everywhere: a small acid wedge */
-.top { display: inline-flex; color: var(--acid); }
-.top svg { width: 0.5em; height: 0.5em; fill: currentColor; }
-
 /* ── controls: one height, one border ─────────────────────────────────── */
 
 .btn {
@@ -150,7 +148,7 @@ button, input { font: inherit; color: inherit; border-radius: 0; }
   flex: none;
   width: var(--h);
   height: var(--h);
-  border: var(--b) solid var(--rot);
+  border: var(--b) solid var(--line);
   background: none;
   color: var(--ash);
   cursor: pointer;
@@ -164,14 +162,14 @@ button, input { font: inherit; color: inherit; border-radius: 0; }
   min-width: 0;
   height: var(--h);
   padding: 0 16px;
-  border: var(--b) solid var(--rot);
+  border: var(--b) solid var(--line);
   background: var(--sludge);
   color: var(--bone);
   font: 700 var(--t-m)/1 var(--data);
   letter-spacing: 0.06em;
   text-transform: uppercase;
 }
-.field::placeholder { color: var(--ash); font-weight: 400; opacity: 0.7; }
+.field::placeholder { color: var(--ash); font-weight: 400; opacity: 1; }
 .field:focus { outline: none; border-color: var(--acid); }
 .field.is-bad { border-color: var(--hazard); }
 
@@ -192,7 +190,7 @@ button, input { font: inherit; color: inherit; border-radius: 0; }
 
 .bar {
   display: grid;
-  grid-template-columns: auto auto minmax(0, 1fr) auto;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: 16px;
   padding: 16px var(--edge);
@@ -201,27 +199,14 @@ button, input { font: inherit; color: inherit; border-radius: 0; }
 /* The melt wordmark. Its letters fill the top of the image and the drips
    hang below them: --mark-mid is the letters' centre as a share of the image
    height. The image moves down so that centre, not the box's, meets the row's. */
+.bar { --mark-h: 40px; }
 .mark { display: block; line-height: 0; --mark-mid: 0.265; }
 .mark img {
   display: block;
-  height: 40px;
+  height: var(--mark-h);
   width: auto;
   transform: translateY(calc((0.5 - var(--mark-mid)) * 100%));
 }
-
-.mode { display: flex; }
-.mode button {
-  width: 44px;
-  height: var(--h);
-  border: var(--b) solid var(--rot);
-  background: none;
-  color: var(--ash);
-  font: 400 var(--t-s)/1 var(--display);
-  cursor: pointer;
-}
-.mode button + button { border-left: 0; }
-.mode button:hover { color: var(--bone); }
-.mode button[aria-pressed='true'] { background: var(--bone); border-color: var(--bone); color: var(--void); }
 
 .rate { margin: 0; color: var(--ash); white-space: nowrap; }
 .rate b { color: var(--bone); font: 700 var(--t-m)/1 var(--data); }
@@ -245,6 +230,23 @@ button, input { font: inherit; color: inherit; border-radius: 0; }
   gap: 8px;
   padding: 0 var(--edge) 16px;
 }
+/* The G/C switch, beside the field it hunts for: one segmented control the
+   field's height, its capitals as tall as the field's (Anonymous Pro bold:
+   0.637 em; the display face's capitals are 0.72 em). */
+.hunt-line { display: flex; gap: 8px; }
+.mode { display: flex; flex: none; height: var(--h); border: var(--b) solid var(--line); }
+.mode button {
+  min-width: var(--h);
+  padding: 0 calc(var(--t-m) * 0.6);
+  border: 0;
+  background: none;
+  color: var(--ash);
+  font: 400 calc(var(--t-m) * 0.637 / 0.72)/1 var(--display);
+  cursor: pointer;
+}
+.mode button:hover { color: var(--bone); }
+.mode button[aria-pressed='true'] { background: var(--bone); color: var(--void); }
+
 .deployer { display: grid; gap: 8px; }
 .deployer .line { display: flex; gap: 8px; }
 .deployer .field { font-size: var(--t-s); letter-spacing: 0.04em; }
@@ -261,7 +263,7 @@ button, input { font: inherit; color: inherit; border-radius: 0; }
   gap: 16px;
   height: var(--h);
   padding: 0 16px;
-  border: var(--b) solid var(--rot);
+  border: var(--b) solid var(--line);
   background: none;
   color: var(--bone);
   cursor: pointer;
@@ -270,7 +272,7 @@ button, input { font: inherit; color: inherit; border-radius: 0; }
 .chip:hover:not(:disabled) { border-color: var(--acid); }
 /* The second character of a from-the-top placement, A–D, and its chip share
    one frame, which lights up as a whole. */
-.pick { display: flex; border: var(--b) solid var(--rot); }
+.pick { display: flex; border: var(--b) solid var(--line); }
 .pick:hover,
 .pick:focus-within { border-color: var(--acid); }
 .pick .chip { flex: 1 1 auto; border: 0; height: calc(var(--h) - 2 * var(--b)); }
@@ -278,7 +280,7 @@ button, input { font: inherit; color: inherit; border-radius: 0; }
   height: calc(var(--h) - 2 * var(--b));
   width: var(--h);
   border: 0;
-  border-right: var(--b) solid var(--rot);
+  border-right: var(--b) solid var(--line);
   background: none;
   color: var(--acid);
   font: 700 var(--t-m)/1 var(--data);
@@ -288,7 +290,6 @@ button, input { font: inherit; color: inherit; border-radius: 0; }
 .chip:disabled { cursor: not-allowed; opacity: 0.55; }
 .chip .meta { display: inline-flex; align-items: center; gap: 8px; color: var(--ash); white-space: nowrap; }
 .chip .meta b { color: var(--bone); font-weight: 700; }
-.chip .top svg { width: 9px; height: 9px; }
 
 /* a G buyer also funds its new account: a bare secondary amount after the price */
 .plus { color: var(--ash); font: 400 var(--t-s)/1 var(--data); white-space: nowrap; }
@@ -356,8 +357,6 @@ button, input { font: inherit; color: inherit; border-radius: 0; }
 }
 .found-price .plus { margin-left: 4px; }
 #found-price { color: var(--bone); font: 700 var(--t-m)/1 var(--data); }
-.found-price .top { align-self: center; }
-.found-price .top svg { width: 10px; height: 10px; }
 .found-deal .btn-acid { width: 136px; }
 
 /* the finds, one at a time: NEWEST appears to the left so the arrows never move */
@@ -439,12 +438,11 @@ button, input { font: inherit; color: inherit; border-radius: 0; }
   .addr { width: calc(28ch + 1px); }
 }
 .addr .w { color: var(--acid); font-weight: 700; }
+/* the culture glows: plain dictionary words light up in bone, the listed ones in acid */
+.hit[data-tier='plain'] .addr .w { color: var(--bone); }
 .hit:hover:not(:disabled) .addr { color: var(--bone); }
 
 .cost { display: inline-flex; align-items: baseline; gap: 6px; color: var(--ash); white-space: nowrap; }
-.cost b { color: var(--bone); font: 700 var(--t-m)/1 var(--data); }
-.cost .top { align-self: center; }
-.cost .top svg { width: 9px; height: 9px; }
 
 .hit.is-gone { cursor: default; animation: none; }
 .hit.is-gone .addr,
@@ -489,6 +487,9 @@ button, input { font: inherit; color: inherit; border-radius: 0; }
 .stage-top { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .stage-wallet { color: var(--acid); font: 400 var(--t-s)/1 var(--display); }
 
+/* the probe: a zero-size box on the baseline, measured by the drips */
+.probe { display: inline-block; width: 0; height: 0; vertical-align: baseline; }
+
 .hero-wrap {
   position: relative;
   container-type: inline-size;
@@ -510,6 +511,26 @@ button, input { font: inherit; color: inherit; border-radius: 0; }
 .hero .w { color: var(--acid); }
 .hero.is-lost { color: var(--rot); }
 .hero.is-lost .w { color: var(--ash); }
+
+.drips {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: visible;
+  pointer-events: none;
+}
+.hero.is-goo .w { color: transparent; }
+.drips .goo { fill: var(--acid); }
+.drips text { font-family: var(--display); }
+.hero-wrap:has(.is-lost) .goo { fill: var(--ash); }
+/* drips ooze out of the letters, slowly; a loose drop lets go once they have */
+.drips .drop {
+  transform-box: fill-box;
+  transform-origin: 50% 0;
+  animation: ooze 2.4s cubic-bezier(0.3, 0.55, 0.15, 1) var(--delay, 0ms) both;
+}
+.drips.is-still .drop { animation: none; }
+@keyframes ooze { from { transform: scaleY(0.02); } }
 
 
 .stamp {
@@ -541,7 +562,7 @@ button, input { font: inherit; color: inherit; border-radius: 0; }
   from { opacity: 0; transform: var(--at) rotate(-14deg) scale(1.8); }
 }
 
-/* price and the one action on a line, the hold's clock and status under them */
+/* the price, the consent and the one action, the status under them */
 .deal {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -552,21 +573,49 @@ button, input { font: inherit; color: inherit; border-radius: 0; }
   border-top: 2px solid var(--rot);
 }
 
-.price {
+/* XLM large, the euro small beside it, the funding a G buyer adds under them */
+.price { display: grid; gap: 14px; min-width: 0; }
+.amounts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 0.45em;
   margin: 0;
   font: 400 clamp(48px, 9vw, 112px)/0.85 var(--display);
   color: var(--bone);
 }
-.price { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 0.2em; }
-.price small { font-size: 0.32em; color: var(--ash); }
-.price .plus { margin-left: 0.4em; font: 400 0.32em/1 var(--display); }
-.price .top { align-self: center; margin-right: 0.1em; }
-.price .top svg { width: 0.32em; height: 0.32em; }
+.amounts small { font-size: 0.32em; color: var(--ash); }
+.amount { white-space: nowrap; }
+.amount small { margin-left: 0.2em; }
+.amounts .eur { white-space: nowrap; }
+.funding { margin: 0; color: var(--ash); font: 400 var(--t-s)/1 var(--display); }
 
 .btn-big { height: 72px; padding: 0 48px; font-size: clamp(20px, 2.6vw, 32px); }
 
+/* the price on its line; the consent beside the button that places the order */
+.deal { grid-template-areas: 'price price' 'consent act' 'status status'; }
+.deal .price { grid-area: price; }
+.deal #act { grid-area: act; }
+.consent {
+  grid-area: consent;
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  max-width: 56ch;
+  color: var(--ash);
+  font: 400 15px/1.45 var(--data);
+  cursor: pointer;
+}
+.consent input { flex: none; width: 20px; height: 20px; margin: 1px 0 0; accent-color: var(--acid); cursor: pointer; }
+.consent:hover { color: var(--bone); }
+/* BUY NOW pressed first: the line it waits for lights up */
+.consent.is-flash { animation: flash 0.9s ease-out; }
+@keyframes flash { 0%, 40% { color: var(--hazard); } }
+.btn-acid[aria-disabled='true'] { background: var(--rot); border-color: var(--rot); color: var(--ash); }
+.btn-acid[aria-disabled='true']:hover { background: var(--rot); }
+
 .deal-status {
-  grid-column: 1 / -1;
+  grid-area: status;
   display: flex;
   gap: 16px;
   align-items: baseline;
@@ -575,9 +624,6 @@ button, input { font: inherit; color: inherit; border-radius: 0; }
   color: var(--ash);
   font-size: 15px;
 }
-.clock { font: 400 24px/1 var(--display); color: var(--bone); }
-.clock:empty { display: none; }
-.clock.is-urgent { color: var(--hazard); }
 
 .lost {
   display: grid;
@@ -590,6 +636,25 @@ button, input { font: inherit; color: inherit; border-radius: 0; }
 .lost-detail { margin: 0; color: var(--ash); word-break: break-word; }
 .lost-detail:empty { display: none; }
 .lost-act { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 12px; }
+
+/* BOUGHT: the wallet's sales of the last year, a receipt a click away */
+.shelf .stage-wallet { margin-left: auto; }
+.shelf-title { margin: 32px 0 0; font: 400 clamp(32px, 6vw, 64px)/0.9 var(--display); color: var(--bone); }
+.shelf-list { list-style: none; margin: 24px 0 0; padding: 0; border-top: var(--b) solid var(--rot); }
+.shelf-list:empty { display: none; }
+.shelf-row {
+  display: grid;
+  grid-template-columns: 2ch minmax(0, 1fr) auto auto auto;
+  gap: 16px;
+  align-items: center;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--rot);
+  color: var(--ash);
+  font: 400 15px/1.3 var(--data);
+}
+.shelf-kind { color: var(--acid); font: 400 var(--t-s)/1 var(--display); }
+.shelf-addr { color: var(--bone); word-break: break-all; }
+.shelf-price { color: var(--bone); white-space: nowrap; }
 
 .yours {
   display: grid;
@@ -670,8 +735,6 @@ button, input { font: inherit; color: inherit; border-radius: 0; }
 
 /* ── narrow: two rows, only the bar sticks ────────────────────────────── */
 
-.mode-hunt { display: none; }
-.hunt-line { display: flex; gap: 8px; }
 
 @media (max-width: 720px) {
   :root { --t-m: 18px; }
@@ -691,12 +754,11 @@ button, input { font: inherit; color: inherit; border-radius: 0; }
   /* stacked, the letters' top meets the buttons' top and the rate's foot
      their foot; the drips hang into the space between */
   .mark { grid-area: mark; align-self: start; }
-  .mark img { height: 28px; transform: none; }
+  .bar { --mark-h: 28px; }
+  .mark img { transform: none; }
   .rate { grid-area: rate; align-self: start; font-size: var(--t-s); }
   .rate b { font-size: var(--t-s); }
   .acts { grid-area: acts; }
-  .mode-bar { display: none; }
-  .mode-hunt { display: flex; }
   .acts .btn { width: 112px; padding: 0 8px; }
   .frozen { position: sticky; top: 76px; z-index: 9; --box: 36px; padding-block: 6px; }
   .frozen-word { padding: 0 10px; font-size: 20px; }
@@ -721,7 +783,9 @@ button, input { font: inherit; color: inherit; border-radius: 0; }
   .cost { flex-direction: column; align-items: flex-end; gap: 2px; }
 
   .stage { gap: 24px; }
-  .deal { grid-template-columns: minmax(0, 1fr); }
+  .deal { grid-template-columns: minmax(0, 1fr); grid-template-areas: 'price' 'consent' 'act' 'status'; }
+  .shelf-row { grid-template-columns: 2ch minmax(0, 1fr); }
+  .shelf-row > :nth-child(n + 3) { grid-column: 2; justify-self: start; }
   .btn-big { width: 100%; }
 
   .yours > div { grid-template-columns: minmax(0, 1fr) auto; }
@@ -822,6 +886,7 @@ button, input { font: inherit; color: inherit; border-radius: 0; }
 .painter-hit:hover:not(:disabled) .painter-addr { color: var(--ash); }
 .painter-hit:hover:not(:disabled) .painter-addr .w { color: var(--acid); }
 .painter-cost { color: var(--ash); }
+.painter-cost:empty { display: none; }
 .painter-cost b { color: var(--bone); font: 700 var(--t-m)/1 var(--data); }
 .painter-hit.is-gone .painter-addr,
 .painter-hit.is-gone .painter-addr .w { color: var(--rot); }
@@ -829,7 +894,14 @@ button, input { font: inherit; color: inherit; border-radius: 0; }
 
 /* a phone, or any screen taller than wide: he takes the top, the find and the action sit under him */
 @media (max-width: 720px), (max-aspect-ratio: 6/5) {
-  .painter { inset: 0 0 auto; height: 58svh; object-fit: cover; object-position: 80% 0; }
+  .painter {
+    inset: 0 0 auto;
+    height: 58svh;
+    object-fit: cover;
+    object-position: 80% 0;
+    /* the cut edge fades into the void the find sits on */
+    mask-image: linear-gradient(to bottom, #000 72%, transparent);
+  }
   .painter-hit { width: 100%; }
   .painter-addr { font-size: min(calc(100cqi / (var(--per) * var(--adv-display)) - 0.5px), 32px); }
 }

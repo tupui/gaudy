@@ -2,15 +2,12 @@
   "version": "0.0.1",
   "configurations": [
     {
-      "name": "web-mock",
+      "name": "web",
       "runtimeExecutable": "bun",
       "runtimeArgs": [
-        "run",
-        "--cwd",
-        "web",
-        "dev"
+        "web/dev.ts"
       ],
-      "port": 8642
+      "port": 8644
     },
     {
       "name": "bench",

@@ -1,7 +1,8 @@
 /**
- * The wallet, behind three calls. `bun run build` bundles this file and the
- * Stellar Wallets Kit into dist/wallet.js; app.js loads it on the first
- * CONNECT, so the feed never waits on it.
+ * The wallet, behind three calls. app.js imports it on the first CONNECT, so
+ * the feed never waits on it: as dist/wallet.js, which `bun run build` bundles
+ * with the Stellar Wallets Kit for the unbundled page, and in the site as a
+ * file of its own (build.ts).
  */
 import { StellarWalletsKit } from '@creit.tech/stellar-wallets-kit/sdk';
 import { defaultModules } from '@creit.tech/stellar-wallets-kit/modules/utils';

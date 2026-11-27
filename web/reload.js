@@ -17,9 +17,6 @@ const CHECK_MS = 5 * 60_000;
 let pending = false;
 let busy = () => false;
 
-/** Whether a new version is installed and waits for the page to be free. */
-export const isReloadPending = () => pending;
-
 /** Reloads into the new version if one waits and nothing is in progress. */
 export function reloadIfPending() {
   if (!pending || busy()) return;

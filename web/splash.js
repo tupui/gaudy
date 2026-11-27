@@ -77,6 +77,8 @@ export function createSplash({ art = {}, markSrc = './assets/gaudy.svg', pick = 
     }
     const a = document.createElement('a');
     a.href = href;
+    a.target = '_blank';
+    a.rel = 'noopener';
     a.textContent = text;
     legal.append(a);
   });

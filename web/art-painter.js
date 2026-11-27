@@ -126,10 +126,9 @@ export function painterArt({ src = './assets/painter.webp' } = {}) {
       clearInterval(trying);
       poster.hidden = false;
       const words = hit.words.map((w) => w.word).join(' ');
-      poster.setAttribute('aria-label', `${words}, ${hit.price} XLM, ${hit.address}. Grab it.`);
-      const b = document.createElement('b');
-      b.textContent = hit.price;
-      cost.replaceChildren(b, ' XLM');
+      // No price here: a price shows only on the item card, in EUR and XLM.
+      poster.setAttribute('aria-label', `${words}, ${hit.address}. Grab it.`);
+      cost.textContent = '';
       const mask = litMask(hit);
       clearInterval(timer);
       if (ctx.reduced || !candidate) { paint(hit.address, mask, LEN, ''); return; }

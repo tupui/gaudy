@@ -1,13 +1,12 @@
 /**
  * Strkey for G and C addresses: base32 of version byte, 32-byte payload and
  * CRC16-XModem of the first 33 bytes (little-endian). 280 bits, 56 characters.
- * Shared by the page (deployer checks, hunt rules) and mock.ts.
+ * The page uses it to check a deployer and to make addresses for display; the
+ * module does the rest.
  */
 
 export const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
 export const LEN = 56;
-export const MAX_PREFIX = 16;
-export const MAX_SUFFIX = 12;
 export const VERSION = { G: 6 << 3, C: 2 << 3 };
 
 const TABLE = new Uint16Array(256);
@@ -71,29 +70,4 @@ export function seal(raw) {
   raw[33] = crc & 0xff;
   raw[34] = crc >> 8;
   return encode32(raw);
-}
-
-/**
- * The hunt rules of crates/vanity/src/layout.rs, for the page to check as the
- * buyer types. The brief is stricter than the Rust on one point: the prefix
- * must start with the address letter (the Rust also takes `?` there).
- * Returns { bits, anchored } or { error, at } where `at` is the bad index in
- * `field`. `anchored`: the prefix fixes character 1, so the server prices the
- * hunt as a match from the first character.
- */
-export function checkPattern(kind, prefix, suffix, { maxPrefix = MAX_PREFIX, maxSuffix = MAX_SUFFIX } = {}) {
-  if (prefix.length > maxPrefix) return { error: `Prefix is ${maxPrefix} characters at most.`, field: 'prefix', at: maxPrefix };
-  if (suffix.length > maxSuffix) return { error: `Suffix is ${maxSuffix} characters at most.`, field: 'suffix', at: maxSuffix };
-  for (const [field, text] of [['prefix', prefix], ['suffix', suffix]]) {
-    for (let i = 0; i < text.length; i++) {
-      if (text[i] !== '?' && !ALPHABET.includes(text[i])) return { error: 'Only A–Z, 2–7 and ? as a wildcard.', field, at: i };
-    }
-  }
-  if (prefix.length && prefix[0] !== kind) return { error: `A prefix starts at the first character: ${kind}.`, field: 'prefix', at: 0 };
-  if (prefix.length > 1 && !'ABCD?'.includes(prefix[1])) return { error: 'The second character is A, B, C, D or ?.', field: 'prefix', at: 1 };
-  let bits = 0;
-  for (let i = 1; i < prefix.length; i++) if (prefix[i] !== '?') bits += i === 1 ? 2 : 5;
-  for (const ch of suffix) if (ch !== '?') bits += 5;
-  if (!bits) return { error: null, bits: 0 };
-  return { bits, anchored: prefix.length > 1 && prefix[1] !== '?' };
 }
