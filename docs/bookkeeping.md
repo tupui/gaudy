@@ -4,16 +4,22 @@
 and in EUR, with the VAT it contains (20%, `sale.vat_rate` in
 `config/gaudy.toml`). It reads only public data and needs no key.
 
+The mainnet books live in `ledger/` and are committed. Every field is chain
+data or a public rate, so they publish nothing the chain does not. They do
+gather the revenue, the VAT and the buyers' wallets in one readable place.
+
 ```bash
-cargo install --locked --path crates/cli              # gaudy, into ~/.cargo/bin
-gaudy ledger --network mainnet --dir ledger sync      # append the new sales
-gaudy ledger --network mainnet --dir ledger status    # last sync and totals
-gaudy ledger --network mainnet --dir ledger report --month 2026-11
-gaudy ledger --network mainnet --dir ledger receipt <hash>
+cargo install --locked --path crates/cli   # gaudy, into ~/.cargo/bin
+gaudy ledger --network mainnet sync        # append the new sales
+gaudy ledger --network mainnet status      # last sync and totals
+gaudy ledger --network mainnet report --month 2026-11
+gaudy ledger --network mainnet receipt <hash>
+gaudy ledger --network mainnet void <hash> --reason "Owner's test purchase"
 ```
 
-`--dir` defaults to `./ledger`. A directory holds the books of one network and
-one `PAY_TO`: the commands refuse a directory kept for another.
+`--dir` defaults to `./ledger`, so the commands run from the repository's
+root. A directory holds the books of one network and one `PAY_TO`: the
+commands refuse a directory kept for another.
 
 ## What `sync` does
 
@@ -33,8 +39,9 @@ files:
   complete. Each has the operation `id`, `hash`, `time`, `ledger`, `type`,
   `from`, `to`, `asset`, `amount`, `memo_type` and `memo`.
 
-`cursor.json` holds the last record booked and `synced_at`, the time a sync
-last read to the end.
+`cursor.json` holds the network, `PAY_TO` and the last record booked, so it
+changes only with a new record. `synced` holds the time a sync last read to
+the end. It changes on every run, so git ignores it.
 
 A second run adds nothing: every record is keyed by its operation id. When a sale cannot be priced, the run stops
 at that sale with exit code 1. Everything before it is kept, and the next run
@@ -63,6 +70,15 @@ The EUR price is the XLM price at the rate, rounded to the cent. The VAT is
 rounded from that amount, and the net is the rest, so the parts always add up.
 The page computes its receipts with the same code (`vanity::receipt`).
 
+## Voids
+
+A payment can be a sale on chain and still not be revenue, such as the
+owner's own test purchase. `void <hash> --reason <text>` takes that sale out
+of `status`, `report` and `receipt`. It appends a line to `voids.jsonl`, with
+the sale's `hash`, the `reason` and the `time` of the void. The sale's row
+stays in `sales.jsonl` as it was booked, since a correction must leave the
+original entry readable (§131 BAO). `sync` never books a voided sale again.
+
 ## Where the numbers come from
 
 The sales come from Horizon. RPC's `getEvents` only keeps 7 days, while
@@ -85,28 +101,49 @@ and tries again. Kraken gets at most one call per second.
 Every sale should be priced through Reflector, so `sync` runs every 6 hours.
 Each sale is then inside Reflector's 18-hour window for three runs, and two of
 them can be missed. `scripts/launchd/dev.gaudy.ledger.plist` runs
-`gaudy ledger --network mainnet sync` every 21600 seconds and when it is
-loaded. It writes its output to `ledger.log`, next to the ledger directory.
+`gaudy ledger --network mainnet sync --commit --alert` on the repository's
+`ledger/` every 21600 seconds and when it is loaded. It writes its output to
+`~/Library/Logs/gaudy-ledger.log`.
 
-1. Install the binary. `cargo install` copies it to `~/.cargo/bin`, out of
-   the repository, so a rebuild doesn't change it under the schedule. The
-   binary includes `config/gaudy.toml`, so install it again after changing
-   the config.
+- `--commit` commits `ledger/` when it differs from `HEAD`, with a message
+  that counts the new rows, such as `Book 2 sales and 1 other payment`. It
+  commits the ledger's files only, so the rest of the working tree stays as
+  it is. It commits only on `main`, so the books have one history, and it
+  never pushes.
+- `--alert` shows a notification, "GAUDY books are stale", when no sync has
+  read to the end for more than 12 hours, which means two runs in a row
+  failed, or when none ever finished. `status` exits with 1 on the same rule.
+
+macOS keeps background jobs out of `~/Documents` unless they are granted
+access. launchd starts `gaudy`, so `gaudy` needs that access when the
+repository lives there. It runs `git` and `osascript` itself, so one grant
+covers the whole job. The grant belongs to the binary's signature. Cargo
+signs each build with a new ad hoc identity, so the binary is signed with an
+Apple Development identity, which stays the same across builds.
+
+1. Install and sign the binary. `cargo install` copies it to
+   `~/.cargo/bin`, out of the repository, so a rebuild doesn't change it under
+   the schedule. The binary includes `config/gaudy.toml`, so install and sign
+   it again after changing the config. `security find-identity -v -p
+   codesigning` lists the identities.
 
    ```bash
    cargo install --locked --path crates/cli
-   mkdir -p ~/gaudy
+   codesign --force --identifier dev.gaudy.cli --sign "Apple Development: <you>" ~/.cargo/bin/gaudy
    ```
 
-2. Edit the plist. Replace `CHANGE_ME` in each path with your user name: the
-   binary in `~/.cargo/bin`, the ledger directory and the log in `~/gaudy`.
-   launchd expands neither `~` nor `$HOME`, so the paths stay absolute. The
-   log's folder must exist. `sync` creates the ledger directory itself.
-
-3. Load the plist:
+2. Install the plist, from the repository's root. launchd expands neither `~`
+   nor `$HOME`, so `sed` writes the absolute paths in.
 
    ```bash
-   cp scripts/launchd/dev.gaudy.ledger.plist ~/Library/LaunchAgents/
+   sed -e "s|@HOME@|$HOME|g" -e "s|@REPO@|$PWD|g" scripts/launchd/dev.gaudy.ledger.plist > ~/Library/LaunchAgents/dev.gaudy.ledger.plist
+   ```
+
+3. Load it. The first run asks whether `gaudy` may access the Documents
+   folder: allow it. A refusal is changed in System Settings, Privacy &
+   Security, Files and Folders.
+
+   ```bash
    launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/dev.gaudy.ledger.plist
    launchctl print gui/$(id -u)/dev.gaudy.ledger | grep -E 'state|last exit'
    ```
@@ -116,20 +153,6 @@ loaded. It writes its output to `ledger.log`, next to the ledger directory.
 sleeps, launchd runs the missed sync once on wake. Don't run a manual `sync`
 on the same directory while the job runs, because two runs at once could each
 book the same sale. Use `kickstart` instead.
-
-## The alert
-
-`status` prints the last sync, the number of sales and the totals. It exits
-with 1 when no sync has read to the end for more than 12 hours, which means two
-runs in a row failed, or when none ever finished. Any check that watches exit
-codes can use it, for instance:
-
-```bash
-gaudy ledger --network mainnet --dir ~/gaudy/ledger status >/dev/null \
-  || osascript -e 'display notification "Read ~/gaudy/ledger.log" with title "GAUDY ledger is stale"'
-```
-
-`ledger.log` holds the reason.
 
 ## Reports and receipts
 

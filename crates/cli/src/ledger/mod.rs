@@ -7,7 +7,10 @@
 //! - `sales.jsonl`: one row per sale;
 //! - `other.jsonl`: every other payment record of `PAY_TO`, so the books are
 //!   complete;
-//! - `cursor.json`: where the last sync stopped and when one last finished.
+//! - `voids.jsonl`: the sales taken out of the totals, each with its reason;
+//! - `cursor.json`: where the last sync stopped;
+//! - `synced`: when a sync last read to the end, the one file that changes on
+//!   every run.
 //!
 //! The owner's guide is docs/bookkeeping.md.
 
@@ -17,6 +20,7 @@ mod http;
 mod oracle;
 mod report;
 mod rpc;
+mod schedule;
 mod sync;
 
 use std::path::Path;
@@ -33,7 +37,14 @@ use books::Books;
 #[derive(Subcommand)]
 pub enum Command {
     /// Append `PAY_TO`'s new payments: sales priced in EUR, the rest as they are.
-    Sync,
+    Sync {
+        /// Commit the books to git when they changed, on `main` only. Never pushes.
+        #[arg(long)]
+        commit: bool,
+        /// Show a notification when the books are stale after this run.
+        #[arg(long)]
+        alert: bool,
+    },
     /// The last sync and the totals. Fails when the last sync is over 12 h old.
     Status,
     /// A month's totals, and the year's gross for the OSS threshold.
@@ -44,15 +55,48 @@ pub enum Command {
     },
     /// One sale's receipt, the lines the page prints.
     Receipt { hash: String },
+    /// Take a sale out of the totals, such as the owner's own test purchase.
+    /// Its row stays as it was booked.
+    Void {
+        /// The sale's transaction hash.
+        hash: String,
+        #[arg(long)]
+        reason: String,
+    },
 }
 
 pub fn run(network: &'static Network, dir: &Path, command: Command) -> Result<(), String> {
     let books = Books::new(dir);
     match command {
-        Command::Sync => sync::sync(network, &books),
+        Command::Sync { commit, alert } => {
+            let synced = sync::sync(network, &books);
+            let committed = if commit { schedule::commit(dir) } else { Ok(()) };
+            if alert {
+                match report::stale(&books) {
+                    Ok(None) => {}
+                    Ok(Some(why)) | Err(why) => schedule::alert(&why),
+                }
+            }
+            match (synced, committed) {
+                (Err(s), Err(c)) => Err(format!("{s}; {c}")),
+                (s, c) => s.and(c),
+            }
+        }
         Command::Status => report::status(network, &books),
         Command::Report { month } => report::month(network, &books, &month),
         Command::Receipt { hash } => report::receipt(network, &books, &hash),
+        Command::Void { hash, reason } => {
+            books.cursor(network.name, &pay_to(network)?)?;
+            let sale = books.void(&hash, &reason, &rfc3339(now()))?;
+            println!(
+                "void  {} {} {} XLM: {}",
+                sale.kind,
+                sale.address,
+                sale.price_xlm,
+                reason.trim()
+            );
+            Ok(())
+        }
     }
 }
 

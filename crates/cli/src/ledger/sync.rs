@@ -8,9 +8,10 @@
 //!
 //! Every record is keyed by its operation id, so a record already booked is
 //! never booked again. A transaction pays for one address: a second payment
-//! to `PAY_TO` in it goes to `other.jsonl`. The cursor moves past a
-//! record only once it is written; a sale that cannot be priced stops the run
-//! there, and the next run starts from it.
+//! to `PAY_TO` in it goes to `other.jsonl`. A voided sale stays booked, so
+//! it is never booked again. The cursor moves past a record only once it is
+//! written; a sale that cannot be priced stops the run there, and the next
+//! run starts from it.
 
 use std::collections::HashSet;
 
@@ -35,7 +36,6 @@ pub fn sync(network: &'static Network, books: &Books) -> Result<(), String> {
         network: network.name.into(),
         pay_to: pay_to.clone(),
         cursor: String::new(),
-        synced_at: String::new(),
     });
     let http = Http::new();
     let sales = books.sales()?;
@@ -65,8 +65,7 @@ pub fn sync(network: &'static Network, books: &Books) -> Result<(), String> {
             break;
         }
     }
-    run.cursor.synced_at = rfc3339(run.now);
-    books.save_cursor(&run.cursor)?;
+    books.save_synced(&rfc3339(run.now))?;
     println!(
         "{}: {} sales and {} other payments added",
         rfc3339(run.now),

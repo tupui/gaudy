@@ -23,6 +23,7 @@ GAUDY sells vanity Stellar addresses as a live drop. The site is static: the vis
 - `crates/fast`: the fast `G` kernel, a batched affine walk on fiat-crypto field ops: 64-bit limbs, or 32-bit with `field32`, the WebAssembly build.
 - `crates/web`: the browser module, wasm-bindgen wrappers over the core. Its exports are the attack surface: none returns a key, and a salt only from `releaseContract`.
 - `crates/cli`: `gaudy`, the operator's command line: `grind`, `quote`, `rates`, and `ledger` (the books, `docs/bookkeeping.md`).
+- `ledger/`: the mainnet books, written by `gaudy ledger sync` and committed by its 6-hourly job (`scripts/launchd/`). Sales are never edited: `void` takes one out of the totals.
 - `web/`: the page, vanilla JS and one CSS.
   - `app.js`: the drop. It sets classes and text; every visual decision lives in `theme.css`.
   - `pkg/`: the module (`make wasm`, not committed): 32-bit limbs and SIMD128, about 140 KB gzipped.

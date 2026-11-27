@@ -1,13 +1,15 @@
 //! `status`, `report` and `receipt`: read the ledger directory, never the
 //! network. Totals add the rows' own amounts, each rounded when it was booked.
 
+use std::collections::HashMap;
+
 use vanity::amount::{format_xlm, parse_xlm};
 use vanity::site::{self, Network};
 
-use super::books::{Books, Sale};
+use super::books::{Books, Sale, Void};
 use super::{cents, eur_text, now, pay_to, unix};
 
-/// `status` fails when the last finished sync is older than this.
+/// The books are stale when the last finished sync is older than this.
 const STALE_SECS: u64 = 12 * 3600;
 /// The yearly EU cross-border B2C sales above which VAT is due where the
 /// buyer lives (OSS), in cents.
@@ -18,27 +20,52 @@ const CONSENT: &str = "Before buying, you agreed to immediate delivery and ackno
 
 pub fn status(network: &'static Network, books: &Books) -> Result<(), String> {
     let pay_to = pay_to(network)?;
-    let cursor = books.cursor(network.name, &pay_to)?;
-    let synced = cursor.map(|c| c.synced_at).filter(|t| !t.is_empty());
-    let totals = Totals::of(&books.sales()?)?;
+    books.cursor(network.name, &pay_to)?;
+    let (sales, voids) = counted(books)?;
+    let totals = Totals::of(&sales)?;
     let others = books.others()?.len();
-    let age = synced
-        .as_deref()
-        .map(unix)
-        .transpose()?
-        .map(|t| now().saturating_sub(t));
     println!("{} {pay_to}", network.name);
-    match (&synced, age) {
-        (Some(at), Some(age)) => println!("{:<13} {at}, {:.1} h ago", "last sync", age as f64 / 3600.0),
-        _ => println!("{:<13} never", "last sync"),
+    match books.synced()? {
+        Some(at) => println!("{:<13} {at}, {:.1} h ago", "last sync", hours(age(&at)?)),
+        None => println!("{:<13} never", "last sync"),
     }
     totals.print();
+    println!("{:<13} {}", "void", voids.len());
     println!("{:<13} {others}", "other");
-    match age {
-        None => Err(format!("no sync of {} has finished", books.dir().display())),
-        Some(age) if age > STALE_SECS => Err(format!("the last sync is {:.1} h old", age as f64 / 3600.0)),
-        Some(_) => Ok(()),
-    }
+    stale(books)?.map_or(Ok(()), Err)
+}
+
+/// Why the books are stale, if they are: no sync has read to the end for
+/// over 12 hours, which means two scheduled runs in a row failed, or none
+/// ever has.
+pub fn stale(books: &Books) -> Result<Option<String>, String> {
+    Ok(match books.synced()? {
+        None => Some(format!("no sync of {} has finished", books.dir().display())),
+        Some(at) => {
+            let age = age(&at)?;
+            (age > STALE_SECS).then(|| format!("the last sync is {:.1} h old", hours(age)))
+        }
+    })
+}
+
+/// Seconds since an RFC 3339 time.
+fn age(time: &str) -> Result<u64, String> {
+    Ok(now().saturating_sub(unix(time)?))
+}
+
+fn hours(secs: u64) -> f64 {
+    secs as f64 / 3600.0
+}
+
+/// The sales the totals count, and the voids by the sale's hash.
+fn counted(books: &Books) -> Result<(Vec<Sale>, HashMap<String, Void>), String> {
+    let voids: HashMap<String, Void> = books.voids()?.into_iter().map(|v| (v.hash.clone(), v)).collect();
+    let sales = books
+        .sales()?
+        .into_iter()
+        .filter(|s| !voids.contains_key(&s.hash))
+        .collect();
+    Ok((sales, voids))
 }
 
 pub fn month(network: &'static Network, books: &Books, month: &str) -> Result<(), String> {
@@ -51,7 +78,7 @@ pub fn month(network: &'static Network, books: &Books, month: &str) -> Result<()
         return Err(format!("--month is YYYY-MM, not '{month}'"));
     }
     books.cursor(network.name, &pay_to(network)?)?;
-    let sales = books.sales()?;
+    let (sales, _) = counted(books)?;
     let of_month: Vec<Sale> = sales.iter().filter(|s| s.time.starts_with(month)).cloned().collect();
     let year = &month[..4];
     let to_date: Vec<Sale> = sales
@@ -81,8 +108,11 @@ pub fn month(network: &'static Network, books: &Books, month: &str) -> Result<()
 pub fn receipt(network: &'static Network, books: &Books, hash: &str) -> Result<(), String> {
     let pay_to = pay_to(network)?;
     books.cursor(network.name, &pay_to)?;
-    let sale = books
-        .sales()?
+    let (sales, voids) = counted(books)?;
+    if let Some(void) = voids.get(hash) {
+        return Err(format!("sale {hash} is void since {}: {}", void.time, void.reason));
+    }
+    let sale = sales
         .into_iter()
         .find(|s| s.hash == hash)
         .ok_or_else(|| format!("no sale {hash} in {}", books.dir().display()))?;

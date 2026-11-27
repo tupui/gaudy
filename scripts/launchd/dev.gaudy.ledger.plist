@@ -1,10 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!--
-  GAUDY's books: `gaudy ledger --network mainnet sync` every 6 hours and at
-  load (docs/bookkeeping.md). Replace CHANGE_ME with your user name:
-  launchd expands neither ~ nor $HOME. Everything it reads is public; it
-  holds no secret.
+  GAUDY's books (docs/bookkeeping.md): every 6 hours and at load, sync
+  mainnet into the repository's ledger/, commit the books when they changed,
+  and show a notification when they are stale. The sed line in the guide
+  fills in @HOME@ and @REPO@, since launchd expands neither ~ nor $HOME.
+  Everything it reads is public; it holds no secret.
 -->
 <plist version="1.0">
 <dict>
@@ -12,13 +13,15 @@
   <string>dev.gaudy.ledger</string>
   <key>ProgramArguments</key>
   <array>
-    <string>/Users/CHANGE_ME/.cargo/bin/gaudy</string>
+    <string>@HOME@/.cargo/bin/gaudy</string>
     <string>ledger</string>
     <string>--network</string>
     <string>mainnet</string>
     <string>--dir</string>
-    <string>/Users/CHANGE_ME/gaudy/ledger</string>
+    <string>@REPO@/ledger</string>
     <string>sync</string>
+    <string>--commit</string>
+    <string>--alert</string>
   </array>
   <key>StartInterval</key>
   <integer>21600</integer>
@@ -27,8 +30,8 @@
   <key>ProcessType</key>
   <string>Background</string>
   <key>StandardOutPath</key>
-  <string>/Users/CHANGE_ME/gaudy/ledger.log</string>
+  <string>@HOME@/Library/Logs/gaudy-ledger.log</string>
   <key>StandardErrorPath</key>
-  <string>/Users/CHANGE_ME/gaudy/ledger.log</string>
+  <string>@HOME@/Library/Logs/gaudy-ledger.log</string>
 </dict>
 </plist>

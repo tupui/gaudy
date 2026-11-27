@@ -1,5 +1,7 @@
-//! The ledger directory: `cursor.json`, `sales.jsonl` and `other.jsonl`.
-//! Rows are only ever appended; the cursor is replaced whole, by a rename.
+//! The ledger directory: `cursor.json`, `sales.jsonl`, `other.jsonl`,
+//! `voids.jsonl` and `synced`. Rows are only ever appended: a sale booked by
+//! mistake stays, and a void takes it out of the totals. The cursor is
+//! replaced whole, by a rename.
 
 use std::fs::{self, OpenOptions};
 use std::io::{ErrorKind, Write};
@@ -10,17 +12,19 @@ use serde::{Deserialize, Serialize};
 
 pub const SALES: &str = "sales.jsonl";
 pub const OTHER: &str = "other.jsonl";
+pub const VOIDS: &str = "voids.jsonl";
 const CURSOR: &str = "cursor.json";
+/// When a sync last read every payment. It changes on every run, so it is
+/// kept apart from the books, which change only with a new record.
+const SYNCED: &str = "synced";
 
-/// Where `sync` stopped, and when it last read to the end.
+/// Where `sync` stopped.
 #[derive(Clone, Serialize, Deserialize)]
 pub struct Cursor {
     pub network: String,
     pub pay_to: String,
     /// Horizon's paging token of the last record booked; empty before any.
     pub cursor: String,
-    /// When a sync last read every payment, RFC 3339; empty before that.
-    pub synced_at: String,
 }
 
 /// One sale, priced in EUR. Amounts are decimal text: XLM with up to 7
@@ -72,6 +76,16 @@ pub struct Other {
     pub memo: Option<String>,
 }
 
+/// A sale taken out of the totals, such as the owner's own test purchase.
+#[derive(Clone, Serialize, Deserialize)]
+pub struct Void {
+    /// The sale's transaction hash.
+    pub hash: String,
+    pub reason: String,
+    /// When it was voided, RFC 3339.
+    pub time: String,
+}
+
 pub struct Books {
     dir: PathBuf,
 }
@@ -115,12 +129,32 @@ impl Books {
             .map_err(|e| format!("{}: {e}", path.display()))
     }
 
+    /// When a sync last read every payment, RFC 3339, or `None` before that.
+    pub fn synced(&self) -> Result<Option<String>, String> {
+        let path = self.dir.join(SYNCED);
+        match fs::read_to_string(&path) {
+            Ok(text) => Ok(Some(text.trim().to_string()).filter(|t| !t.is_empty())),
+            Err(e) if e.kind() == ErrorKind::NotFound => Ok(None),
+            Err(e) => Err(format!("{}: {e}", path.display())),
+        }
+    }
+
+    pub fn save_synced(&self, time: &str) -> Result<(), String> {
+        let path = self.dir.join(SYNCED);
+        fs::write(&path, format!("{time}\n")).map_err(|e| format!("{}: {e}", path.display()))
+    }
+
+    /// Every booked sale, the voided ones included.
     pub fn sales(&self) -> Result<Vec<Sale>, String> {
         self.rows(SALES)
     }
 
     pub fn others(&self) -> Result<Vec<Other>, String> {
         self.rows(OTHER)
+    }
+
+    pub fn voids(&self) -> Result<Vec<Void>, String> {
+        self.rows(VOIDS)
     }
 
     fn rows<T: DeserializeOwned>(&self, file: &str) -> Result<Vec<T>, String> {
@@ -135,6 +169,29 @@ impl Books {
             .filter(|(_, line)| !line.trim().is_empty())
             .map(|(n, line)| serde_json::from_str(line).map_err(|e| format!("{} line {}: {e}", path.display(), n + 1)))
             .collect()
+    }
+
+    /// Voids the sale of transaction `hash`: it must be booked, and not void
+    /// already. Its row stays as it was booked.
+    pub fn void(&self, hash: &str, reason: &str, time: &str) -> Result<Sale, String> {
+        let sale = self
+            .sales()?
+            .into_iter()
+            .find(|s| s.hash == hash)
+            .ok_or_else(|| format!("no sale {hash} in {}", self.dir.display()))?;
+        if let Some(void) = self.voids()?.into_iter().find(|v| v.hash == hash) {
+            return Err(format!("sale {hash} is void since {}: {}", void.time, void.reason));
+        }
+        if reason.trim().is_empty() {
+            return Err("a void needs a reason".into());
+        }
+        let void = Void {
+            hash: hash.into(),
+            reason: reason.trim().into(),
+            time: time.into(),
+        };
+        self.append(VOIDS, &void)?;
+        Ok(sale)
     }
 
     /// Appends `row` to `file` as one line, written through to disk.
