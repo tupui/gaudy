@@ -21,4 +21,4 @@
 cut -f2 eff_large_wordlist.txt | grep -E '^[a-z]{5,}$' | tr a-z A-Z > words/plain.txt
 ```
 
-The EFF wordlists are published by the Electronic Frontier Foundation under a Creative Commons Attribution (CC BY) licence. This file and the Terms carry the attribution.
+The EFF wordlists are published by the Electronic Frontier Foundation under the [Creative Commons Attribution 4.0 International](https://creativecommons.org/licenses/by/4.0/) licence ([eff.org/copyright](https://www.eff.org/copyright)). This file and the Terms carry the attribution and the change.

@@ -40,11 +40,18 @@
     Once your payment is on the network, the page shows the salt. Deploying with it from that
     deployer, on the network shown, creates the contract at the address you bought. The salt is
     of no use to anyone else. Keep the page open until the salt shows; if it closes, the salt
-    shows on your next visit in the same browser.
+    shows on your next visit in the same browser. Copy the salt, or print it with RECEIPT, before
+    you close its card: closing the card deletes it from your browser, and neither the network
+    nor we hold a copy.
   </p>
   <p>
     You need a Stellar wallet that can sign transactions on the network shown, with enough XLM
     for the price, the network fee and, for an account, its starting balance.
+  </p>
+  <p>
+    The only signer of an account you buy is your wallet's key, so to use the account your
+    wallet must sign for an address other than its own. Not every wallet can do this today.
+    Check that yours can before you buy an account.
   </p>
 
   <h2>Price</h2>
@@ -70,15 +77,45 @@
 
   <h2>Delivery</h2>
   <p>
-    A purchase is a single transaction. If the network accepts it, the delivery is complete at
-    that moment. If it fails, nothing is paid and nothing is delivered.
+    A purchase is a single transaction. For an account, the delivery is complete when the
+    network accepts it. For a contract address, it is complete when the page shows the salt,
+    which it does once the network has accepted the payment. If the transaction fails, we receive
+    nothing and deliver nothing; the network may still charge its fee.
   </p>
 
   <h2>Right of withdrawal</h2>
   <p>
-    If you are a consumer, you ask us to deliver at once, and you acknowledge that you lose your
-    right of withdrawal once the transaction confirms.
+    If you are a consumer, you may withdraw from a purchase within 14 days of it, without giving
+    a reason. To withdraw, tell us so in a clear statement, by email to
+    <a href="mailto:legal@consulting-manao.com">legal@consulting-manao.com</a> or by post to
+    Consulting Manao GmbH, Köpplingberg 124, 8561 Söding-Sankt Johann, Österreich. You may use
+    the model form below, but you need not. Sending your statement before the 14 days end is
+    enough.
   </p>
+  <p>
+    The right ends early. When you buy, you ask us to deliver at once, and you acknowledge that
+    you lose your right of withdrawal once the transaction confirms. The account, or the salt, is
+    yours before you can use it, so a purchase that has completed can no longer be withdrawn.
+  </p>
+  <p>
+    If you withdraw while the right lasts, we refund the price within 14 days of receiving your
+    statement, in XLM to the wallet that paid it, and you may no longer use the address.
+  </p>
+
+  <h3>Model withdrawal form</h3>
+  <p class="small">Fill in and send this form only if you want to withdraw from the contract.</p>
+  <div class="form">
+    <p>To Consulting Manao GmbH, Köpplingberg 124, 8561 Söding-Sankt Johann, Österreich,
+    legal@consulting-manao.com:</p>
+    <p>I/We (*) hereby give notice that I/We (*) withdraw from my/our (*) contract of sale of the
+    following goods (*)/for the provision of the following service (*),</p>
+    <p>Ordered on (*)/received on (*),</p>
+    <p>Name of consumer(s),</p>
+    <p>Address of consumer(s),</p>
+    <p>Signature of consumer(s) (only if this form is notified on paper),</p>
+    <p>Date</p>
+    <p class="small">(*) Delete as appropriate.</p>
+  </div>
 
   <h2>Warranty</h2>
   <p>
@@ -112,8 +149,12 @@
 
   <h2>Words</h2>
   <p>
-    The plain word list is the EFF large wordlist by the Electronic Frontier Foundation, used
-    under a Creative Commons Attribution licence.
+    The plain word list is built from the
+    <a href="https://www.eff.org/dice" rel="noopener noreferrer">EFF large wordlist</a> by the
+    Electronic Frontier Foundation, used under the
+    <a href="https://creativecommons.org/licenses/by/4.0/" rel="noopener noreferrer">Creative
+    Commons Attribution 4.0 International licence</a>. We keep its words of 5 letters or more, in
+    upper case.
   </p>
 
   <h2>Liability</h2>
@@ -131,9 +172,9 @@
   <h2>Governing law</h2>
   <p>
     These terms are governed by the laws of Austria, excluding its conflict-of-laws rules and the
-    UN Convention on Contracts for the International Sale of Goods. Exclusive place of
-    jurisdiction, to the extent legally permissible, is Graz, Österreich. If you are a consumer,
-    the mandatory protections of your country of residence still apply.
+    UN Convention on Contracts for the International Sale of Goods. If you buy as a business, the
+    courts of Graz, Österreich, have exclusive jurisdiction. If you are a consumer, the mandatory
+    protections of your country of residence still apply.
   </p>
 </main>
 </body>

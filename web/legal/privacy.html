@@ -34,10 +34,12 @@
   <h2>The page</h2>
   <p>
     GAUDY runs no server. The page is a set of static files, served at gaudy.dev by Radicle
-    Garden's Pages host, which receives your IP address to deliver them. We keep no logs, run no
-    analytics, and set no cookies. The page loads no fonts or scripts from other hosts. When you
-    connect a wallet, the wallet list shows icons loaded from stellar.creit.tech,
-    uni.onekey-asset.com and scopuly.com, which receive your IP address.
+    Garden, run by Monadic Works GmbH, Gneisenaustrasse 48, 10961 Berlin, Germany, which receives
+    your IP address to deliver them, under its
+    <a href="https://radicle.garden/privacy" rel="noopener noreferrer">privacy policy</a>. We keep
+    no logs of our own, run no analytics, and set no cookies. The page loads no fonts or
+    scripts from other hosts. When you connect a wallet, the wallet list shows icons loaded from
+    stellar.creit.tech, uni.onekey-asset.com and scopuly.com, which receive your IP address.
   </p>
   <p>
     Addresses are searched for in your browser, on your device. The patterns you hunt for and
@@ -59,6 +61,13 @@
     Both are strictly necessary for the service you ask for (§165(3) TKG 2021), so they need no
     consent.
   </p>
+  <p>
+    When you connect a wallet, the wallet kit the page uses writes to your browser's local
+    storage your wallet's public address, the wallet you chose and the wallets you used before.
+    GAUDY does not read them back: you connect again on every visit. The kit uses the last to list
+    your wallets first. DISCONNECT removes the address and the chosen wallet. Some wallets also
+    keep their session in session storage, which your browser clears when the tab closes.
+  </p>
 
   <h2>Calls from your browser</h2>
   <p>
@@ -68,7 +77,8 @@
     <li>Stellar RPC servers, to read your wallet's account and the latest ledger, and to send
     your purchase: on mainnet Lightsail, and Ankr when Lightsail does not answer;</li>
     <li>Stellar Horizon (the Stellar Development Foundation), to list your purchases when you
-    ask for them;</li>
+    ask for them, and to look up a contract purchase a closed tab left once it is older than the
+    RPC servers' history;</li>
     <li>the Reflector oracle, read through those RPC servers, for the XLM to EUR rate;</li>
     <li>Kraken's public market data, only for the receipt of a purchase older than 18 hours.</li>
   </ul>

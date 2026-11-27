@@ -57,8 +57,11 @@ nav a[aria-current="page"] { color: var(--bone); }
 
 h1 { margin: 0 0 8px; font-size: 28px; line-height: 1.2; }
 h2 { margin: 40px 0 8px; font-size: 18px; }
+h3 { margin: 24px 0 8px; font-size: 16px; }
 p, ul, dl { margin: 0 0 12px; }
 ul { padding-left: 20px; }
+.form { border-left: 2px solid var(--rot); padding-left: 16px; }
+.form p { margin-bottom: 4px; }
 .small { color: var(--ash); font-size: 14px; }
 
 dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 24px; }
