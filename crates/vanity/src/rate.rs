@@ -9,8 +9,8 @@ use crate::amount::XLM;
 /// Reflector prices carry 14 decimals and Kraken's XLMEUR trade price at most
 /// 8, so every Kraken price is stored exactly, with no float anywhere. A
 /// Reflector rate is a quotient of two prices; it is rounded half up to 7
-/// decimals, as the server's oracle records it, and stored at this scale, so
-/// a sale can be re-checked by hand from the seven decimals printed on it.
+/// decimals and stored at this scale, so a sale can be re-checked by hand
+/// from the seven decimals printed on it.
 pub const SCALE: i128 = 100_000_000_000_000;
 /// Decimals of the rate a Reflector quotient is rounded to.
 const REFLECTOR_DECIMALS: u32 = 7;
@@ -41,12 +41,11 @@ pub struct Rate {
 }
 
 impl Rate {
-    /// XLM/EUR from two Reflector prices in USD, both with `decimals`:
-    /// `xlm_usd / eur_usd`, rounded half up to 7 decimals. `timestamp` is
-    /// Unix seconds, the older of the two records.
-    pub fn from_reflector(xlm_usd: i128, eur_usd: i128, decimals: u32, timestamp: u64) -> Result<Self, RateError> {
-        // The decimals cancel in the quotient; they only bound the inputs.
-        if xlm_usd <= 0 || eur_usd <= 0 || decimals > 30 {
+    /// XLM/EUR from two Reflector prices in USD, with the same decimals:
+    /// `xlm_usd / eur_usd`, rounded half up to 7 decimals (the decimals cancel).
+    /// `timestamp` is Unix seconds, the older of the two records.
+    pub fn from_reflector(xlm_usd: i128, eur_usd: i128, timestamp: u64) -> Result<Self, RateError> {
+        if xlm_usd <= 0 || eur_usd <= 0 {
             return Err(RateError::OutOfRange);
         }
         let step = 10_i128.pow(REFLECTOR_DECIMALS);
@@ -78,6 +77,13 @@ impl Rate {
             timestamp,
             source,
         })
+    }
+
+    /// EUR per XLM as decimal text without trailing zeros: `0.1161183`.
+    pub fn text(&self) -> String {
+        let (whole, frac) = (self.units / SCALE, self.units % SCALE);
+        let text = format!("{whole}.{frac:014}");
+        text.trim_end_matches('0').trim_end_matches('.').to_string()
     }
 
     /// EUR per XLM in units of 10^-14.

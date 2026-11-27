@@ -16,7 +16,7 @@ use std::collections::VecDeque;
 use thiserror::Error;
 
 use crate::gate;
-use crate::grind::{Found, Hit, Matcher, Secret, Target, Walker, verify};
+use crate::grind::{Found, Hit, Secret, Target, Walker, verify};
 use crate::key::KeyError;
 use crate::layout::{Kind, Pattern, PatternError};
 use crate::sale::{self, AccountSale, Built, PaymentSale, SaleError};
@@ -43,6 +43,8 @@ pub enum EngineError {
     WrongKind,
     #[error("not for sale")]
     Denied,
+    #[error("the find is not that address")]
+    Mismatch,
     #[error(transparent)]
     Pattern(#[from] PatternError),
     #[error(transparent)]
@@ -57,12 +59,27 @@ impl From<KeyError> for EngineError {
     }
 }
 
+/// What a buyer puts into their new account on top of the price: 3 base
+/// reserves (the account and the wallet as its signer) plus the margin.
+pub fn funding(base_reserve: i64) -> i64 {
+    3 * base_reserve + site::SALE.starting_balance_margin
+}
+
 /// A find, as the page sees it.
 pub struct Find {
     pub handle: u32,
     pub kind: Kind,
     pub address: String,
     pub found: Found,
+}
+
+/// Who buys, from which state of their account, and when.
+pub struct Buyer {
+    pub wallet: [u8; 32],
+    /// The wallet's current sequence number.
+    pub seq: i64,
+    /// Unix seconds; the sale is valid for the configured seconds after.
+    pub now: u64,
 }
 
 /// A `G` sale for the wallet to sign.
@@ -163,12 +180,19 @@ impl Engine {
         self.kept.retain(|(h, _)| *h != handle);
     }
 
-    fn hit(&self, handle: u32) -> Result<&Hit, EngineError> {
-        self.kept
+    /// The find behind `handle`, which must be `address`: a stale handle
+    /// never sells another find.
+    fn hit(&self, handle: u32, address: &str) -> Result<&Hit, EngineError> {
+        let hit = self
+            .kept
             .iter()
             .find(|(h, _)| *h == handle)
             .map(|(_, hit)| hit)
-            .ok_or(EngineError::Gone)
+            .ok_or(EngineError::Gone)?;
+        if hit.address != address {
+            return Err(EngineError::Mismatch);
+        }
+        Ok(hit)
     }
 
     fn checked_price(hit: &Hit, shown: i64) -> Result<i64, EngineError> {
@@ -179,30 +203,28 @@ impl Engine {
         Ok(actual)
     }
 
-    /// The `G` sale of a find to `wallet`, valid until `now` plus the
-    /// configured seconds. `shown_price` is what the page showed; another
-    /// price refuses the sale.
+    /// The `G` sale of a find to `buyer`. `shown_price` is what the page
+    /// showed; another price refuses the sale.
     pub fn sell_account(
         &self,
         handle: u32,
-        wallet: &[u8; 32],
-        wallet_seq: i64,
+        address: &str,
+        buyer: &Buyer,
         base_reserve: i64,
-        now: u64,
         shown_price: i64,
     ) -> Result<AccountOffer, EngineError> {
-        let hit = self.hit(handle)?;
+        let hit = self.hit(handle, address)?;
         let Secret::Scalar(key) = &hit.secret else {
             return Err(EngineError::WrongKind);
         };
         let price = Self::checked_price(hit, shown_price)?;
-        let funding = 3 * base_reserve + site::SALE.starting_balance_margin;
-        let max_time = now + site::SALE.valid_secs;
+        let funding = funding(base_reserve);
+        let max_time = buyer.now + site::SALE.valid_secs;
         let built = sale::account(
             &self.network.id,
             &AccountSale {
-                wallet: *wallet,
-                wallet_seq,
+                wallet: buyer.wallet,
+                wallet_seq: buyer.seq,
                 payee: self.network.pay_to.ok_or(EngineError::NoPayee)?,
                 vanity: key.public(),
                 price,
@@ -223,16 +245,15 @@ impl Engine {
         })
     }
 
-    /// The `C` sale of a find to `wallet`: the payment and the sealed salt.
+    /// The `C` sale of a find to `buyer`: the payment and the sealed salt.
     pub fn sell_contract(
         &self,
         handle: u32,
-        wallet: &[u8; 32],
-        wallet_seq: i64,
-        now: u64,
+        address: &str,
+        buyer: &Buyer,
         shown_price: i64,
     ) -> Result<ContractOffer, EngineError> {
-        let hit = self.hit(handle)?;
+        let hit = self.hit(handle, address)?;
         let Secret::Salt {
             salt,
             deployer,
@@ -245,12 +266,12 @@ impl Engine {
             return Err(EngineError::WrongKind);
         }
         let price = Self::checked_price(hit, shown_price)?;
-        let max_time = now + site::SALE.valid_secs;
+        let max_time = buyer.now + site::SALE.valid_secs;
         let built = sale::payment(
             &self.network.id,
             &PaymentSale {
-                wallet: *wallet,
-                wallet_seq,
+                wallet: buyer.wallet,
+                wallet_seq: buyer.seq,
                 payee: self.network.pay_to.ok_or(EngineError::NoPayee)?,
                 item: hit.payload,
                 price,
@@ -258,18 +279,13 @@ impl Engine {
                 max_time,
             },
         )?;
-        let escrow = gate::seal_contract(&site::ESCROW_KEY, salt, deployer, network_id, &built, wallet);
+        let escrow = gate::seal_contract(&site::ESCROW_KEY, salt, deployer, network_id, &built, &buyer.wallet);
         Ok(ContractOffer {
             built,
             escrow,
             price,
             max_time,
         })
-    }
-
-    /// The matcher, for the page's quotes and the bench.
-    pub fn target(&self) -> &dyn Matcher {
-        &self.target
     }
 }
 
@@ -323,6 +339,11 @@ mod tests {
     fn an_account_sells_at_its_price_to_pay_to() {
         let wallet = SigningKey::from_bytes(&WALLET_SEED);
         let public = wallet.verifying_key().to_bytes();
+        let buyer = Buyer {
+            wallet: public,
+            seq: 41,
+            now: 1_000,
+        };
         let mut engine = Engine::on(
             &TESTNET,
             Kind::Account,
@@ -335,7 +356,7 @@ mod tests {
         let price = find.found.price;
         assert_eq!(
             engine
-                .sell_account(find.handle, &public, 41, 5_000_000, 1_000, price + 1)
+                .sell_account(find.handle, &find.address, &buyer, 5_000_000, price + 1)
                 .err(),
             Some(EngineError::Price {
                 shown: price + 1,
@@ -343,7 +364,7 @@ mod tests {
             })
         );
         let offer = engine
-            .sell_account(find.handle, &public, 41, 5_000_000, 1_000, price)
+            .sell_account(find.handle, &find.address, &buyer, 5_000_000, price)
             .unwrap();
         let tx = Transaction::from_xdr(&offer.built.tx, Limits::none()).unwrap();
         let OperationBody::Payment(payment) = &tx.operations[0].body else {
@@ -354,7 +375,13 @@ mod tests {
             payment.destination,
             MuxedAccount::Ed25519(Uint256(TESTNET.pay_to.unwrap()))
         );
-        assert_eq!(offer.funding, 3 * 5_000_000 + site::SALE.starting_balance_margin);
+        assert_eq!(offer.funding, funding(5_000_000));
+        assert_eq!(
+            engine
+                .sell_account(find.handle, "GOTHER", &buyer, 5_000_000, price)
+                .err(),
+            Some(EngineError::Mismatch)
+        );
 
         let mut signed = sale::unsigned_envelope(&offer.built);
         signed.truncate(signed.len() - 4);
@@ -375,7 +402,7 @@ mod tests {
         engine.forget(find.handle);
         assert_eq!(
             engine
-                .sell_account(find.handle, &public, 41, 5_000_000, 1_000, price)
+                .sell_account(find.handle, &find.address, &buyer, 5_000_000, price)
                 .err(),
             Some(EngineError::Gone)
         );
@@ -396,13 +423,22 @@ mod tests {
         engine.set_hunts(&[(1, "CA", "")]).unwrap();
         let find = first_find(&mut engine);
         let offer = engine
-            .sell_contract(find.handle, &wallet, 9, 1_000, find.found.price)
+            .sell_contract(
+                find.handle,
+                &find.address,
+                &Buyer {
+                    wallet,
+                    seq: 9,
+                    now: 1_000,
+                },
+                find.found.price,
+            )
             .unwrap();
         assert_eq!(
             sale::memo(&offer.built.tx),
             Some(crate::layout::decode(&find.address).unwrap().1)
         );
-        let Secret::Salt { salt, .. } = &engine.hit(find.handle).unwrap().secret else {
+        let Secret::Salt { salt, .. } = &engine.hit(find.handle, &find.address).unwrap().secret else {
             unreachable!()
         };
         assert_eq!(

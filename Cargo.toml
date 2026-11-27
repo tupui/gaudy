@@ -1,7 +1,5 @@
 [workspace]
 resolver = "3"
-# crates/server is out of the workspace: it stays buildable at the tag
-# server-baseline and is deleted in phase 6.
 members = ["crates/vanity", "crates/fast", "crates/web", "crates/cli"]
 
 [workspace.package]

@@ -210,5 +210,12 @@ mod tests {
         };
         assert!(hunting.check(&address_with(Kind::Account, 1, "BELON")).is_none());
         assert!(hunting.check(&address_with(Kind::Account, 1, "BMOON")).is_some());
+        // A `?` cannot spell one either: the address the hunt shows is checked too.
+        let wildcard = Target {
+            hunts: vec![(1, Pattern::new(Kind::Account, "GBEL?N", "").unwrap())],
+            ..Default::default()
+        };
+        assert!(wildcard.check(&address_with(Kind::Account, 1, "BELON")).is_none());
+        assert!(wildcard.check(&address_with(Kind::Account, 1, "BELAN")).is_some());
     }
 }

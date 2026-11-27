@@ -15,9 +15,6 @@ use std::collections::HashMap;
 
 use crate::layout::{ALPHABET, ANY, Kind, LEN, Pattern, key4};
 
-/// Bundled list for the server, which reads it until it is retired.
-pub const DEGEN: &str = include_str!("../../../words/degen.txt");
-
 /// How much a listed word is worth, lowest first.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Tier {
@@ -163,10 +160,6 @@ impl WordIndex {
                 self.at[slot].insert(text.to_vec(), entry);
             }
         }
-    }
-
-    pub fn is_empty(&self) -> bool {
-        self.max_len == 0
     }
 
     /// Whether suffix words are indexed.

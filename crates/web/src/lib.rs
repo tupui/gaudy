@@ -2,10 +2,12 @@
 //!
 //! These exports are the module's whole surface, and none of them returns a
 //! key or a salt, except [`release_contract`] once its payment succeeded:
-//! - [`site`], [`quote`], [`format_xlm`]: the compiled config and prices;
+//! - [`site()`], [`quote`], [`format_xlm`], [`funding`]: the compiled config
+//!   and prices;
 //! - [`Engine`]: one per Web Worker; finds sit behind handles, and sales are
 //!   built from the engine's own data;
-//! - [`finalize_account`], [`release_contract`]: the two ends of a sale;
+//! - [`finalize_account`], [`check_signed`], [`release_contract`]: the checks
+//!   at the two ends of a sale;
 //! - [`account_key`], [`contract_key`], [`account_seq`], [`base_reserve`],
 //!   [`oracle_call`], [`price_data`], [`outcome`]: the XDR the page sends to
 //!   RPC and reads back;
@@ -14,31 +16,33 @@
 //!
 //! Bytes cross as `Uint8Array`, addresses as strkeys, amounts in stroops as
 //! numbers (exact below 2^53, far above any price) and sequence numbers as
-//! `BigInt`.
+//! `BigInt`. A refusal is an `Error` whose `name` says which: `input`,
+//! `pattern`, `denied`, `gone`, `mismatch`, `price`, `deal`, `badsig`,
+//! `escrow`, `failed`, `xdr` or `config`.
 
-use js_sys::{Array, Object, Reflect};
+use std::cell::OnceCell;
+
+use js_sys::{Array, Object, Reflect, Uint8Array};
 use vanity::amount;
 use vanity::contract::{Deployer, SaltWalker};
-use vanity::engine::{self, Engine as Core, Find};
+use vanity::engine::{self, Buyer, Engine as Core, EngineError, Find};
 #[cfg(feature = "bench")]
 use vanity::g_ref::RefWalker;
-use vanity::gate;
+use vanity::gate::{self, GateError};
 use vanity::grind::{Target, Walker};
 use vanity::layout::{self, Kind};
-use vanity::quote as quoting;
+use vanity::quote::{self as quoting, QuoteError};
 use vanity::rate::{self, RateSource};
 use vanity::receipt::Receipt;
+use vanity::sale::{self, Built, SaleError};
 use vanity::site;
 #[cfg(not(feature = "bench"))]
 use vanity::words::{Grade, Tier};
 #[cfg(feature = "bench")]
 use vanity::words::{Grade, Tier, WordIndex};
-use vanity::xdr::{self, OracleAsset, Outcome};
+use vanity::xdr::{self, OracleAsset, Outcome, XdrError};
 use vanity_fast::FastWalker;
 use wasm_bindgen::prelude::*;
-
-/// Reflector's Pulse oracles quote with 14 decimals.
-const REFLECTOR_DECIMALS: u32 = 14;
 
 fn object(fields: &[(&str, JsValue)]) -> Object {
     let o = Object::new();
@@ -48,42 +52,83 @@ fn object(fields: &[(&str, JsValue)]) -> Object {
     o
 }
 
-fn error(e: impl std::fmt::Display) -> JsError {
-    JsError::new(&e.to_string())
+fn bytes(data: &[u8]) -> JsValue {
+    Uint8Array::from(data).into()
 }
 
-fn kind(text: &str) -> Result<Kind, JsError> {
+/// A refusal the page tells apart by its `name`; the message is for people.
+fn fail(name: &str, e: impl std::fmt::Display) -> JsValue {
+    let error = js_sys::Error::new(&e.to_string());
+    error.set_name(name);
+    error.into()
+}
+
+fn input(e: impl std::fmt::Display) -> JsValue {
+    fail("input", e)
+}
+
+fn xdr_error(e: XdrError) -> JsValue {
+    fail("xdr", e)
+}
+
+fn sale_error(e: SaleError) -> JsValue {
+    let name = if matches!(e, SaleError::Deal(_)) {
+        "deal"
+    } else {
+        "badsig"
+    };
+    fail(name, e)
+}
+
+fn engine_error(e: EngineError) -> JsValue {
+    let name = match &e {
+        EngineError::Gone => "gone",
+        EngineError::Mismatch | EngineError::WrongKind => "mismatch",
+        EngineError::Price { .. } => "price",
+        EngineError::Denied => "denied",
+        EngineError::Pattern(_) => "pattern",
+        EngineError::Sale(e) => return sale_error(*e),
+        EngineError::NoPayee | EngineError::Key(_) => "config",
+    };
+    fail(name, e)
+}
+
+fn kind(text: &str) -> Result<Kind, JsValue> {
     match text {
         "G" => Ok(Kind::Account),
         "C" => Ok(Kind::Contract),
-        other => Err(error(format!("kind is G or C, not {other}"))),
+        other => Err(input(format!("kind is G or C, not {other}"))),
     }
 }
 
-fn account(address: &str) -> Result<[u8; 32], JsError> {
+fn account(address: &str) -> Result<[u8; 32], JsValue> {
     match layout::decode(address) {
         Some((Kind::Account, key)) => Ok(key),
-        _ => Err(error(format!("{address} is not a G… address"))),
+        _ => Err(input(format!("{address} is not a G… address"))),
     }
 }
 
-fn contract(address: &str) -> Result<[u8; 32], JsError> {
+fn contract(address: &str) -> Result<[u8; 32], JsValue> {
     match layout::decode(address) {
         Some((Kind::Contract, id)) => Ok(id),
-        _ => Err(error(format!("{address} is not a C… address"))),
+        _ => Err(input(format!("{address} is not a C… address"))),
     }
+}
+
+fn buyer(wallet: &str, seq: i64, now: f64) -> Result<Buyer, JsValue> {
+    Ok(Buyer {
+        wallet: account(wallet)?,
+        seq,
+        now: now as u64,
+    })
 }
 
 fn g(key: &[u8; 32]) -> String {
     layout::encode_string(Kind::Account, key)
 }
 
-fn c(id: &[u8; 32]) -> String {
-    layout::encode_string(Kind::Contract, id)
-}
-
-fn hex(bytes: &[u8]) -> String {
-    bytes.iter().map(|b| format!("{b:02x}")).collect()
+fn hex(data: &[u8]) -> String {
+    data.iter().map(|b| format!("{b:02x}")).collect()
 }
 
 fn tier(tier: Tier) -> &'static str {
@@ -94,34 +139,26 @@ fn tier(tier: Tier) -> &'static str {
     }
 }
 
-/// The compiled config the page needs.
+/// What the page reads of the compiled config.
 #[wasm_bindgen]
 pub fn site() -> Object {
     let n = &site::NETWORK;
-    let strings = |list: &[&str]| list.iter().map(|s| JsValue::from_str(s)).collect::<Array>();
-    let feed = &site::FEED;
     let seller = &site::SELLER;
     object(&[
         ("network", n.name.into()),
         ("passphrase", n.passphrase.into()),
         ("payTo", n.pay_to.map(|k| g(&k)).into()),
-        ("rpc", strings(n.rpc).into()),
+        (
+            "rpc",
+            n.rpc.iter().map(|s| JsValue::from_str(s)).collect::<Array>().into(),
+        ),
         ("horizon", n.horizon.into()),
         ("explorer", n.explorer.into()),
-        ("oracleXlm", c(&n.oracle_xlm).into()),
-        ("oracleFx", c(&n.oracle_fx).into()),
-        ("cap", (site::PRICES.cap as f64).into()),
-        ("vatRate", site::SALE.vat_rate.text().into()),
-        ("validSecs", (site::SALE.valid_secs as f64).into()),
         (
             "feed",
             object(&[
-                (
-                    "bars",
-                    feed.bars.iter().map(|b| JsValue::from(*b)).collect::<Array>().into(),
-                ),
-                ("windowMs", feed.window_ms.into()),
-                ("cooldownSecs", feed.cooldown_secs.into()),
+                ("windowMs", site::FEED.window_ms.into()),
+                ("cooldownSecs", site::FEED.cooldown_secs.into()),
             ])
             .into(),
         ),
@@ -138,20 +175,43 @@ pub fn site() -> Object {
     ])
 }
 
+/// The stroops a new account starts with on top of the price, at this base
+/// reserve.
+#[wasm_bindgen]
+pub fn funding(base_reserve: u32) -> f64 {
+    engine::funding(i64::from(base_reserve)) as f64
+}
+
+thread_local! {
+    /// The pricing target of each kind, built on the first quote: a quote
+    /// runs on every keystroke.
+    static QUOTING: [OnceCell<Target>; 2] = const { [OnceCell::new(), OnceCell::new()] };
+}
+
 /// Every placement of `word`, priced as a find would be.
 #[wasm_bindgen]
-pub fn quote(kind_letter: &str, word: &str, second: &str) -> Result<Array, JsError> {
+pub fn quote(kind_letter: &str, word: &str, second: &str) -> Result<Array, JsValue> {
     let kind = kind(kind_letter)?;
     let second = second
         .bytes()
         .next()
         .filter(|c| (b'A'..=b'D').contains(c))
         .unwrap_or(b'A');
-    let target = Target {
-        words: Some(site::index(kind)),
-        ..Default::default()
+    let slot = match kind {
+        Kind::Account => 0,
+        Kind::Contract => 1,
     };
-    let placements = quoting::quote(&target, kind, word, second).map_err(error)?;
+    let placements = QUOTING.with(|targets| {
+        let target = targets[slot].get_or_init(|| Target {
+            words: Some(site::index(kind)),
+            ..Default::default()
+        });
+        quoting::quote(target, kind, word, second)
+    });
+    let placements = placements.map_err(|e| match e {
+        QuoteError::Denied => fail("denied", e),
+        QuoteError::Pattern(_) => fail("pattern", e),
+    })?;
     Ok(placements
         .into_iter()
         .map(|p| {
@@ -213,7 +273,7 @@ pub struct Engine {
 impl Engine {
     /// `kind` is `G` or `C`; a `C` engine grinds salts for `deployer`.
     #[wasm_bindgen(constructor)]
-    pub fn new(kind_letter: &str, deployer: Option<String>) -> Result<Engine, JsError> {
+    pub fn new(kind_letter: &str, deployer: Option<String>) -> Result<Engine, JsValue> {
         let kind = kind(kind_letter)?;
         let mut target = Target {
             words: Some(site::index(kind)),
@@ -225,7 +285,7 @@ impl Engine {
                 let deployer = deployer
                     .as_deref()
                     .and_then(Deployer::parse)
-                    .ok_or_else(|| error("a C engine needs its deployer, a G or C address"))?;
+                    .ok_or_else(|| input("a C engine needs its deployer, a G or C address"))?;
                 target.scope = Some((deployer, site::NETWORK.id));
                 Box::new(SaltWalker::new(site::NETWORK.id, deployer, 1024))
             }
@@ -238,20 +298,20 @@ impl Engine {
     /// Replaces the hunts: an array of `{id, prefix, suffix}`. A denied or
     /// malformed pattern refuses them all.
     #[wasm_bindgen(js_name = setHunts)]
-    pub fn set_hunts(&mut self, hunts: Array) -> Result<(), JsError> {
+    pub fn set_hunts(&mut self, hunts: Array) -> Result<(), JsValue> {
         let field =
             |hunt: &JsValue, key: &str| Reflect::get(hunt, &JsValue::from_str(key)).unwrap_or(JsValue::UNDEFINED);
         let mut parsed = Vec::new();
         for hunt in hunts.iter() {
             let id = field(&hunt, "id")
                 .as_f64()
-                .ok_or_else(|| error("a hunt needs a numeric id"))? as u64;
+                .ok_or_else(|| input("a hunt needs a numeric id"))? as u64;
             let prefix = field(&hunt, "prefix").as_string().unwrap_or_default();
             let suffix = field(&hunt, "suffix").as_string().unwrap_or_default();
             parsed.push((id, prefix, suffix));
         }
         let borrowed: Vec<(u64, &str, &str)> = parsed.iter().map(|(i, p, s)| (*i, p.as_str(), s.as_str())).collect();
-        self.inner.set_hunts(&borrowed).map_err(error)
+        self.inner.set_hunts(&borrowed).map_err(engine_error)
     }
 
     /// Runs `batches` batches: `{tried, finds}`.
@@ -268,67 +328,66 @@ impl Engine {
         self.inner.forget(handle);
     }
 
-    /// The `G` sale of a find to `wallet`: `{tx, hash, unsigned, vanity,
-    /// vanitySignature, price, funding, maxTime}`. The wallet signs
-    /// `unsigned`; [`finalize_account`] adds the rest.
+    /// The `G` sale of the find `handle`, which must be `address`, to
+    /// `wallet`: `{tx, hash, unsigned, vanity, vanitySignature, price,
+    /// funding, maxTime}`. The wallet signs `unsigned`; [`finalize_account`]
+    /// adds the rest.
     #[wasm_bindgen(js_name = sellAccount)]
+    #[allow(clippy::too_many_arguments)] // one flat call for JS
     pub fn sell_account(
         &self,
         handle: u32,
+        address: &str,
         wallet: &str,
         wallet_seq: i64,
         base_reserve: u32,
         now: f64,
         shown_price: f64,
-    ) -> Result<Object, JsError> {
+    ) -> Result<Object, JsValue> {
         let offer = self
             .inner
             .sell_account(
                 handle,
-                &account(wallet)?,
-                wallet_seq,
+                address,
+                &buyer(wallet, wallet_seq, now)?,
                 i64::from(base_reserve),
-                now as u64,
                 shown_price as i64,
             )
-            .map_err(error)?;
-        let unsigned = vanity::sale::unsigned_envelope(&offer.built);
+            .map_err(engine_error)?;
         Ok(object(&[
-            ("tx", js_sys::Uint8Array::from(offer.built.tx.as_slice()).into()),
+            ("tx", bytes(&offer.built.tx)),
             ("hash", hex(&offer.built.hash).into()),
-            ("unsigned", js_sys::Uint8Array::from(unsigned.as_slice()).into()),
+            ("unsigned", bytes(&sale::unsigned_envelope(&offer.built))),
             ("vanity", g(&offer.vanity).into()),
-            (
-                "vanitySignature",
-                js_sys::Uint8Array::from(&offer.vanity_signature[..]).into(),
-            ),
+            ("vanitySignature", bytes(&offer.vanity_signature)),
             ("price", (offer.price as f64).into()),
             ("funding", (offer.funding as f64).into()),
             ("maxTime", (offer.max_time as f64).into()),
         ]))
     }
 
-    /// The `C` sale of a find to `wallet`: `{tx, hash, unsigned, escrow, price,
-    /// maxTime}`. The page keeps `escrow` until [`release_contract`] opens it.
+    /// The `C` sale of the find `handle`, which must be `address`, to
+    /// `wallet`: `{tx, hash, unsigned, escrow, price, maxTime}`. The page
+    /// keeps `escrow` until [`release_contract`] opens it.
     #[wasm_bindgen(js_name = sellContract)]
     pub fn sell_contract(
         &self,
         handle: u32,
+        address: &str,
         wallet: &str,
         wallet_seq: i64,
         now: f64,
         shown_price: f64,
-    ) -> Result<Object, JsError> {
+    ) -> Result<Object, JsValue> {
         let offer = self
             .inner
-            .sell_contract(handle, &account(wallet)?, wallet_seq, now as u64, shown_price as i64)
-            .map_err(error)?;
-        let unsigned = vanity::sale::unsigned_envelope(&offer.built);
+            .sell_contract(handle, address, &buyer(wallet, wallet_seq, now)?, shown_price as i64)
+            .map_err(engine_error)?;
         Ok(object(&[
-            ("tx", js_sys::Uint8Array::from(offer.built.tx.as_slice()).into()),
+            ("tx", bytes(&offer.built.tx)),
             ("hash", hex(&offer.built.hash).into()),
-            ("unsigned", js_sys::Uint8Array::from(unsigned.as_slice()).into()),
-            ("escrow", js_sys::Uint8Array::from(offer.escrow.as_slice()).into()),
+            ("unsigned", bytes(&sale::unsigned_envelope(&offer.built))),
+            ("escrow", bytes(&offer.escrow)),
             ("price", (offer.price as f64).into()),
             ("maxTime", (offer.max_time as f64).into()),
         ]))
@@ -344,10 +403,10 @@ pub fn finalize_account(
     signed: &[u8],
     vanity: &str,
     vanity_signature: &[u8],
-) -> Result<Vec<u8>, JsError> {
+) -> Result<Vec<u8>, JsValue> {
     let signature: [u8; 64] = vanity_signature
         .try_into()
-        .map_err(|_| error("a signature is 64 bytes"))?;
+        .map_err(|_| input("a signature is 64 bytes"))?;
     engine::finalize_account(
         &site::NETWORK,
         tx,
@@ -356,75 +415,79 @@ pub fn finalize_account(
         &account(vanity)?,
         &signature,
     )
-    .map_err(error)
+    .map_err(engine_error)
 }
 
 /// Refuses a signed envelope unless it is exactly `tx` signed by `wallet`.
 /// A `C` payment is submitted as the wallet signed it, so this runs first:
 /// [`release_contract`] would refuse an altered one after it was paid.
 #[wasm_bindgen(js_name = checkSigned)]
-pub fn check_signed(tx: &[u8], wallet: &str, signed: &[u8]) -> Result<(), JsError> {
-    let built = vanity::sale::Built {
+pub fn check_signed(tx: &[u8], wallet: &str, signed: &[u8]) -> Result<(), JsValue> {
+    let built = Built {
         tx: tx.to_vec(),
-        hash: vanity::sale::tx_hash(&site::NETWORK.id, tx),
+        hash: sale::tx_hash(&site::NETWORK.id, tx),
     };
-    vanity::sale::wallet_signature(&built, &account(wallet)?, signed)
+    sale::wallet_signature(&built, &account(wallet)?, signed)
         .map(|_| ())
-        .map_err(error)
+        .map_err(sale_error)
 }
 
 /// The salt of a paid `C` sale: `escrow` from [`Engine::sell_contract`], and
-/// the envelope and result `getTransaction` returned for it.
+/// the envelope and result the network returned for its transaction.
 #[wasm_bindgen(js_name = releaseContract)]
-pub fn release_contract(escrow: &[u8], envelope: &[u8], result: &[u8]) -> Result<Vec<u8>, JsError> {
+pub fn release_contract(escrow: &[u8], envelope: &[u8], result: &[u8]) -> Result<Vec<u8>, JsValue> {
     gate::release(&site::ESCROW_KEY, escrow, envelope, result)
         .map(|salt| salt.to_vec())
-        .map_err(error)
+        .map_err(|e| match e {
+            GateError::Sale(e) => sale_error(e),
+            GateError::Failed => fail("failed", e),
+            e => fail("escrow", e),
+        })
 }
 
 /// The ledger key of an account, for `getLedgerEntries`.
 #[wasm_bindgen(js_name = accountKey)]
-pub fn account_key(address: &str) -> Result<Vec<u8>, JsError> {
+pub fn account_key(address: &str) -> Result<Vec<u8>, JsValue> {
     Ok(xdr::account_key(&account(address)?))
 }
 
 /// The ledger key of a contract's instance: present once it is deployed.
 #[wasm_bindgen(js_name = contractKey)]
-pub fn contract_key(address: &str) -> Result<Vec<u8>, JsError> {
+pub fn contract_key(address: &str) -> Result<Vec<u8>, JsValue> {
     Ok(xdr::contract_instance_key(&contract(address)?))
 }
 
 /// The sequence number in an account's ledger entry.
 #[wasm_bindgen(js_name = accountSeq)]
-pub fn account_seq(entry: &[u8]) -> Result<i64, JsError> {
-    xdr::account_seq(entry).map_err(error)
+pub fn account_seq(entry: &[u8]) -> Result<i64, JsValue> {
+    xdr::account_seq(entry).map_err(xdr_error)
 }
 
 /// The base reserve in a ledger header, in stroops.
 #[wasm_bindgen(js_name = baseReserve)]
-pub fn base_reserve(header: &[u8]) -> Result<u32, JsError> {
-    xdr::base_reserve(header).map_err(error)
+pub fn base_reserve(header: &[u8]) -> Result<u32, JsValue> {
+    xdr::base_reserve(header).map_err(xdr_error)
 }
 
 /// An envelope to simulate: Reflector's `lastprice`, or `price` at `at`
 /// (Unix seconds), of XLM (`which = "xlm"`) or EUR (`"fx"`), both in USD.
 #[wasm_bindgen(js_name = oracleCall)]
-pub fn oracle_call(which: &str, at: Option<f64>) -> Result<Vec<u8>, JsError> {
+pub fn oracle_call(which: &str, at: Option<f64>) -> Result<Vec<u8>, JsValue> {
     let n = &site::NETWORK;
-    let source = n.pay_to.ok_or_else(|| error("this build has no PAY_TO"))?;
+    let source = n.pay_to.ok_or_else(|| fail("config", "this build has no PAY_TO"))?;
     let (oracle, symbol) = match which {
         "xlm" => (n.oracle_xlm, "XLM"),
         "fx" => (n.oracle_fx, "EUR"),
-        other => return Err(error(format!("oracle is xlm or fx, not {other}"))),
+        other => return Err(input(format!("oracle is xlm or fx, not {other}"))),
     };
-    xdr::oracle_call(&source, &oracle, OracleAsset::Other(symbol), at.map(|t| t as u64)).map_err(error)
+    xdr::oracle_call(&source, &oracle, OracleAsset::Other(symbol), at.map(|t| t as u64)).map_err(xdr_error)
 }
 
 /// A simulated oracle answer: `null`, or `{price, timestamp}` with the price
 /// as a decimal string (14 decimals).
 #[wasm_bindgen(js_name = priceData)]
-pub fn price_data(retval: &[u8]) -> Result<JsValue, JsError> {
-    Ok(match xdr::price_data(retval).map_err(error)? {
+pub fn price_data(retval: &[u8]) -> Result<JsValue, JsValue> {
+    Ok(match xdr::price_data(retval).map_err(xdr_error)? {
         None => JsValue::NULL,
         Some((price, timestamp)) => object(&[
             ("price", price.to_string().into()),
@@ -437,8 +500,8 @@ pub fn price_data(retval: &[u8]) -> Result<JsValue, JsError> {
 /// A sale's result: `{ok, taken, code}`. `taken` means the account already
 /// exists, and nothing moved.
 #[wasm_bindgen]
-pub fn outcome(result: &[u8]) -> Result<Object, JsError> {
-    let outcome = xdr::outcome(result).map_err(error)?;
+pub fn outcome(result: &[u8]) -> Result<Object, JsValue> {
+    let outcome = xdr::outcome(result).map_err(xdr_error)?;
     let (ok, code) = match &outcome {
         Outcome::Success { .. } => (true, 0),
         Outcome::Failed { code, .. } => (false, *code),
@@ -459,26 +522,19 @@ pub struct Rate {
 #[wasm_bindgen]
 impl Rate {
     /// From Reflector's XLM and EUR prices in USD, as decimal strings.
-    pub fn reflector(xlm_usd: &str, eur_usd: &str, timestamp: f64) -> Result<Rate, JsError> {
-        let parse = |s: &str| s.parse::<i128>().map_err(error);
-        rate::Rate::from_reflector(parse(xlm_usd)?, parse(eur_usd)?, REFLECTOR_DECIMALS, timestamp as u64)
+    pub fn reflector(xlm_usd: &str, eur_usd: &str, timestamp: f64) -> Result<Rate, JsValue> {
+        let parse = |s: &str| s.parse::<i128>().map_err(input);
+        rate::Rate::from_reflector(parse(xlm_usd)?, parse(eur_usd)?, timestamp as u64)
             .map(|inner| Rate { inner })
-            .map_err(error)
+            .map_err(input)
     }
 
     /// From Kraken's XLMEUR trade price, such as `0.32237600`.
-    pub fn kraken(price: &str, timestamp: f64) -> Result<Rate, JsError> {
+    pub fn kraken(price: &str, timestamp: f64) -> Result<Rate, JsValue> {
         rate::Rate::from_kraken(price, timestamp as u64)
             .map(|inner| Rate { inner })
-            .map_err(error)
+            .map_err(input)
     }
-}
-
-/// EUR per XLM as decimal text without trailing zeros.
-fn rate_text(r: &rate::Rate) -> String {
-    let (whole, frac) = (r.units() / rate::SCALE, r.units() % rate::SCALE);
-    let text = format!("{whole}.{frac:014}");
-    text.trim_end_matches('0').trim_end_matches('.').to_string()
 }
 
 /// A receipt's numbers for a price in stroops: `{price, net, vat, vatRate,
@@ -496,7 +552,7 @@ pub fn receipt(price: f64, rate: Option<Rate>) -> Object {
             ("price", (e.price as f64).into()),
             ("net", (e.net as f64).into()),
             ("vat", (e.vat as f64).into()),
-            ("rate", rate_text(&e.rate).into()),
+            ("rate", e.rate.text().into()),
             ("source", source.into()),
             ("timestamp", (e.rate.timestamp() as f64).into()),
         ])
@@ -531,7 +587,7 @@ impl Bench {
     /// `none` (the pure kernel), `words` (the legendary, cool and deny lists)
     /// or `full` (every list, the plain one too).
     #[wasm_bindgen(constructor)]
-    pub fn new(kernel: &str, index: &str) -> Result<Bench, JsError> {
+    pub fn new(kernel: &str, index: &str) -> Result<Bench, JsValue> {
         let kind = if kernel == "salt" {
             Kind::Contract
         } else {
@@ -541,10 +597,10 @@ impl Bench {
             "fast" => Box::new(FastWalker::new(256)),
             "ref" => Box::new(RefWalker::new(1024)),
             "salt" => {
-                let deployer = Deployer::parse(BENCH_DEPLOYER).ok_or_else(|| error("bad deployer"))?;
+                let deployer = Deployer::parse(BENCH_DEPLOYER).ok_or_else(|| input("bad deployer"))?;
                 Box::new(SaltWalker::new(site::TESTNET.id, deployer, 1024))
             }
-            other => return Err(error(format!("unknown kernel {other}"))),
+            other => return Err(input(format!("unknown kernel {other}"))),
         };
         let words = match index {
             "none" => None,
@@ -553,7 +609,7 @@ impl Bench {
                 Some(WordIndex::new(kind, listed, site::MIN_LEN, kind == Kind::Contract))
             }
             "full" => Some(site::index(kind)),
-            other => return Err(error(format!("unknown index {other}"))),
+            other => return Err(input(format!("unknown index {other}"))),
         };
         Ok(Bench {
             walker,

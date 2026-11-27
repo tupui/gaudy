@@ -3,24 +3,26 @@ name = "vanity"
 version = "0.1.0"
 edition.workspace = true
 rust-version.workspace = true
-description = "Vanity Stellar addresses: layout, word matching, kernels, signing and the handover transaction"
+description = "Vanity Stellar addresses: layout, words, kernels, pricing, sales and the payment gate"
 
 [dependencies]
 curve25519-dalek.workspace = true
 ed25519-dalek.workspace = true
 sha2.workspace = true
 stellar-strkey.workspace = true
-stellar-xdr.workspace = true
 getrandom.workspace = true
 zeroize.workspace = true
 thiserror.workspace = true
-hex.workspace = true
 chacha20poly1305.workspace = true
 
 [features]
 # dalek's precomputed basepoint table: faster key setup, 30 KB more. Native
 # builds turn it on; the browser module, which sets up a key per find, doesn't.
 precomputed = ["curve25519-dalek/precomputed-tables"]
+
+[dev-dependencies]
+# The reference the byte-level XDR is tested against; never shipped.
+stellar-xdr.workspace = true
 
 # build.rs compiles config/gaudy.toml and the word lists into `vanity::site`.
 [build-dependencies]

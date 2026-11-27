@@ -1,4 +1,6 @@
-//! The transactions a buyer signs.
+//! The sale transactions built with `stellar-xdr`: the reference the tests of
+//! [`crate::sale`], [`crate::gate`] and [`crate::engine`] compare against, byte
+//! for byte. The shipped code never uses it.
 //!
 //! A `G` sale is one atomic transaction, its source the buyer's wallet:
 //! 1. `Payment(wallet → payee, price)`, our fee;
@@ -8,8 +10,7 @@
 //! It all happens or nothing does. `CreateAccount` fails on an existing
 //! account, which makes it the final "not activated" check. We send no XLM
 //! and hold no account: the only key on our side is the vanity key, which
-//! signs operation 3. The wallet signs the unsigned offer first; the vanity
-//! signature is added only by the server, right before it submits.
+//! signs operation 3. The wallet signs the unsigned offer first.
 //!
 //! A `C` sale is a plain `Payment(wallet → payee)`; the salt is revealed once
 //! it succeeds.

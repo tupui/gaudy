@@ -91,6 +91,17 @@ impl Target {
         let mut best: Option<(i64, u32)> = None;
         let mut spans = Vec::new();
         if let Some(pattern) = hunt {
+            // A `?` lets a hunt spell a denied word the typed pattern hides.
+            let shown = pattern
+                .spans()
+                .into_iter()
+                .map(|(start, len)| &address[start..start + len]);
+            if shown
+                .into_iter()
+                .any(|text| site::denied(&String::from_utf8_lossy(text)))
+            {
+                return None;
+            }
             let tier = match self.words.as_ref().and_then(|w| w.grade_of(pattern)) {
                 Some(Grade::Denied) => return None,
                 Some(Grade::Word(tier)) => tier,

@@ -669,7 +669,7 @@ mod tests {
             bytes(&cli)
         );
 
-        // Both assets and both functions, built as the server builds them.
+        // Both assets and both functions, against the same calls built with stellar-xdr.
         let token = [3u8; 32];
         for (asset, variant, value) in [
             (OracleAsset::Other("EUR"), "Other", sym("EUR")),

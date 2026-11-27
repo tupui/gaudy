@@ -27,8 +27,8 @@ pub struct Eur {
 
 impl Receipt {
     /// The gross EUR price is the price at the rate, rounded to the cent. Its
-    /// VAT is rounded from that cent amount, as the server books it, and net
-    /// is derived by subtraction, so the parts add up to the price.
+    /// VAT is rounded from that cent amount, and net is derived by
+    /// subtraction, so the parts add up to the price.
     pub fn new(price: i64, vat_rate: VatRate, rate: Option<&Rate>) -> Self {
         let (net, vat) = split(price, vat_rate);
         let eur = rate.map(|rate| {
@@ -98,7 +98,7 @@ mod tests {
     ///   6 666 667 (0.6666667 XLM); net 33 333 333.
     #[test]
     fn a_reflector_sale() {
-        let rate = Rate::from_reflector(13_934_200_000_000, 120_000_000_000_000, 14, 1_700_000_000).unwrap();
+        let rate = Rate::from_reflector(13_934_200_000_000, 120_000_000_000_000, 1_700_000_000).unwrap();
         assert_eq!(rate.units(), 11_611_830_000_000);
         assert_eq!(
             (rate.source(), rate.timestamp()),

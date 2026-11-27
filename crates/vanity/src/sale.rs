@@ -1,8 +1,8 @@
 //! The sale transactions as raw XDR, for the browser module.
 //!
-//! The byte-level twin of [`crate::handover`]: the same shapes, memo, time
-//! bounds and guards, without `stellar-xdr`. The tests hold both to identical
-//! bytes and hashes.
+//! The byte-level twin of the test-only `handover` module, which builds the
+//! same shapes, memo, time bounds and guards with `stellar-xdr`. The tests
+//! hold both to identical bytes and hashes.
 //!
 //! - A `G` sale, its source the wallet: `Payment(wallet → payee, price)`,
 //!   `CreateAccount(vanity, starting balance)`, then `SetOptions` with the
