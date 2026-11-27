@@ -1,6 +1,7 @@
 /target
 .env
-/ledger
+/ledger/synced
+/ledger/cursor.json.new
 /pages
 scripts/node_modules
 web/node_modules
