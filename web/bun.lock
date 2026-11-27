@@ -3,7 +3,7 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "stellar-vanity-web",
+      "name": "gaudy-web",
       "devDependencies": {
         "@creit.tech/stellar-wallets-kit": "2.8.0",
       },

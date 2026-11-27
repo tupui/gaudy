@@ -3,7 +3,7 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "stellar-vanity-scripts",
+      "name": "gaudy-scripts",
       "dependencies": {
         "@stellar/stellar-sdk": "^17.4.0",
       },
