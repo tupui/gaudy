@@ -611,8 +611,8 @@ button, input { font: inherit; color: inherit; border-radius: 0; }
 /* BUY NOW pressed first: the line it waits for lights up */
 .consent.is-flash { animation: flash 0.9s ease-out; }
 @keyframes flash { 0%, 40% { color: var(--hazard); } }
-.btn-acid[aria-disabled='true'] { background: var(--rot); border-color: var(--rot); color: var(--ash); }
-.btn-acid[aria-disabled='true']:hover { background: var(--rot); }
+.btn-acid[aria-disabled='true'],
+.btn-acid[aria-disabled='true']:hover { background: var(--rot); border-color: var(--rot); color: var(--ash); }
 
 .deal-status {
   grid-area: status;

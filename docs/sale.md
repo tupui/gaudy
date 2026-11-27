@@ -74,7 +74,7 @@ Horizon decides.
 | The account already exists | TAKEN | Nothing moved. |
 | Another failure, such as an underfunded wallet | REKT | Nothing moved; the escrow is deleted. |
 | Not in any ledger of its window | TOO SLOW | Nothing moved; the escrow is deleted. |
-| No answer two minutes past the time limit | NO SIGNAL | The outcome is unknown; the escrow stays. |
+| No answer two minutes past the time limit | NO SIGNAL | The outcome is unknown. A contract's escrow stays: TRY AGAIN waits for its payment, and its salt shows on a later visit once it lands. |
 
 The escrow of a contract sale goes to the browser's IndexedDB before the
 payment is sent. Once the payment lands, the record keeps the network's

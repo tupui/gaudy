@@ -981,7 +981,8 @@ async function buy(s) {
       say('Cancelled.');
       return;
     }
-    return lose(error.name, error.message);
+    // A C payment without an answer stays in its escrow: trying again waits for it.
+    return lose(error.name === 'unknown' && hit.kind === 'C' ? 'pending' : error.name, error.message);
   }
   if (gen !== state.gen) return;
   if (result.status === 'bought') win(result);
@@ -999,7 +1000,8 @@ const LOSSES = {
   mismatch: ['GONE', 'This find was dropped. Pick another.', null],
   price: ['NEW PRICE', 'The price changed. Open it again.', null],
   offline: ['NO SIGNAL', 'The network did not answer. Nothing moved.', 'TRY AGAIN'],
-  unknown: ['NO SIGNAL', 'No answer from the network yet. Check BOUGHT before you buy again.', null],
+  unknown: ['NO SIGNAL', 'No answer from the network yet. Your wallet shows whether it went through.', null],
+  pending: ['NO SIGNAL', 'No answer from the network yet. The salt shows once the payment lands.', 'TRY AGAIN'],
   error: ['BLOCKED', 'Refused.', 'TRY AGAIN'],
 };
 

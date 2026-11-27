@@ -82,6 +82,18 @@ test('buy a C address', async ({ page }) => {
   const salt = (await line(page, '#yours', 'SALT').textContent())!;
   expect(contractId(buyer.address, salt)).toBe(address);
 
+  // Reloaded at YOURS: the salt comes back from the browser's own record.
+  await page.reload();
+  await enter(page);
+  await expect(page.locator('#stamp')).toHaveText('YOURS', { timeout: 10_000 });
+  await expect(line(page, '#yours', 'SALT')).toHaveText(salt);
+  // Closed, the record is done with: the next load opens on the feed.
+  await page.locator('#stage-back').click();
+  await page.reload();
+  await enter(page);
+  await expect(page.locator('#feed .hit').first()).toBeVisible({ timeout: 10_000 });
+  await expect(page.locator('#stage')).toBeHidden();
+
   bought.c = address;
 });
 
