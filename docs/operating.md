@@ -69,6 +69,22 @@ into `web/out`, and pushes the `pages` branch to Radicle.
 A new release reaches open pages through the service worker: the page reloads
 into it, unless a card is open or a hunt runs, and then once it is over.
 
+## Requests from buyers
+
+The Terms promise two answers by email or post, both from `legal@`:
+
+- **A withdrawal.** Within 14 days of a sale, while the buyer still has the
+  right (the Terms, *Right of withdrawal*): refund the price within 14 days, in
+  XLM to the wallet that paid.
+- **A salt that never showed.** A contract sale whose payment landed but whose
+  salt the page never showed: refund the price if no contract is deployed at
+  the address (`contract/<C…>` on the explorer). A deployed contract means
+  the salt was used.
+
+A refund goes from `PAY_TO` to the paying wallet. The sale then leaves the
+books with `gaudy ledger --network mainnet void <hash> --reason "Refunded: …"`
+([bookkeeping.md](bookkeeping.md#voids)).
+
 ## The command line
 
 ```bash
