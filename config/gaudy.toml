@@ -64,13 +64,8 @@ oracle_fx = "CCSSOHTBL3LEWUCBBEB5NJFC2OKFRC74OWEIJIZLRJBGAAU4VMU5NV4W"
 
 [network.mainnet]
 passphrase = "Public Global Stellar Network ; September 2015"
-pay_to = ""   # open: a mainnet build refuses to compile until it is set
-rpc = [
-  "https://mainnet.sorobanrpc.com",
-  "https://rpc.lightsail.network",
-  "https://soroban-rpc.mainnet.stellar.gateway.fm",
-  "https://rpc.ankr.com/stellar_soroban",
-]
+pay_to = "GDHELAJ75F3FW5QODT46E7EMZI3HFLB3OKIX7GUAASF2UZV6NNBXRG6R"
+rpc = ["https://rpc.lightsail.network", "https://rpc.ankr.com/stellar_soroban"]
 horizon = "https://horizon.stellar.org"
 explorer = "https://stellar.expert/explorer/public"
 oracle_xlm = "CAFJZQWSED6YAWZU3GWRTOCNPPCGBN32L7QV43XX5LZLFTK6JLN34DLN"
