@@ -45,6 +45,8 @@ The module builds every transaction it signs, from the find's price and the comp
 
 Prices read in XLM, what the buyer pays, with the euro value small beside them. That is the owner's choice: PrAG §9 asks for the euro at least as prominent, a risk the owner accepts. Feed rows carry no price.
 
+The page saves no order confirmation: RECEIPT prints the sale on demand. FAGG §18(1) Z 11 ends the right of withdrawal only with a confirmation on a durable medium, so a buyer may keep it; the owner accepts that risk and keeps the Terms and the consent line as they are.
+
 The feed shows one find per window (`window_ms`): the highest tier, then the priciest, whose words are not cooling down (`cooldown_secs`), one row per word.
 
 ## Rules
