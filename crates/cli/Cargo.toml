@@ -3,7 +3,7 @@ name = "gaudy-cli"
 version = "0.1.0"
 edition.workspace = true
 rust-version.workspace = true
-description = "gaudy: the operator's command line: grind, quote, rates"
+description = "gaudy: the operator's command line: grind, quote, rates, ledger"
 publish = false
 
 [[bin]]
@@ -15,3 +15,9 @@ vanity = { workspace = true, features = ["precomputed"] }
 vanity-fast.workspace = true
 hex.workspace = true
 clap = { version = "4", features = ["derive"] }
+# `gaudy ledger`: blocking HTTP, JSON rows and Horizon's RFC 3339 times.
+ureq = { version = "3", features = ["json"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+base64 = "0.22"
+time = { version = "0.3", features = ["formatting", "parsing"] }

@@ -1,0 +1,104 @@
+//! `gaudy ledger`: the books of the sales, read from the chain.
+//!
+//! Every sale pays `PAY_TO` with a hash memo, so the chain is the sales
+//! ledger. `sync` copies it into a directory, priced in EUR with the VAT
+//! inside; `status`, `report` and `receipt` read only that directory:
+//!
+//! - `sales.jsonl`: one row per sale;
+//! - `other.jsonl`: every other payment record of `PAY_TO`, so the books are
+//!   complete;
+//! - `cursor.json`: where the last sync stopped and when one last finished.
+//!
+//! The owner's guide is docs/bookkeeping.md.
+
+mod books;
+mod horizon;
+mod http;
+mod oracle;
+mod report;
+mod rpc;
+mod sync;
+
+use std::path::Path;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use clap::Subcommand;
+use time::OffsetDateTime;
+use time::format_description::well_known::Rfc3339;
+use vanity::layout::{Kind, encode_string};
+use vanity::site::Network;
+
+use books::Books;
+
+#[derive(Subcommand)]
+pub enum Command {
+    /// Append `PAY_TO`'s new payments: sales priced in EUR, the rest as they are.
+    Sync,
+    /// The last sync and the totals. Fails when the last sync is over 12 h old.
+    Status,
+    /// A month's totals, and the year's gross for the OSS threshold.
+    Report {
+        /// `YYYY-MM`, in UTC.
+        #[arg(long)]
+        month: String,
+    },
+    /// One sale's receipt, the lines the page prints.
+    Receipt { hash: String },
+}
+
+pub fn run(network: &'static Network, dir: &Path, command: Command) -> Result<(), String> {
+    let books = Books::new(dir);
+    match command {
+        Command::Sync => sync::sync(network, &books),
+        Command::Status => report::status(network, &books),
+        Command::Report { month } => report::month(network, &books, &month),
+        Command::Receipt { hash } => report::receipt(network, &books, &hash),
+    }
+}
+
+/// The network's `PAY_TO` as a `G` address.
+fn pay_to(network: &Network) -> Result<String, String> {
+    let key = network
+        .pay_to
+        .ok_or_else(|| format!("config/gaudy.toml sets no pay_to for {}", network.name))?;
+    Ok(encode_string(Kind::Account, &key))
+}
+
+/// Unix seconds now.
+fn now() -> u64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs())
+}
+
+/// Unix seconds of an RFC 3339 time, such as Horizon's `2026-11-26T12:40:33Z`.
+fn unix(text: &str) -> Result<u64, String> {
+    let time = OffsetDateTime::parse(text, &Rfc3339).map_err(|e| format!("not a time: '{text}': {e}"))?;
+    u64::try_from(time.unix_timestamp()).map_err(|_| format!("a time before 1970: '{text}'"))
+}
+
+/// Unix seconds as RFC 3339 in UTC: `2026-11-26T12:40:33Z`.
+fn rfc3339(secs: u64) -> String {
+    i64::try_from(secs)
+        .ok()
+        .and_then(|s| OffsetDateTime::from_unix_timestamp(s).ok())
+        .and_then(|t| t.format(&Rfc3339).ok())
+        .unwrap_or_default()
+}
+
+/// Cents as EUR text with two decimals: `0.46`.
+fn eur_text(cents: i64) -> String {
+    format!("{}.{:02}", cents / 100, cents % 100)
+}
+
+/// EUR text with two decimals, as [`eur_text`] writes it, in cents.
+fn cents(text: &str) -> Result<i64, String> {
+    let bad = || format!("not a EUR amount: '{text}'");
+    let (whole, frac) = text.split_once('.').ok_or_else(bad)?;
+    if whole.is_empty() || frac.len() != 2 || !whole.bytes().chain(frac.bytes()).all(|b| b.is_ascii_digit()) {
+        return Err(bad());
+    }
+    whole
+        .parse::<i64>()
+        .ok()
+        .and_then(|w| w.checked_mul(100)?.checked_add(frac.parse().ok()?))
+        .ok_or_else(bad)
+}

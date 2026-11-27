@@ -3,10 +3,14 @@
 //! - `grind`: hunt a pattern on every core and print the finds with their price;
 //! - `quote`: where a word can go in an address, its price and how long it takes;
 //! - `rates`: how often each tier of listed words turns up at a given speed,
-//!   to set the feed's bars in `config/gaudy.toml`.
+//!   to set the feed's bars in `config/gaudy.toml`;
+//! - `ledger`: the books, every sale to `PAY_TO` priced in EUR with its VAT
+//!   (docs/bookkeeping.md).
 
 mod grinder;
+mod ledger;
 
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
@@ -26,7 +30,7 @@ use vanity_fast::FastWalker;
 const BROWSER_KEYS_PER_SEC: f64 = 19e6;
 
 #[derive(Parser)]
-#[command(name = "gaudy", about = "GAUDY's command line: grind, quote, rates")]
+#[command(name = "gaudy", about = "GAUDY's command line: grind, quote, rates, ledger")]
 struct Cli {
     #[command(subcommand)]
     command: Command,
@@ -103,6 +107,16 @@ enum Command {
         #[arg(long, default_value_t = BROWSER_KEYS_PER_SEC)]
         keys_per_sec: f64,
     },
+    /// The books: every sale to `PAY_TO`, priced in EUR with its VAT.
+    Ledger {
+        #[arg(long, value_enum)]
+        network: NetworkArg,
+        /// The ledger directory.
+        #[arg(long, default_value = "ledger")]
+        dir: PathBuf,
+        #[command(subcommand)]
+        command: ledger::Command,
+    },
 }
 
 fn main() {
@@ -134,6 +148,7 @@ fn main() {
             rates(kind.into(), keys_per_sec);
             Ok(())
         }
+        Command::Ledger { network, dir, command } => ledger::run(network.network(), &dir, command),
     };
     if let Err(e) = result {
         eprintln!("gaudy: {e}");
