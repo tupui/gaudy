@@ -12,7 +12,8 @@
  *      which the page imports on CONNECT) and the page's scripts (gate.js,
  *      classic, and app.js, a module): each bundled and minified on its own,
  *      so a change to one renames no other;
- *   4. index.html and legal/*.html, their references rewritten;
+ *   4. index.html and legal/*.html, their references rewritten, and
+ *      legal/licences.html, the notices of what steps 1 and 3 ship (web/licences.ts);
  *   5. _headers: the CSP, its connections those of the network the module compiled in;
  *   6. the installable app's manifest and service worker (web/pwa.ts).
  *
@@ -27,7 +28,8 @@
 import type { BunPlugin } from 'bun';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { basename, dirname, extname, join, normalize, relative } from 'node:path';
+import { basename, dirname, extname, join, normalize, relative, resolve } from 'node:path';
+import { crates, fonts, noticesPage, packages } from './licences.ts';
 import { rewriteManifest, writeServiceWorker } from './pwa.ts';
 
 const web = import.meta.dir;
@@ -121,6 +123,18 @@ const rewrite: BunPlugin = {
   },
 };
 
+/** The npm packages that put bytes into a bundle, by directory: their notices ship. */
+const bundled = new Set<string>();
+
+/** The package directory of a bundled file under node_modules, or null. */
+function packageDir(file: string): string | null {
+  const m = /^(.*node_modules\/(?:@[^/]+\/)?[^/]+)\//.exec(file);
+  if (!m) return null;
+  const dir = [resolve(m[1]), resolve(web, m[1])].find((d) => existsSync(join(d, 'package.json')));
+  if (!dir) throw new Error(`${file}: no package.json above it`);
+  return dir;
+}
+
 /** Bundles web/`entry` into one file, which the source names as `as`. */
 async function bundle(entry: string, as = entry, format: 'esm' | 'iife' = 'esm') {
   const result = await Bun.build({
@@ -130,9 +144,16 @@ async function bundle(entry: string, as = entry, format: 'esm' | 'iife' = 'esm')
     target: 'browser',
     format,
     minify: true,
+    metafile: true,
     plugins: [rewrite],
   });
   hashed.set(as, relative(out, result.outputs.find((o) => o.kind === 'entry-point')!.path));
+  for (const output of Object.values(result.metafile!.outputs)) {
+    for (const [file, input] of Object.entries(output.inputs)) {
+      const dir = input.bytesInOutput ? packageDir(file) : null;
+      if (dir) bundled.add(dir);
+    }
+  }
 }
 
 await bundle('pkg/gaudy.js'); // its default wasm URL, which init() fetches
@@ -155,6 +176,17 @@ function page(src: string, html: string) {
 
 write('index.html', page('index.html', index));
 for (const src of new Bun.Glob('legal/*.html').scanSync(web)) write(src, page(src, read(src)));
+write(
+  'legal/licences.html',
+  page(
+    'legal/licences.html',
+    noticesPage([
+      ['Compiled into the WebAssembly module', crates(join(web, '..'))],
+      ['Bundled into the scripts', packages(bundled)],
+      ['Fonts', fonts(join(web, 'assets/fonts'))],
+    ]),
+  ),
+);
 
 // 5. The CSP, the one header the host's allowlist has. The page connects only
 // to the RPC and Horizon of the network compiled into the module, and Kraken.

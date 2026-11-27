@@ -62,6 +62,13 @@ p, ul, dl { margin: 0 0 12px; }
 ul { padding-left: 20px; }
 .form { border-left: 2px solid var(--rot); padding-left: 16px; }
 .form p { margin-bottom: 4px; }
+pre {
+  margin: 0 0 24px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--ash);
+  font: 400 13px/1.5 'Anonymous Pro', ui-monospace, Menlo, monospace;
+}
 .small { color: var(--ash); font-size: 14px; }
 
 dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 24px; }

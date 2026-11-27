@@ -32,9 +32,9 @@ GAUDY sells vanity Stellar addresses as a live drop. The site is static: the vis
   - `src/sale/`: `account.js` and `contract.js`, the two sales, and `answer.js`, what a sale that did not land means; `escrows.js`, `C` sales in IndexedDB; `purchases.js` and `receipt.js`, a wallet's sales and their receipts. `sale.test.js`: every answer the chain can give a sale, on a scripted RPC.
   - `splash.js`, `art-painter.js`: the splash every load opens on, GAUDY the melted painter, with the live find. It shows only real data. app.js feeds it `offer`, `rate` and `gone`.
   - `pwa.ts`, `reload.js`, `manifest.webmanifest`: the PWA. The build writes `sw.js` last; `startReload({ busy })` reloads into a new release unless the card is open or a hunt runs.
-  - `build.ts`: the deployable site in `web/out/`, every asset content-hashed and its URLs rewritten, with `_headers` (the CSP) from the config. `gate.js`: the splash gate, run before the first paint (no inline script). `dev.ts`: the page on localhost.
+  - `build.ts`: the deployable site in `web/out/`, every asset content-hashed and its URLs rewritten, with `_headers` (the CSP) from the config. `licences.ts`: `legal/licences.html`, the licence texts of the crates in the module, the npm packages in the bundles and the fonts, which the build writes from what it ships. `gate.js`: the splash gate, run before the first paint (no inline script). `dev.ts`: the page on localhost.
   - `bench/`: the speed bench (`docs/browser.md`). `e2e/`: the end-to-end tests.
-  - `legal/`: Impressum, Privacy, Terms, linked from the one footer line.
+  - `legal/`: Impressum, Privacy, Terms, linked from the one footer line; Licences, written by the build, linked from the Terms.
 
 ## The sale, and what it does not stop
 

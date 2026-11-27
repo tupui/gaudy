@@ -16,6 +16,14 @@
         "web/bench/serve.ts"
       ],
       "port": 8643
+    },
+    {
+      "name": "out",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": [
+        "-m", "http.server", "8645", "--bind", "127.0.0.1", "--directory", "web/out"
+      ],
+      "port": 8645
     }
   ]
 }
