@@ -7,8 +7,6 @@ import { Account, Asset, Contract, Keypair, TransactionBuilder, scValToNative, x
 
 const ORIGIN = "https://example.com"; // not our domain: CORS must be open to any origin
 const TIMEOUT_MS = 10_000;
-// SDF's long-lived funded mainnet account, used as simulation source while mainnet has no pay_to.
-const MAINNET_SOURCE = "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
 const MAX_PRICE_AGE_S = 3600;
 
 type Net = { passphrase: string; pay_to: string; rpc: string[]; horizon: string; oracle_xlm: string; oracle_fx: string };
@@ -69,7 +67,7 @@ async function ledgerEntries(url: string, payTo: string) {
   return payTo.slice(0, 6) + "…";
 }
 async function price(url: string, net: Net, contract: string, symbol: string) {
-  const source = net.pay_to || MAINNET_SOURCE;
+  const source = net.pay_to;
   const asset = xdr.ScVal.scvVec([xdr.ScVal.scvSymbol("Other"), xdr.ScVal.scvSymbol(symbol)]);
   const tx = new TransactionBuilder(new Account(source, "0"), { fee: "100", networkPassphrase: net.passphrase })
     .addOperation(new Contract(contract).call("lastprice", asset))
@@ -100,6 +98,11 @@ async function notFound(url: string) {
   const hash = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("hex");
   const r = await result(url, "getTransaction", { hash });
   must(r.status === "NOT_FOUND", `status ${r.status}`);
+  // A pending sale is settled as expired only from these two close times.
+  const latest = Number(r.latestLedgerCloseTime);
+  const oldest = Number(r.oldestLedgerCloseTime);
+  must(latest > 0 && oldest > 0 && oldest < latest, "no ledger close times");
+  return `history ${((latest - oldest) / 3600).toFixed(1)} h`;
 }
 async function invalidSend(url: string) {
   const body = await call(url, "sendTransaction", { transaction: "AAAAAA==" });
@@ -111,7 +114,7 @@ async function invalidSend(url: string) {
   return "status ERROR";
 }
 async function horizon(net: Net) {
-  const account = net.pay_to || MAINNET_SOURCE;
+  const account = net.pay_to;
   const res = await get(`${net.horizon}/accounts/${account}/payments?join=transactions&limit=1&order=desc`);
   const body = await json(res);
   must(res.ok && Array.isArray(body._embedded?.records), `HTTP ${res.status}`);
@@ -172,7 +175,7 @@ const wanted = arg ? [arg] : Object.keys(networks);
 for (const name of wanted) {
   const net = networks[name];
   if (!net) throw new Error(`unknown network "${name}", use testnet or mainnet`);
-  console.log(`== ${name}${net.pay_to ? "" : ` (no pay_to: simulating from SDF account ${MAINNET_SOURCE.slice(0, 6)}…)`}`);
+  console.log(`== ${name}`);
   for (const url of net.rpc) await run(url, rpcChecks(url, net));
   await run(net.horizon, [["payments", () => horizon(net)]]);
 }

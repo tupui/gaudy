@@ -1,10 +1,11 @@
 // Pending C sales in IndexedDB, so a salt survives a closed tab. A record is
-// written only when the buyer signs, deleted once the sale is settled, and
-// dropped a day after its transaction's max time in any case.
+// written when the buyer signs and gains the chain's answer once the payment
+// lands (`sale/contract.js`). It is deleted when the buyer closes the salt's
+// card, or when the chain says the payment never lands; nothing else
+// removes it.
 
 const DB = 'gaudy';
 const STORE = 'escrows';
-const GRACE_SECS = 86_400;
 
 function open(indexedDB) {
   return new Promise((resolve, reject) => {
@@ -24,7 +25,7 @@ function run(db, mode, act) {
   });
 }
 
-export function createEscrows({ indexedDB = globalThis.indexedDB, now = () => Date.now() } = {}) {
+export function createEscrows({ indexedDB = globalThis.indexedDB } = {}) {
   let db;
   const ready = () => (db ??= open(indexedDB));
   return {
@@ -34,15 +35,8 @@ export function createEscrows({ indexedDB = globalThis.indexedDB, now = () => Da
     async delete(hash) {
       await run(await ready(), 'readwrite', (store) => store.delete(hash));
     },
-    /** Every record still worth settling; older ones are dropped. */
     async all() {
-      const records = (await run(await ready(), 'readonly', (store) => store.getAll())) ?? [];
-      const live = [];
-      for (const record of records) {
-        if (now() / 1000 > record.maxTime + GRACE_SECS) await this.delete(record.hash);
-        else live.push(record);
-      }
-      return live;
+      return (await run(await ready(), 'readonly', (store) => store.getAll())) ?? [];
     },
   };
 }

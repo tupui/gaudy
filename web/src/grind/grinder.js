@@ -8,9 +8,12 @@ export async function createGrinder({ wasmUrl, glueUrl, size, onSlice = () => {}
   const pool = await createPool({ wasmUrl, glueUrl, size });
   await pool.ready;
   let hunts = [];
+  // Handles restart with each engine: a slice from before the last start is
+  // dropped whole, so its handles never meet the new engine's.
+  let epoch = 0;
 
   pool.listen((worker, data) => {
-    if (data.type === 'slice') {
+    if (data.type === 'slice' && data.epoch === epoch) {
       onSlice({ tried: data.tried, ms: data.ms, finds: data.finds.map((find) => ({ ...find, worker })) });
     }
   });
@@ -19,7 +22,7 @@ export async function createGrinder({ wasmUrl, glueUrl, size, onSlice = () => {}
     size: pool.size,
     /** Starts grinding `kind` (`G`, or `C` for `deployer`); finds of a previous start are dropped. */
     start(kind, deployer) {
-      pool.start({ kind, deployer });
+      pool.start({ kind, deployer, epoch: ++epoch });
       if (hunts.length) pool.broadcast({ type: 'hunts', hunts });
     },
     hunts(next) {
@@ -27,7 +30,6 @@ export async function createGrinder({ wasmUrl, glueUrl, size, onSlice = () => {}
       pool.broadcast({ type: 'hunts', hunts });
     },
     stop: () => pool.stop(),
-    close: () => pool.close(),
     /** The engine holding `find`: what the sale flows call. */
     engineFor(find) {
       const sell = (method) => (...args) => pool.request(find.worker, { type: 'sell', method, args });

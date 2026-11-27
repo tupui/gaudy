@@ -1,8 +1,11 @@
-// Horizon, for one question: what did this wallet pay in the last year?
-// `payments(wallet)` walks /accounts/{wallet}/payments (with the transactions
-// joined in) from the newest record back until one is older than a year. It
-// calls the network the first time a wallet is asked for, once per session;
-// a 404 means the account does not exist, so no payments.
+// Horizon, which keeps a year of history where RPC keeps days, for two
+// questions:
+// - `payments(wallet)`: what did this wallet pay in the last year? It walks
+//   /accounts/{wallet}/payments (with the transactions joined in) from the
+//   newest record back until one is older than a year, the first time a
+//   wallet is asked for, once per session. A 404 means no account, so none.
+// - `transaction(hash)`: did a sale older than RPC's history land? One read
+//   per pending sale, on the visit after a tab closed.
 
 import { createCache } from './cache.js';
 
@@ -45,6 +48,16 @@ export function createHorizon(baseUrl, { fetch = globalThis.fetch, cache = creat
     /** The wallet's payment records of the last year, newest first; fetched once per wallet. */
     payments(wallet) {
       return cache.get(`horizon:${wallet}`, () => walk(wallet));
+    },
+    /** `{successful, envelope, result, time}`: the XDR in base64 and the close time in Unix seconds, or null when Horizon has none. */
+    async transaction(hash) {
+      const tx = await page(`${base}/transactions/${hash}`);
+      if (!tx) return null;
+      return { successful: tx.successful, envelope: tx.envelope_xdr, result: tx.result_xdr, time: Math.floor(Date.parse(tx.created_at) / 1000) };
+    },
+    /** Drops a wallet's payments, after a sale, so the next read has it. */
+    forget(wallet) {
+      cache.forget(`horizon:${wallet}`);
     },
   };
 }

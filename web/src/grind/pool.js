@@ -2,7 +2,7 @@
 // compiled once, then posted to every worker: the host sends no COOP/COEP
 // headers, so there is no SharedArrayBuffer and each worker has its own
 // instance. `request` sends one message and resolves with the worker's reply
-// carrying the same `id`.
+// carrying the same `id`, or rejects with the module's error, `name` kept.
 
 export function poolSize() {
   const cores = navigator.hardwareConcurrency || 2;
@@ -28,7 +28,7 @@ export async function createPool({ wasmUrl, glueUrl, worker = new URL('./worker.
             if (data.id !== undefined && waiting.has(data.id)) {
               const { resolve: done, reject: fail } = waiting.get(data.id);
               waiting.delete(data.id);
-              if (data.error) fail(new Error(data.error));
+              if (data.error) fail(Object.assign(new Error(data.error.message), { name: data.error.name }));
               else done(data.value);
               return;
             }
@@ -67,6 +67,7 @@ export async function createPool({ wasmUrl, glueUrl, worker = new URL('./worker.
     stop() {
       for (const w of workers) w.postMessage({ type: 'stop' });
     },
+    /** Ends every worker: for the bench, whose workers answer `close`. */
     close() {
       for (const w of workers) w.postMessage({ type: 'close' });
       listeners.clear();

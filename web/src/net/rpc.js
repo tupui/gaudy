@@ -1,15 +1,19 @@
 // Stellar RPC with failover. Each call starts at the endpoint that last
-// answered. Transport errors, 5xx, 429 and -32603 move on to the next one,
-// and a failed endpoint is skipped for 30 s, doubling up to 5 min. A
-// malformed request (-32600, -32602) is our bug, so it fails at once.
+// answered. Any failure moves on to the next one, and a failed endpoint is
+// skipped for 30 s, doubling up to 5 min. A malformed request (-32600,
+// -32602) is our bug, so it fails at once. Errors are named `offline` when
+// another try may answer, `rpc` when none will.
 
 const SKIP_MS = 30_000;
 const SKIP_MAX_MS = 300_000;
 const TIMEOUT_MS = 10_000;
 
+const MALFORMED = new Set([-32600, -32602]);
+
 export class RpcError extends Error {
-  constructor(message, { code, retryable } = {}) {
+  constructor(message, { code, retryable }) {
     super(message);
+    this.name = retryable ? 'offline' : 'rpc';
     this.code = code;
     this.retryable = retryable;
   }
@@ -44,7 +48,7 @@ export function createRpc(endpoints, { fetch = globalThis.fetch, now = () => Dat
     }
     if (body.error) {
       const { code, message } = body.error;
-      throw new RpcError(`${method}: ${message}`, { code, retryable: code === -32603 });
+      throw new RpcError(`${method}: ${message}`, { code, retryable: !MALFORMED.has(code) });
     }
     return body.result;
   }

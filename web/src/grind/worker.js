@@ -9,6 +9,8 @@ let glue = null;
 let engine = null;
 let running = false;
 let generation = 0;
+/** The page's count of starts: slices of an older engine are ignored there. */
+let epoch = 0;
 
 // A zero-delay yield: nested setTimeout is clamped to 4 ms, a message is not.
 const channel = new MessageChannel();
@@ -29,6 +31,7 @@ self.onmessage = async ({ data }) => {
         break;
       }
       case 'start':
+        epoch = data.epoch;
         engine?.free();
         engine = new glue.Engine(data.kind, data.deployer);
         loop();
@@ -46,13 +49,8 @@ self.onmessage = async ({ data }) => {
         try {
           self.postMessage({ id: data.id, value: engine[data.method](...data.args) });
         } catch (error) {
-          self.postMessage({ id: data.id, error: String(error?.message ?? error) });
+          self.postMessage({ id: data.id, error: { name: error?.name ?? 'Error', message: String(error?.message ?? error) } });
         }
-        break;
-      case 'close':
-        running = false;
-        engine?.free();
-        self.close();
         break;
     }
   } catch (error) {
@@ -77,7 +75,7 @@ async function loop() {
     else if (took > 40 && batches > 1) batches >>= 1;
     const now = performance.now();
     if (now - since >= SLICE_MS) {
-      self.postMessage({ type: 'slice', tried, ms: now - since, finds });
+      self.postMessage({ type: 'slice', epoch, tried, ms: now - since, finds });
       tried = 0;
       finds = [];
       since = now;

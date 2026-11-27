@@ -5,7 +5,8 @@
 // - the same account offered again: TAKEN, nothing moves;
 // - a C address bought: its salt, from the buyer's deployer, gives the
 //   address (checked with stellar-sdk, not our code);
-// - a C sale whose tab closed after submitting: settled on the next visit;
+// - a C sale whose tab closed right after sending: a second try pays nothing
+//   more, and the next visit opens the salt from the browser's record alone;
 // - purchases list the sales, and a receipt prices one in EUR.
 //
 //   make smoke      (builds web/pkg first)
@@ -30,7 +31,7 @@ const site = gaudy.site();
 if (site.network !== 'testnet') throw new Error(`the smoke test runs on testnet, this build is ${site.network}`);
 
 const rpc = createRpc(site.rpc);
-const chain = createStellar({ gaudy, rpc });
+const chain = createStellar({ gaudy, rpc, horizon: createHorizon(site.horizon) });
 const horizon = new Horizon.Server(site.horizon);
 
 function check(ok: unknown, what: string) {
@@ -98,7 +99,7 @@ const contracts = new gaudy.Engine('C', wallet);
 contracts.setHunts([{ id: 1, prefix: 'CA', suffix: '' }]);
 const escrows = memoryEscrows();
 const c = huntFind(contracts);
-const sold = await buyContract({ gaudy, chain, engine: contracts, find: c, wallet, sign: signer(keys), escrows });
+const sold = await buyContract({ gaudy, chain, engine: contracts, find: c, wallet, deployer: wallet, sign: signer(keys), escrows });
 check(sold.status === 'bought' && sold.salt, `C ${c.address} bought, salt ${sold.salt}`);
 const preimage = xdr.HashIdPreimage.envelopeTypeContractId(
   new xdr.HashIdPreimageContractId({
@@ -113,17 +114,28 @@ const preimage = xdr.HashIdPreimage.envelopeTypeContractId(
 );
 check(StrKey.encodeContract(hash(preimage.toXDR())) === c.address, 'the salt deploys at the bought address (stellar-sdk)');
 check(await paidTo(sold.hash!, c.price), 'PAY_TO received the price');
-check((await escrows.all()).length === 0, 'no escrow is left after the sale');
+check((await escrows.all()).length === 1, 'the escrow stays until the buyer is done with the salt');
+await escrows.delete(sold.hash!);
 
-// A C sale whose tab closed right after submitting.
+// A C sale whose tab closed right after sending: the send goes out, the page dies.
 const d = huntFind(contracts);
-const seq = await chain.account(wallet);
-const offer = contracts.sellContract(d.handle, wallet, seq!, Math.floor(Date.now() / 1000), d.price);
-const signed = Buffer.from(await signer(keys)(Buffer.from(offer.unsigned).toString('base64')), 'base64');
-await escrows.put({ hash: offer.hash, escrow: offer.escrow, maxTime: offer.maxTime, address: d.address });
-await chain.submit(new Uint8Array(signed));
-const [recovered] = await settlePending({ gaudy, chain, escrows });
-check(recovered.status === 'bought' && recovered.address === d.address && recovered.salt, 'a closed tab gets its salt on the next visit');
+const closing = {
+  ...chain,
+  send(envelope: Uint8Array) {
+    rpc.call('sendTransaction', { transaction: Buffer.from(envelope).toString('base64') }).catch(() => {});
+    throw Object.assign(new Error('the tab closed'), { name: 'closed' });
+  },
+};
+const closed = await buyContract({ gaudy, chain: closing, engine: contracts, find: d, wallet, deployer: wallet, sign: signer(keys), escrows }).catch((e) => e);
+const left = await escrows.all();
+check(closed.name === 'closed' && left.length === 1, 'a tab closed mid-sale leaves its escrow');
+// The second try may not sign: a signature would mean a second payment.
+const retried = await buyContract({ gaudy, chain, engine: contracts, find: d, wallet, deployer: wallet, sign: () => Promise.reject(new Error('signed twice')), escrows });
+check(retried.status === 'bought' && retried.hash === left[0].hash && retried.salt, 'a second try waits for the first payment and gets the salt');
+check(await paidTo(retried.hash, d.price), 'PAY_TO received the price');
+const [reopened] = await settlePending({ gaudy, chain, escrows });
+check(reopened?.salt === retried.salt, 'the next visit opens the same salt from the record alone');
+await escrows.delete(retried.hash);
 
 // Purchases and a receipt.
 const list = await purchases({ horizon: createHorizon(site.horizon), payTo: site.payTo, wallet });
