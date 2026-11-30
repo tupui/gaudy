@@ -19,7 +19,7 @@ const CONSENT: &str = "Before buying, you agreed to immediate delivery and ackno
                        of withdrawal once the transaction confirms.";
 
 pub fn status(network: &'static Network, books: &Books) -> Result<(), String> {
-    let pay_to = pay_to(network)?;
+    let pay_to = pay_to(network);
     books.cursor(network.name, &pay_to)?;
     let (sales, voids) = counted(books)?;
     let totals = Totals::of(&sales)?;
@@ -70,7 +70,7 @@ fn counted(books: &Books) -> Result<(Vec<Sale>, HashMap<String, Void>), String> 
 
 pub fn month(network: &'static Network, books: &Books, month: &str) -> Result<(), String> {
     unix(&format!("{month}-01T00:00:00Z")).map_err(|_| format!("--month is YYYY-MM, not '{month}'"))?;
-    books.cursor(network.name, &pay_to(network)?)?;
+    books.cursor(network.name, &pay_to(network))?;
     let (sales, _) = counted(books)?;
     let year = &month[..4];
     let of_month = sales.iter().filter(|s| s.time.starts_with(month));
@@ -97,7 +97,7 @@ pub fn month(network: &'static Network, books: &Books, month: &str) -> Result<()
 }
 
 pub fn receipt(network: &'static Network, books: &Books, hash: &str) -> Result<(), String> {
-    let pay_to = pay_to(network)?;
+    let pay_to = pay_to(network);
     books.cursor(network.name, &pay_to)?;
     let (sales, voids) = counted(books)?;
     if let Some(void) = voids.get(hash) {

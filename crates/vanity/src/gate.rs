@@ -112,8 +112,8 @@ pub fn release(key: &[u8; 32], escrow: &[u8], envelope: &[u8], result: &[u8]) ->
         return Err(GateError::Mismatch);
     }
     match xdr::outcome(result).map_err(GateError::Result)? {
-        Outcome::Success { .. } => Ok(*sealed.salt),
-        Outcome::Failed { .. } => Err(GateError::Failed),
+        Outcome::Success => Ok(*sealed.salt),
+        Outcome::Taken | Outcome::Failed => Err(GateError::Failed),
     }
 }
 

@@ -40,7 +40,6 @@ const SCV_I128: u32 = 10;
 const SCV_SYMBOL: u32 = 15;
 const SCV_VEC: u32 = 16;
 const SCV_MAP: u32 = 17;
-const SCV_ADDRESS: u32 = 18;
 const SCV_LEDGER_KEY_CONTRACT_INSTANCE: u32 = 20;
 const DURABILITY_PERSISTENT: u32 = 1;
 const HOST_FUNCTION_INVOKE_CONTRACT: u32 = 0;
@@ -54,21 +53,20 @@ const TX_LOWEST: i32 = -18;
 const OP_INNER: i32 = 0;
 /// The lowest `OperationResultCode`, `opTOO_MANY_SPONSORING`.
 const OP_LOWEST: i32 = -6;
-pub const CREATE_ACCOUNT_ALREADY_EXIST: i32 = -4;
+const CREATE_ACCOUNT_ALREADY_EXIST: i32 = -4;
 /// The operations of a sale, in order, with each one's lowest result code:
 /// `PAYMENT_NO_ISSUER`, `CREATE_ACCOUNT_ALREADY_EXIST`,
 /// `SET_OPTIONS_AUTH_REVOCABLE_REQUIRED`. A contract sale is the first alone.
 const SALE_OPS: [(u32, i32); 3] = [(OP_PAYMENT, -9), (OP_CREATE_ACCOUNT, -4), (OP_SET_OPTIONS, -10)];
 
 /// Writes XDR: big-endian integers, opaque data padded with zeros to 4 bytes.
-#[derive(Default)]
-pub struct Writer {
+pub(crate) struct Writer {
     buf: Vec<u8>,
 }
 
 impl Writer {
     pub fn new() -> Self {
-        Self::default()
+        Self::with_capacity(0)
     }
 
     /// A writer that does not reallocate below `capacity` bytes, so a secret
@@ -80,11 +78,6 @@ impl Writer {
     }
 
     pub fn u32(&mut self, value: u32) -> &mut Self {
-        self.buf.extend_from_slice(&value.to_be_bytes());
-        self
-    }
-
-    pub fn i32(&mut self, value: i32) -> &mut Self {
         self.buf.extend_from_slice(&value.to_be_bytes());
         self
     }
@@ -112,10 +105,6 @@ impl Writer {
         self.fixed(bytes)
     }
 
-    pub fn string(&mut self, text: &str) -> &mut Self {
-        self.var(text.as_bytes())
-    }
-
     pub fn into_bytes(self) -> Vec<u8> {
         self.buf
     }
@@ -126,7 +115,7 @@ fn padding(len: usize) -> usize {
 }
 
 /// Reads XDR from a byte slice, refusing truncated data and non-zero padding.
-pub struct Reader<'a> {
+pub(crate) struct Reader<'a> {
     rest: &'a [u8],
 }
 
@@ -141,16 +130,12 @@ impl<'a> Reader<'a> {
         Ok(head)
     }
 
-    fn word(&mut self) -> Result<[u8; 4], XdrError> {
-        self.array()
-    }
-
     pub fn u32(&mut self) -> Result<u32, XdrError> {
-        self.word().map(u32::from_be_bytes)
+        self.array().map(u32::from_be_bytes)
     }
 
     pub fn i32(&mut self) -> Result<i32, XdrError> {
-        self.word().map(i32::from_be_bytes)
+        self.array().map(i32::from_be_bytes)
     }
 
     pub fn u64(&mut self) -> Result<u64, XdrError> {
@@ -184,18 +169,13 @@ impl<'a> Reader<'a> {
         self.fixed(N)?.try_into().map_err(|_| XdrError::Truncated)
     }
 
-    /// Variable-length opaque data of at most `max` bytes.
+    /// Variable-length opaque data, or a string, of at most `max` bytes.
     pub fn var(&mut self, max: u32) -> Result<&'a [u8], XdrError> {
         let len = self.u32()?;
         if len > max {
             return Err(XdrError::Unexpected("opaque data over its maximum length"));
         }
         self.fixed(usize::try_from(len).map_err(|_| XdrError::Truncated)?)
-    }
-
-    /// An XDR string of at most `max` bytes, as raw bytes.
-    pub fn string(&mut self, max: u32) -> Result<&'a [u8], XdrError> {
-        self.var(max)
     }
 
     /// The length of a variable-length array of at most `max` items.
@@ -269,7 +249,7 @@ pub fn account_seq(ledger_entry_data: &[u8]) -> Result<i64, XdrError> {
         r.public_key()?; // inflationDest
     }
     r.u32()?; // flags
-    r.string(32)?; // homeDomain
+    r.var(32)?; // homeDomain
     r.array::<4>()?; // thresholds
     for _ in 0..r.count(MAX_SIGNERS)? {
         signer_key(&mut r)?;
@@ -395,26 +375,13 @@ fn close_value_signature(r: &mut Reader) -> Result<(), XdrError> {
     Ok(())
 }
 
-/// Reflector's `Asset` argument.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum OracleAsset<'a> {
-    /// An off-chain symbol, as `XLM` or `EUR`.
-    Other(&'a str),
-    /// A Stellar asset, by its contract id.
-    Stellar([u8; 32]),
-}
-
 /// An unsigned `TransactionEnvelope` from `source` that calls the Reflector
 /// contract `oracle`, for RPC `simulateTransaction`: `lastprice(asset)`, or
-/// `price(asset, at)` for the record at Unix time `at`. Fee 100, sequence 0,
-/// no memo: RPC needs neither a sequence nor a fee to simulate, and the
-/// envelope is never submitted. Refuses a symbol Soroban would not accept.
-pub fn oracle_call(
-    source: &[u8; 32],
-    oracle: &[u8; 32],
-    asset: OracleAsset,
-    at: Option<u64>,
-) -> Result<Vec<u8>, XdrError> {
+/// `price(asset, at)` for the record at Unix time `at`, the asset being
+/// `Other(symbol)`, with `XLM` or `EUR`. Fee 100, sequence 0, no memo: RPC
+/// needs neither a sequence nor a fee to simulate, and the envelope is never
+/// submitted.
+pub fn oracle_call(source: &[u8; 32], oracle: &[u8; 32], symbol: &'static str, at: Option<u64>) -> Vec<u8> {
     let mut w = Writer::new();
     w.u32(ENVELOPE_TYPE_TX)
         .u32(KEY_TYPE_ED25519)
@@ -429,47 +396,26 @@ pub fn oracle_call(
         .u32(HOST_FUNCTION_INVOKE_CONTRACT)
         .u32(SC_ADDRESS_CONTRACT)
         .fixed(oracle);
-    match at {
-        None => {
-            w.string(checked_symbol("lastprice")?).u32(1);
-        }
-        Some(_) => {
-            w.string(checked_symbol("price")?).u32(2);
-        }
-    }
+    let (function, arguments) = match at {
+        None => ("lastprice", 1),
+        Some(_) => ("price", 2),
+    };
+    w.var(function.as_bytes()).u32(arguments);
     // A contract enum is a vec of the variant's name and its fields.
-    w.u32(SCV_VEC).u32(1).u32(2);
-    match asset {
-        OracleAsset::Other(code) => {
-            symbol(&mut w, "Other")?;
-            symbol(&mut w, code)?;
-        }
-        OracleAsset::Stellar(contract) => {
-            symbol(&mut w, "Stellar")?;
-            w.u32(SCV_ADDRESS).u32(SC_ADDRESS_CONTRACT).fixed(&contract);
-        }
-    }
+    w.u32(SCV_VEC)
+        .u32(1)
+        .u32(2)
+        .u32(SCV_SYMBOL)
+        .var(b"Other")
+        .u32(SCV_SYMBOL)
+        .var(symbol.as_bytes());
     if let Some(at) = at {
         w.u32(SCV_U64).u64(at);
     }
     w.u32(0) // auth entries
         .u32(0) // transaction ext
         .u32(0); // signatures
-    Ok(w.into_bytes())
-}
-
-/// A Soroban symbol: at most 32 characters of `[A-Za-z0-9_]`.
-fn checked_symbol(text: &str) -> Result<&str, XdrError> {
-    if text.len() <= 32 && text.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_') {
-        Ok(text)
-    } else {
-        Err(XdrError::Unexpected("not a Soroban symbol"))
-    }
-}
-
-fn symbol(w: &mut Writer, text: &str) -> Result<(), XdrError> {
-    w.u32(SCV_SYMBOL).string(checked_symbol(text)?);
-    Ok(())
+    w.into_bytes()
 }
 
 /// Reflector's `Option<PriceData>`, the `retval` ScVal of a simulated
@@ -501,48 +447,22 @@ pub fn price_data(sc_val: &[u8]) -> Result<Option<(i128, u64)>, XdrError> {
 
 fn map_key(r: &mut Reader, name: &[u8]) -> Result<(), XdrError> {
     r.tag(SCV_SYMBOL, "map key is a symbol")?;
-    if r.string(32)? == name {
+    if r.var(32)? == name {
         Ok(())
     } else {
         Err(XdrError::Unexpected("PriceData field"))
     }
 }
 
-/// One operation's result.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum OpResult {
-    /// The operation ran: its `OperationType` and its own result code, 0 for
-    /// success (`CREATE_ACCOUNT_ALREADY_EXIST` is -4 for `CreateAccount`).
-    Ran { op: u32, code: i32 },
-    /// It could not run: an `OperationResultCode`, as `opBAD_AUTH` (-1) or
-    /// `opTOO_MANY_SUBENTRIES` (-4). The codes overlap with those of `Ran`.
-    NotRun(i32),
-}
-
 /// What happened to a sale transaction.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Outcome {
-    /// Applied, every operation succeeded.
-    Success { fee_charged: i64 },
-    /// Not applied: the `TransactionResultCode` and, for `txFAILED`, each
-    /// operation's result.
-    Failed {
-        fee_charged: i64,
-        code: i32,
-        ops: Vec<OpResult>,
-    },
-}
-
-impl Outcome {
-    /// `CreateAccount` failed because the account exists: the address is
-    /// taken.
-    pub fn account_exists(&self) -> bool {
-        let taken = OpResult::Ran {
-            op: OP_CREATE_ACCOUNT,
-            code: CREATE_ACCOUNT_ALREADY_EXIST,
-        };
-        matches!(self, Self::Failed { ops, .. } if ops.contains(&taken))
-    }
+    /// Applied: every operation succeeded.
+    Success,
+    /// Not applied: `CreateAccount` found the account on chain already.
+    Taken,
+    /// Not applied, for another reason.
+    Failed,
 }
 
 /// A sale's `TransactionResult` (`getTransaction` `resultXdr`): one payment,
@@ -552,7 +472,7 @@ impl Outcome {
 /// in one, and the network then reports the sale's own result inside it.
 pub fn outcome(result: &[u8]) -> Result<Outcome, XdrError> {
     let mut r = Reader::new(result);
-    let mut fee_charged = r.i64()?;
+    r.i64()?; // feeCharged
     let mut code = r.i32()?;
     let bumped = match code {
         TX_FEE_BUMP_INNER_SUCCESS => Some(true),
@@ -561,49 +481,50 @@ pub fn outcome(result: &[u8]) -> Result<Outcome, XdrError> {
     };
     if let Some(success) = bumped {
         r.array::<32>()?; // the sale's hash
-        fee_charged = r.i64()?;
+        r.i64()?; // feeCharged
         code = r.i32()?;
         if success != (code == TX_SUCCESS) {
             return Err(XdrError::Unexpected("a fee bump unlike its transaction"));
         }
     }
-    let ops = match code {
+    let (mut succeeded, mut taken) = (code == TX_SUCCESS, false);
+    match code {
         TX_SUCCESS | TX_FAILED => {
             let count = r.u32()?;
             if count != 1 && count != 3 {
                 return Err(XdrError::Unexpected("not the result of a sale"));
             }
-            let mut ops = Vec::with_capacity(3);
             for &(want, lowest) in SALE_OPS.iter().take(count as usize) {
-                ops.push(match r.i32()? {
+                match r.i32()? {
                     OP_INNER => {
                         let op = r.u32()?;
                         let code = r.i32()?;
                         if op != want || !(lowest..=0).contains(&code) {
                             return Err(XdrError::Unexpected("not the result of a sale"));
                         }
-                        OpResult::Ran { op, code }
+                        succeeded &= code == 0;
+                        taken |= op == OP_CREATE_ACCOUNT && code == CREATE_ACCOUNT_ALREADY_EXIST;
                     }
-                    code @ OP_LOWEST..OP_INNER => OpResult::NotRun(code),
+                    // It could not run, as `opBAD_AUTH` (-1). These codes
+                    // overlap with an operation's own.
+                    OP_LOWEST..OP_INNER => succeeded = false,
                     _ => return Err(XdrError::Unexpected("operation result code")),
-                });
+                }
             }
-            ops
         }
         TX_FEE_BUMP_INNER_FAILED => return Err(XdrError::Unexpected("a fee bump in a fee bump")),
-        TX_LOWEST..TX_FAILED => Vec::new(),
+        TX_LOWEST..TX_FAILED => {}
         _ => return Err(XdrError::Unexpected("transaction result code")),
-    };
+    }
     r.void_ext("transaction result extension")?;
     if bumped.is_some() {
         r.void_ext("fee bump result extension")?;
     }
     r.finish()?;
-    let all_ran = ops.iter().all(|op| matches!(op, OpResult::Ran { code: 0, .. }));
-    Ok(if code == TX_SUCCESS && all_ran {
-        Outcome::Success { fee_charged }
-    } else {
-        Outcome::Failed { fee_charged, code, ops }
+    Ok(match (succeeded, taken) {
+        (true, _) => Outcome::Success,
+        (false, true) => Outcome::Taken,
+        (false, false) => Outcome::Failed,
     })
 }
 
@@ -680,22 +601,11 @@ mod tests {
             Limits::none(),
         )
         .unwrap();
-        assert_eq!(
-            oracle_call(&source, &oracle, OracleAsset::Other("XLM"), None).unwrap(),
-            bytes(&cli)
-        );
+        assert_eq!(oracle_call(&source, &oracle, "XLM", None), bytes(&cli));
 
-        // Both assets and both functions, against the same calls built with stellar-xdr.
-        let token = [3u8; 32];
-        for (asset, variant, value) in [
-            (OracleAsset::Other("EUR"), "Other", sym("EUR")),
-            (
-                OracleAsset::Stellar(token),
-                "Stellar",
-                ScVal::Address(ScAddress::Contract(ContractId(Hash(token)))),
-            ),
-        ] {
-            let arg = ScVal::Vec(Some(ScVec(vec![sym(variant), value].try_into().unwrap())));
+        // Both functions, against the same calls built with stellar-xdr.
+        {
+            let arg = ScVal::Vec(Some(ScVec(vec![sym("Other"), sym("EUR")].try_into().unwrap())));
             for at in [None, Some(1_795_697_400)] {
                 let (function, args) = match at {
                     None => ("lastprice", vec![arg.clone()]),
@@ -727,10 +637,9 @@ mod tests {
                     tx,
                     signatures: VecM::default(),
                 });
-                assert_eq!(oracle_call(&source, &oracle, asset, at).unwrap(), bytes(&envelope));
+                assert_eq!(oracle_call(&source, &oracle, "EUR", at), bytes(&envelope));
             }
         }
-        assert!(oracle_call(&source, &oracle, OracleAsset::Other("X-LM"), None).is_err());
     }
 
     #[test]
@@ -912,18 +821,10 @@ mod tests {
         let pay = |r| OperationResult::OpInner(OperationResultTr::Payment(r));
         let create = |r| OperationResult::OpInner(OperationResultTr::CreateAccount(r));
         let set = |r| OperationResult::OpInner(OperationResultTr::SetOptions(r));
-        let ran = |op, code| OpResult::Ran { op, code };
-        let failed = |code, ops| Outcome::Failed {
-            fee_charged: 300,
-            code,
-            ops,
-        };
-        let success = Outcome::Success { fee_charged: 300 };
         let cases = [
             (
                 TransactionResultResult::TxSuccess(ops(vec![pay(PaymentResult::Success)])),
-                success.clone(),
-                false,
+                Outcome::Success,
             ),
             (
                 TransactionResultResult::TxSuccess(ops(vec![
@@ -931,8 +832,7 @@ mod tests {
                     create(CreateAccountResult::Success),
                     set(SetOptionsResult::Success),
                 ])),
-                success,
-                false,
+                Outcome::Success,
             ),
             (
                 TransactionResultResult::TxFailed(ops(vec![
@@ -940,14 +840,12 @@ mod tests {
                     create(CreateAccountResult::AlreadyExist),
                     set(SetOptionsResult::Success),
                 ])),
-                failed(-1, vec![ran(1, 0), ran(0, -4), ran(5, 0)]),
-                true,
+                Outcome::Taken,
             ),
             // -4 from another operation is not a taken address.
             (
                 TransactionResultResult::TxFailed(ops(vec![pay(PaymentResult::SrcNotAuthorized)])),
-                failed(-1, vec![ran(1, -4)]),
-                false,
+                Outcome::Failed,
             ),
             (
                 TransactionResultResult::TxFailed(ops(vec![
@@ -955,17 +853,14 @@ mod tests {
                     OperationResult::OpTooManySubentries,
                     OperationResult::OpBadAuth,
                 ])),
-                failed(-1, vec![ran(1, -2), OpResult::NotRun(-4), OpResult::NotRun(-1)]),
-                false,
+                Outcome::Failed,
             ),
-            (TransactionResultResult::TxBadSeq, failed(-5, vec![]), false),
-            (TransactionResultResult::TxTooLate, failed(-3, vec![]), false),
+            (TransactionResultResult::TxBadSeq, Outcome::Failed),
+            (TransactionResultResult::TxTooLate, Outcome::Failed),
         ];
-        for (code, want, taken) in cases {
+        for (code, want) in cases {
             let xdr = result(code);
-            let got = outcome(&xdr).unwrap();
-            assert_eq!(got.account_exists(), taken, "{got:?}");
-            assert_eq!(got, want);
+            assert_eq!(outcome(&xdr), Ok(want));
             refuses_cut_and_padded(outcome, &xdr);
         }
         // Wrapped by someone else in a fee bump: the sale's own result.
@@ -979,11 +874,11 @@ mod tests {
         };
         let paid = || InnerTransactionResultResult::TxSuccess(ops(vec![pay(PaymentResult::Success)]));
         let bumped = result(TransactionResultResult::TxFeeBumpInnerSuccess(inner(paid())));
-        assert_eq!(outcome(&bumped), Ok(Outcome::Success { fee_charged: 300 }));
+        assert_eq!(outcome(&bumped), Ok(Outcome::Success));
         refuses_cut_and_padded(outcome, &bumped);
         let late = inner(InnerTransactionResultResult::TxTooLate);
         let late = result(TransactionResultResult::TxFeeBumpInnerFailed(late));
-        assert_eq!(outcome(&late), Ok(failed(-3, vec![])));
+        assert_eq!(outcome(&late), Ok(Outcome::Failed));
         let contradicts = result(TransactionResultResult::TxFeeBumpInnerFailed(inner(paid())));
         assert!(outcome(&contradicts).is_err());
     }

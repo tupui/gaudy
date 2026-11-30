@@ -42,7 +42,7 @@ const after = missing(T0 + 400);
 const gaudy = {
   outcome(bytes) {
     if (!bytes.length) throw Object.assign(new Error('unreadable'), { name: 'xdr' });
-    return { taken: bytes[1] === 1 };
+    return bytes[1] === 1 ? 'taken' : 'failed';
   },
   checkSigned() {},
   finalizeAccount: (tx) => tx,

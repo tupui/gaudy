@@ -127,10 +127,10 @@ mod tests {
         encode(kind, &raw[1..33].try_into().unwrap())
     }
 
-    fn listing(words: &[(&str, Tier)]) -> Target {
+    fn listing(words: &[(&'static str, Tier)]) -> Target {
         let words = words.iter().map(|(w, t)| (*w, Grade::Word(*t)));
         Target {
-            words: Some(WordIndex::new(Kind::Account, words, 4, false, site::FEED.bars)),
+            words: Some(WordIndex::new(Kind::Account, words, false, site::FEED.bars)),
             ..Default::default()
         }
     }
@@ -201,10 +201,10 @@ mod tests {
             Err(QuoteError::Denied)
         );
         // A find showing a denied word is never reported, even for a hunt.
-        let mut words: Vec<(&str, Grade)> = vec![("MOON", Grade::Word(Tier::Legendary))];
+        let mut words: Vec<(&'static str, Grade)> = vec![("MOON", Grade::Word(Tier::Legendary))];
         words.extend(site::DENY.lines().map(|w| (w, Grade::Denied)));
         let hunting = Target {
-            words: Some(WordIndex::new(Kind::Account, words, 4, false, site::FEED.bars)),
+            words: Some(WordIndex::new(Kind::Account, words, false, site::FEED.bars)),
             hunts: vec![(1, Pattern::new(Kind::Account, "GB", "").unwrap())],
             ..Default::default()
         };

@@ -20,10 +20,10 @@ use grinder::Grinder;
 use vanity::amount::format_xlm;
 use vanity::contract::{Deployer, SaltWalker};
 use vanity::grind::{Hit, Matcher, Secret, Target};
-use vanity::layout::{Kind, Pattern};
+use vanity::layout::{Kind, LEN, Pattern};
 use vanity::quote::quote;
 use vanity::site::{self, Network};
-use vanity::words::{Grade, Tier, WordIndex};
+use vanity::words::{self, Grade, Tier, WordIndex};
 use vanity_fast::FastWalker;
 
 /// Keys per second of a laptop browser on the shipped build (docs/browser.md).
@@ -191,18 +191,11 @@ fn grind(
         ),
     };
     // Listed words still price the finds, but only the hunt's are reported.
-    let words = WordIndex::new(
-        kind,
-        site::words(),
-        site::MIN_LEN,
-        kind == Kind::Contract,
-        [u32::MAX; 3],
-    );
+    let words = WordIndex::new(kind, site::words(), kind == Kind::Contract, [u32::MAX; 3]);
     let target: Arc<dyn Matcher> = Arc::new(Target {
         words: Some(words),
         hunts: vec![(1, pattern)],
         scope: deployer.map(|d| (d, network.id)),
-        ..Default::default()
     });
     let found = Arc::new(AtomicUsize::new(0));
     let sink = {
@@ -282,31 +275,15 @@ fn quote_word(kind: Kind, word: &str, second: char, keys_per_sec: f64) -> Result
     Ok(())
 }
 
-/// The bits of each place the index puts a word (`words.rs`): right after
-/// the kind letter, from character 1, from character 2, and for `C` at the end.
-fn placements(kind: Kind, word: &str) -> Vec<u32> {
-    let w = word.as_bytes();
-    let len = w.len() as u32;
-    let mut bits = Vec::new();
-    if w[0] == kind.letter() && (b'A'..=b'D').contains(&w[1]) && w.len() > 4 {
-        bits.push(2 + 5 * (len - 2));
-    }
-    if (b'A'..=b'D').contains(&w[0]) {
-        bits.push(2 + 5 * (len - 1));
-    }
-    bits.push(5 * len);
-    if kind == Kind::Contract {
-        bits.push(5 * len);
-    }
-    bits
-}
-
 fn rates(kind: Kind, keys_per_sec: f64) {
     // Finds per minute by letters, then tier.
     let mut table = [[0f64; 3]; 21];
     for (word, grade) in site::words() {
         let Grade::Word(tier) = grade else { continue };
-        for bits in placements(kind, word) {
+        // The feed shows words at the end of a `C` only.
+        let end = (kind == Kind::Contract).then_some(LEN - word.len());
+        for start in words::starts(kind, word).chain(end) {
+            let bits = words::bits(start, word.len());
             let letters = (vanity::layout::letters(bits) as usize).min(20);
             table[letters][tier as usize] += 60.0 * keys_per_sec / 2f64.powi(bits as i32);
         }

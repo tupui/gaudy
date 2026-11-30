@@ -4,7 +4,7 @@
 //! malformed, and generates the constants below, so the page, the module and
 //! the CLI read the same values and the browser ships no TOML parser.
 //! [`NETWORK`] is the network of this build, from `GAUDY_NETWORK` (testnet
-//! unless set); a build for a network without `pay_to` fails.
+//! unless set).
 
 use crate::layout::Kind;
 use crate::pricing::Prices;
@@ -16,8 +16,8 @@ pub struct Network {
     pub passphrase: &'static str,
     /// `sha256(passphrase)`.
     pub id: [u8; 32],
-    /// Receives every price. `None` until the config sets it.
-    pub pay_to: Option<[u8; 32]>,
+    /// Receives every price.
+    pub pay_to: [u8; 32],
     /// Stellar RPC endpoints, tried in order.
     pub rpc: &'static [&'static str],
     pub horizon: &'static str,
@@ -31,7 +31,7 @@ pub struct Network {
 pub struct Feed {
     /// The fewest letters a word needs to show, by [`Tier`] order.
     pub bars: [u32; 3],
-    /// One find per window: the priciest.
+    /// One find per window: the highest tier, then the priciest.
     pub window_ms: u32,
     /// How long a word waits before it shows again.
     pub cooldown_secs: u32,
@@ -78,7 +78,7 @@ pub fn words() -> impl Iterator<Item = (&'static str, Grade)> {
 /// suffixes, which the salt kernel filters cheaply. Its words show in the
 /// feed from [`FEED`]'s bars.
 pub fn index(kind: Kind) -> WordIndex {
-    WordIndex::new(kind, words(), MIN_LEN, kind == Kind::Contract, FEED.bars)
+    WordIndex::new(kind, words(), kind == Kind::Contract, FEED.bars)
 }
 
 /// Whether `text` holds a denied word anywhere: such a pattern is never hunted.

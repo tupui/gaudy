@@ -8,9 +8,8 @@
 use crate::contract::{self, Deployer};
 use crate::key::VanityKey;
 use crate::layout::{self, Kind, LEN, Pattern};
-use crate::pricing::Prices;
-use crate::site;
-use crate::words::{Grade, Tier, WordIndex, WordSpan};
+use crate::site::{self, PRICES};
+use crate::words::{Tier, WordIndex, WordSpan};
 use zeroize::Zeroize;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -52,24 +51,13 @@ pub trait Matcher: Send + Sync {
 
 /// Words for the feed plus the patterns being hunted. A hunt's find always
 /// shows; a word's shows from its tier's bar, which the index holds.
+#[derive(Default)]
 pub struct Target {
     pub words: Option<WordIndex>,
     pub hunts: Vec<(u64, Pattern)>,
     /// Set for a contract grinder: salts for any other deployer or network
     /// fail [`verify`].
     pub scope: Option<(Deployer, [u8; 32])>,
-    pub prices: Prices,
-}
-
-impl Default for Target {
-    fn default() -> Self {
-        Self {
-            words: None,
-            hunts: Vec::new(),
-            scope: None,
-            prices: site::PRICES,
-        }
-    }
 }
 
 /// What an address is worth, and whether the feed shows it.
@@ -87,10 +75,10 @@ impl Target {
     /// word or nothing at all. Finds and quotes ([`crate::quote`]) both
     /// come here, so they always agree.
     pub fn appraise(&self, address: &[u8; LEN], hunt: Option<&Pattern>) -> Option<Appraisal> {
-        let words = self.words.as_ref().map(|w| w.find(address)).unwrap_or_default();
-        if words.iter().any(|s| s.grade == Grade::Denied) {
-            return None;
-        }
+        let words = match &self.words {
+            Some(words) => words.find(address)?,
+            None => Vec::new(),
+        };
         let mut best: Option<(i64, u32)> = None;
         let mut spans = Vec::new();
         if let Some(pattern) = hunt {
@@ -105,21 +93,15 @@ impl Target {
             {
                 return None;
             }
-            let tier = match self.words.as_ref().and_then(|w| w.grade_of(pattern)) {
-                Some(Grade::Denied) => return None,
-                Some(Grade::Word(tier)) => tier,
-                None => Tier::Plain,
-            };
-            let price = self
-                .prices
-                .price(layout::letters(pattern.bits()), pattern.anchored(), tier);
+            let tier = self.words.as_ref().map_or(Tier::Plain, |w| w.tier_of(pattern));
+            let price = PRICES.price(layout::letters(pattern.bits()), pattern.anchored(), tier);
             best = Some((price, pattern.bits()));
             spans.extend(pattern.spans().into_iter().map(|(start, len)| WordSpan {
                 start,
                 len,
                 word: String::from_utf8_lossy(&address[start..start + len]).into_owned(),
                 bits: pattern.bits(),
-                grade: Grade::Word(tier),
+                tier,
             }));
         }
         let mut shown = hunt.is_some();
@@ -127,10 +109,9 @@ impl Target {
         let mut head: Option<(i64, WordSpan)> = None;
         let mut tail: Option<(i64, WordSpan)> = None;
         for span in words {
-            let Grade::Word(tier) = span.grade else { continue };
             let letters = layout::letters(span.bits);
-            let price = self.prices.price(letters, span.start <= 1, tier);
-            shown |= self.words.as_ref().is_some_and(|w| w.shows(letters, tier));
+            let price = PRICES.price(letters, span.start <= 1, span.tier);
+            shown |= self.words.as_ref().is_some_and(|w| w.shows(letters, span.tier));
             best = best.max(Some((price, span.bits)));
             let region = if span.start + span.len == LEN {
                 &mut tail

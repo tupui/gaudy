@@ -30,7 +30,7 @@ use super::oracle::Oracle;
 use super::{eur_text, now, pay_to, rfc3339, unix};
 
 pub fn sync(network: &'static Network, books: &Books) -> Result<(), String> {
-    let pay_to = pay_to(network)?;
+    let pay_to = pay_to(network);
     let _lock = books.lock()?;
     let cursor = books.cursor(network.name, &pay_to)?.unwrap_or_else(|| Cursor {
         network: network.name.into(),

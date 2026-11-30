@@ -3,13 +3,12 @@
 //! Everything is checked here, so a bad config fails the build rather than a
 //! sale: amounts and multipliers, strkeys, the escrow key, and every word.
 //! Each word is kept in one list only, denied first, then the higher tier.
-//! `GAUDY_NETWORK` (testnet unless set) picks `site::NETWORK`; a build for a
-//! network without `pay_to` fails.
+//! `GAUDY_NETWORK` (testnet unless set) picks `site::NETWORK`.
 
 // The core's clippy.toml forbids I/O; reading the config is this script's job.
 #![allow(clippy::disallowed_methods)]
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::HashSet;
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::{env, fs};
@@ -27,7 +26,14 @@ struct Config {
     sale: Sale,
     seller: Seller,
     escrow: Escrow,
-    network: BTreeMap<String, Network>,
+    network: Networks,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Networks {
+    testnet: Network,
+    mainnet: Network,
 }
 
 #[derive(Deserialize)]
@@ -50,7 +56,6 @@ struct Tiers {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Words {
-    min_len: usize,
     legendary: String,
     cool: String,
     plain: String,
@@ -153,13 +158,12 @@ fn contract(text: &str, what: &str) -> [u8; 32] {
     }
 }
 
-/// A word list: one word per line, upper case, A–Z and 2–7. `min_len` bounds
-/// the listed tiers; the deny list may hold shorter words.
-fn read_list(root: &Path, file: &str, min_len: usize) -> Vec<String> {
+/// A word list, one word per line: the index keys four characters, and a
+/// word of any other length or alphabet could not sit in an address.
+fn read_list(root: &Path, file: &str) -> Vec<String> {
     let path = root.join(file);
     println!("cargo:rerun-if-changed={}", path.display());
     let text = fs::read_to_string(&path).unwrap_or_else(|e| fail(format!("{file}: {e}")));
-    let mut seen = HashSet::new();
     let mut words = Vec::new();
     for (n, line) in text.lines().enumerate() {
         let word = line.trim().to_ascii_uppercase();
@@ -169,15 +173,13 @@ fn read_list(root: &Path, file: &str, min_len: usize) -> Vec<String> {
         let ok = word
             .bytes()
             .all(|b| b.is_ascii_uppercase() || (b'2'..=b'7').contains(&b));
-        if !ok || word.len() < min_len || word.len() > 20 {
+        if !ok || word.len() < 4 || word.len() > 20 {
             fail(format!(
-                "{file}:{}: '{word}' is not {min_len}–20 characters of A–Z and 2–7",
+                "{file}:{}: '{word}' is not 4–20 characters of A–Z and 2–7",
                 n + 1
             ));
         }
-        if seen.insert(word.clone()) {
-            words.push(word);
-        }
+        words.push(word);
     }
     words
 }
@@ -224,23 +226,13 @@ fn main() {
     let top = thousandths(&config.price.top, "price.top");
 
     // Words: deny first, then the higher tier keeps a word listed twice.
-    let w = &config.words;
-    if w.min_len < 4 {
-        fail("words.min_len is at least 4: the index keys four characters");
-    }
-    let deny = read_list(&root, &w.deny, 3);
-    let mut taken: HashSet<String> = deny.iter().cloned().collect();
-    let mut tier = |file: &str| {
-        let list: Vec<String> = read_list(&root, file, w.min_len)
-            .into_iter()
-            .filter(|word| !taken.contains(word))
-            .collect();
-        taken.extend(list.iter().cloned());
-        list
+    let mut taken = HashSet::new();
+    let mut list = |file: &str| -> Vec<String> {
+        let words = read_list(&root, file);
+        words.into_iter().filter(|word| taken.insert(word.clone())).collect()
     };
-    let legendary = tier(&w.legendary);
-    let cool = tier(&w.cool);
-    let plain = tier(&w.plain);
+    let w = &config.words;
+    let (deny, legendary, cool, plain) = (list(&w.deny), list(&w.legendary), list(&w.cool), list(&w.plain));
 
     // Sale and seller.
     let vat = fixed(&config.sale.vat_rate, 2, "sale.vat_rate");
@@ -266,11 +258,10 @@ fn main() {
         .filter(|network| !network.is_empty())
         .unwrap_or_else(|| "testnet".into());
     let mut out = String::new();
-    for name in ["testnet", "mainnet"] {
-        let n = config
-            .network
-            .get(name)
-            .unwrap_or_else(|| fail(format!("[network.{name}] is missing")));
+    for (name, n) in [
+        ("testnet", &config.network.testnet),
+        ("mainnet", &config.network.mainnet),
+    ] {
         if n.rpc.is_empty()
             || n.rpc
                 .iter()
@@ -281,10 +272,7 @@ fn main() {
                 "network.{name}: rpc, horizon and explorer are https URLs, at least one rpc"
             ));
         }
-        let pay_to = (!n.pay_to.is_empty()).then(|| account(&n.pay_to, "pay_to"));
-        if name == selected && pay_to.is_none() {
-            fail(format!("GAUDY_NETWORK={name} but network.{name}.pay_to is not set"));
-        }
+        let pay_to = account(&n.pay_to, "pay_to");
         let id: [u8; 32] = Sha256::digest(n.passphrase.as_bytes()).into();
         writeln!(
             out,
@@ -334,7 +322,6 @@ fn main() {
     )
     .unwrap();
     writeln!(out, "pub const ESCROW_KEY: [u8; 32] = {escrow:?};").unwrap();
-    writeln!(out, "pub const MIN_LEN: usize = {};", w.min_len).unwrap();
     // One string per list, a word per line: far smaller in the WASM module
     // than an array of string slices.
     for (name, list) in [

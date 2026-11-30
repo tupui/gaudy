@@ -5,7 +5,7 @@
 export function lost(gaudy, { status, result }) {
   if (status === 'EXPIRED') return { status: 'expired' };
   try {
-    return { status: gaudy.outcome(result).taken ? 'taken' : 'failed' };
+    return { status: gaudy.outcome(result) === 'taken' ? 'taken' : 'failed' };
   } catch {
     // A refusal without a readable reason is a refusal.
     return { status: 'failed' };

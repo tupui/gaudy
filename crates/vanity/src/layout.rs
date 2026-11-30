@@ -62,16 +62,10 @@ const CRC_TABLE: [u16; 256] = {
     table
 };
 
-/// CRC16-XModem, as strkey uses it.
-pub fn crc16(data: &[u8]) -> u16 {
-    data.iter()
-        .fold(0u16, |crc, &b| (crc << 8) ^ CRC_TABLE[((crc >> 8) as u8 ^ b) as usize])
-}
-
-/// `CRC_AT[i][b]`: what payload byte `i` set to `b` adds to the checksum.
-/// The CRC starts at zero, so it is linear: the checksum of an address is
-/// that of its version byte followed by zeros, XORed with one entry per
-/// payload byte. The 32 lookups are independent, where [`crc16`] chains them.
+/// `CRC_AT[i][b]`: what payload byte `i` set to `b` adds to the checksum,
+/// CRC16-XModem. It starts at zero, so it is linear: the checksum of an
+/// address is that of its version byte followed by zeros, XORed with one
+/// entry per payload byte. The 32 lookups do not depend on each other.
 static CRC_AT: [[u16; 256]; 32] = {
     let mut table = [[0u16; 256]; 32];
     let mut b = 0;
@@ -100,7 +94,7 @@ const fn crc_of_version(kind: Kind) -> u16 {
     crc
 }
 
-/// [`crc16`] of `version ‖ payload`, the strkey checksum, by table.
+/// The strkey checksum: CRC16-XModem of `version ‖ payload`.
 #[inline(always)]
 pub fn checksum(kind: Kind, payload: &[u8; 32]) -> u16 {
     let base = match kind {
@@ -113,19 +107,12 @@ pub fn checksum(kind: Kind, payload: &[u8; 32]) -> u16 {
         .fold(base, |crc, (&b, table)| crc ^ table[b as usize])
 }
 
-/// The 35 raw bytes behind an address.
-pub fn raw(kind: Kind, payload: &[u8; 32]) -> [u8; 35] {
+/// The 56 characters of an address, as ASCII bytes.
+pub fn encode(kind: Kind, payload: &[u8; 32]) -> [u8; LEN] {
     let mut raw = [0u8; 35];
     raw[0] = kind.version();
     raw[1..33].copy_from_slice(payload);
-    let crc = crc16(&raw[..33]);
-    raw[33..35].copy_from_slice(&crc.to_le_bytes());
-    raw
-}
-
-/// The 56 characters of an address, as ASCII bytes.
-pub fn encode(kind: Kind, payload: &[u8; 32]) -> [u8; LEN] {
-    let raw = raw(kind, payload);
+    raw[33..].copy_from_slice(&checksum(kind, payload).to_le_bytes());
     let mut out = [0u8; LEN];
     let (mut acc, mut bits, mut o) = (0u64, 0u32, 0usize);
     for &b in &raw {
@@ -154,7 +141,7 @@ pub fn decode(address: &str) -> Option<(Kind, [u8; 32])> {
 }
 
 /// The first 64 bits of the address bit stream: version byte and the first
-/// seven payload bytes. Characters 0–11 are read from it with [`head_char`].
+/// seven payload bytes, which hold characters 0–11.
 #[inline(always)]
 pub fn head(kind: Kind, payload: &[u8; 32]) -> u64 {
     let mut bytes = [0u8; 8];
@@ -220,15 +207,8 @@ pub fn account_checksums() -> impl Iterator<Item = u32> {
     })
 }
 
-/// The 20-bit key of four address characters, as [`tail`] and the word index
-/// build it. `None` if one is outside the alphabet.
-pub fn key4(chars: &[u8]) -> Option<u32> {
-    chars[..4]
-        .iter()
-        .try_fold(0u32, |k, &c| Some(k << 5 | u32::from(index(c)?)))
-}
-
-/// The key of up to six alphabet characters, five bits each.
+/// The key of up to six alphabet characters, five bits each, the first
+/// highest, as [`tail`] and the word index build it.
 pub(crate) fn key(chars: &[u8]) -> u32 {
     chars
         .iter()
@@ -241,12 +221,6 @@ pub(crate) fn key(chars: &[u8]) -> u32 {
 /// with character 1 counted as a full letter.
 pub const fn letters(bits: u32) -> u32 {
     bits.div_ceil(5)
-}
-
-/// Character `c` (0–11) of the address as an alphabet index, from its head.
-#[inline(always)]
-pub const fn head_char(head: u64, c: usize) -> u8 {
-    ((head >> (59 - 5 * c)) & 31) as u8
 }
 
 fn index(ch: u8) -> Option<u8> {
@@ -470,16 +444,6 @@ mod tests {
     }
 
     #[test]
-    fn head_chars_match_encoding() {
-        let payload: [u8; 32] = core::array::from_fn(|i| (i as u8).wrapping_mul(37) ^ 0xa5);
-        let address = encode(Kind::Account, &payload);
-        let h = head(Kind::Account, &payload);
-        for c in 0..12 {
-            assert_eq!(ALPHABET[head_char(h, c) as usize], address[c]);
-        }
-    }
-
-    #[test]
     fn pattern_rules() {
         assert_eq!(Pattern::new(Kind::Account, "GXX", ""), Err(PatternError::BadSecond));
         assert_eq!(Pattern::new(Kind::Account, "CA", ""), Err(PatternError::BadStart('G')));
@@ -512,7 +476,7 @@ mod tests {
             let mut payload: [u8; 32] = core::array::from_fn(|i| seed.wrapping_mul(29) ^ (i as u8).wrapping_mul(11));
             for kind in [Kind::Account, Kind::Contract] {
                 let address = encode(kind, &payload);
-                assert_eq!(Some(tail(kind, &payload)), key4(&address[LEN - 4..]));
+                assert_eq!(tail(kind, &payload), key(&address[LEN - 4..]));
                 let pattern = Pattern::new(kind, "", std::str::from_utf8(&address[LEN - 3..]).unwrap()).unwrap();
                 assert!(pattern.tail(tail(kind, &payload)));
             }

@@ -102,7 +102,7 @@ pub fn run(network: &'static Network, dir: &Path, command: Command) -> Result<()
         Command::Receipt { hash } => report::receipt(network, &books, &hash),
         Command::Void { hash, reason } => {
             let _lock = books.lock()?;
-            books.cursor(network.name, &pay_to(network)?)?;
+            books.cursor(network.name, &pay_to(network))?;
             let sale = books.void(&hash, &reason, &rfc3339(now())?)?;
             println!(
                 "void  {} {} {} XLM: {}",
@@ -117,11 +117,8 @@ pub fn run(network: &'static Network, dir: &Path, command: Command) -> Result<()
 }
 
 /// The network's `PAY_TO` as a `G` address.
-fn pay_to(network: &Network) -> Result<String, String> {
-    let key = network
-        .pay_to
-        .ok_or_else(|| format!("config/gaudy.toml sets no pay_to for {}", network.name))?;
-    Ok(encode_string(Kind::Account, &key))
+fn pay_to(network: &Network) -> String {
+    encode_string(Kind::Account, &network.pay_to)
 }
 
 /// Unix seconds now.

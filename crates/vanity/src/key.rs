@@ -1,7 +1,7 @@
 //! A vanity account key: a raw scalar walked by the grinder, not a seed.
 //!
-//! It can't be exported as an `S…` secret and never needs to be: it signs
-//! the one handover transaction, then it is dropped.
+//! It can't be exported as an `S…` secret and never needs to be: it only
+//! signs sales of its own account, until one lands.
 
 use curve25519_dalek::{edwards::EdwardsPoint, scalar::Scalar};
 use ed25519_dalek::{
@@ -12,17 +12,16 @@ use sha2::Sha512;
 use thiserror::Error;
 use zeroize::Zeroize;
 
-use crate::layout::{self, Kind};
 use crate::random::{self, RandomError};
 
-#[derive(Debug, Error)]
+#[derive(Debug, Error, PartialEq, Eq)]
 pub enum KeyError {
     #[error("the scalar does not match the public key")]
     Mismatch,
     #[error("signature check failed")]
     Signature,
     #[error(transparent)]
-    Random(RandomError),
+    Random(#[from] RandomError),
 }
 
 /// Compressed public key of `scalar·B`.
@@ -33,7 +32,7 @@ pub fn public_of(scalar: &Scalar) -> [u8; 32] {
 /// A uniformly random scalar from the OS.
 pub fn random_scalar() -> Result<Scalar, KeyError> {
     let mut wide = [0u8; 64];
-    random::fill(&mut wide).map_err(KeyError::Random)?;
+    random::fill(&mut wide)?;
     let scalar = Scalar::from_bytes_mod_order_wide(&wide);
     wide.zeroize();
     Ok(scalar)
@@ -49,7 +48,7 @@ impl VanityKey {
     /// A key for `scalar`, with a fresh secret nonce prefix.
     pub fn new(scalar: Scalar) -> Result<Self, KeyError> {
         let mut hash_prefix = [0u8; 32];
-        random::fill(&mut hash_prefix).map_err(KeyError::Random)?;
+        random::fill(&mut hash_prefix)?;
         Ok(Self {
             scalar,
             hash_prefix,
@@ -59,10 +58,6 @@ impl VanityKey {
 
     pub fn public(&self) -> [u8; 32] {
         self.public
-    }
-
-    pub fn address(&self) -> String {
-        layout::encode_string(Kind::Account, &self.public)
     }
 
     /// Ed25519 signature of `message`.
@@ -110,7 +105,6 @@ mod tests {
             verifying
                 .verify(message.as_bytes(), &Signature::from_bytes(&signature))
                 .unwrap();
-            assert!(key.address().starts_with('G'));
         }
     }
 

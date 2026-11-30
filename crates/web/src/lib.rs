@@ -12,13 +12,18 @@
 //!   [`oracle_call`], [`price_data`], [`outcome`]: the XDR the page sends to
 //!   RPC and reads back;
 //! - [`Rate`], [`receipt`]: the numbers of a receipt;
-//! - [`build`], and with the `bench` feature `Bench`: the speed bench.
+//!
+//! The `bench` feature adds the exports of `bench`, for the speed bench and
+//! the checks of `make wasm-check`. The page ships without it.
 //!
 //! Bytes cross as `Uint8Array`, addresses as strkeys, amounts in stroops as
 //! numbers (exact below 2^53, far above any price) and sequence numbers as
 //! `BigInt`. A refusal is an `Error` whose `name` says which: `input`,
 //! `pattern`, `denied`, `gone`, `mismatch`, `price`, `deal`, `badsig`,
-//! `escrow`, `failed`, `xdr` or `config`.
+//! `escrow`, `failed`, `xdr`, `gpu` or `config`.
+
+#[cfg(feature = "bench")]
+mod bench;
 
 use std::cell::OnceCell;
 
@@ -26,8 +31,6 @@ use js_sys::{Array, Object, Reflect, Uint8Array, Uint32Array};
 use vanity::amount;
 use vanity::contract::{Deployer, SaltWalker};
 use vanity::engine::{self, Buyer, Engine as Core, EngineError, Find};
-#[cfg(feature = "bench")]
-use vanity::g_ref::RefWalker;
 use vanity::gate::{self, GateError};
 use vanity::grind::{Target, Walker};
 use vanity::layout::{self, Kind};
@@ -36,11 +39,8 @@ use vanity::rate::{self, RateSource};
 use vanity::receipt::Receipt;
 use vanity::sale::{self, Built, SaleError};
 use vanity::site;
-#[cfg(not(feature = "bench"))]
-use vanity::words::{Grade, Tier};
-#[cfg(feature = "bench")]
-use vanity::words::{Grade, Tier, WordIndex};
-use vanity::xdr::{self, OracleAsset, Outcome, XdrError};
+use vanity::words::Tier;
+use vanity::xdr::{self, Outcome, XdrError};
 use vanity_fast::FastWalker;
 use vanity_fast::gpu::{self, GpuWalker, Probe};
 use wasm_bindgen::prelude::*;
@@ -93,7 +93,7 @@ fn engine_error(e: EngineError) -> JsValue {
         EngineError::Denied => "denied",
         EngineError::Pattern(_) => "pattern",
         EngineError::Sale(e) => return sale_error(*e),
-        EngineError::NoPayee | EngineError::Key(_) => "config",
+        EngineError::Key(_) => "config",
     };
     fail(name, e)
 }
@@ -152,7 +152,7 @@ pub fn site() -> Object {
     object(&[
         ("network", n.name.into()),
         ("passphrase", n.passphrase.into()),
-        ("payTo", n.pay_to.map(|k| g(&k)).into()),
+        ("payTo", g(&n.pay_to).into()),
         (
             "rpc",
             n.rpc.iter().map(|s| JsValue::from_str(s)).collect::<Array>().into(),
@@ -244,15 +244,11 @@ fn find(f: Find) -> JsValue {
         .spans
         .iter()
         .map(|s| {
-            let tier = match s.grade {
-                Grade::Word(t) => tier(t),
-                Grade::Denied => "denied",
-            };
             JsValue::from(object(&[
                 ("start", (s.start as u32).into()),
                 ("len", (s.len as u32).into()),
                 ("word", s.word.as_str().into()),
-                ("tier", tier.into()),
+                ("tier", tier(s.tier).into()),
             ]))
         })
         .collect();
@@ -505,15 +501,7 @@ pub fn finalize_account(
     let signature: [u8; 64] = vanity_signature
         .try_into()
         .map_err(|_| input("a signature is 64 bytes"))?;
-    engine::finalize_account(
-        &site::NETWORK,
-        tx,
-        &account(wallet)?,
-        signed,
-        &account(vanity)?,
-        &signature,
-    )
-    .map_err(engine_error)
+    engine::finalize_account(tx, &account(wallet)?, signed, &account(vanity)?, &signature).map_err(engine_error)
 }
 
 /// Refuses a signed envelope unless it is exactly `tx` signed by `wallet`.
@@ -572,13 +560,12 @@ pub fn base_reserve(header: &[u8]) -> Result<u32, JsValue> {
 #[wasm_bindgen(js_name = oracleCall)]
 pub fn oracle_call(which: &str, at: Option<f64>) -> Result<Vec<u8>, JsValue> {
     let n = &site::NETWORK;
-    let source = n.pay_to.ok_or_else(|| fail("config", "this build has no PAY_TO"))?;
     let (oracle, symbol) = match which {
         "xlm" => (n.oracle_xlm, "XLM"),
         "fx" => (n.oracle_fx, "EUR"),
         other => return Err(input(format!("oracle is xlm or fx, not {other}"))),
     };
-    xdr::oracle_call(&source, &oracle, OracleAsset::Other(symbol), at.map(|t| t as u64)).map_err(xdr_error)
+    Ok(xdr::oracle_call(&n.pay_to, &oracle, symbol, at.map(|t| t as u64)))
 }
 
 /// A simulated oracle answer: `null`, or `{price, timestamp}` with the price
@@ -595,20 +582,16 @@ pub fn price_data(retval: &[u8]) -> Result<JsValue, JsValue> {
     })
 }
 
-/// A sale's result: `{ok, taken, code}`. `taken` means the account already
-/// exists, and nothing moved.
+/// What a sale's result says: `success`, `taken` (the account exists
+/// already, and nothing moved) or `failed`.
 #[wasm_bindgen]
-pub fn outcome(result: &[u8]) -> Result<Object, JsValue> {
-    let outcome = xdr::outcome(result).map_err(xdr_error)?;
-    let (ok, code) = match &outcome {
-        Outcome::Success { .. } => (true, 0),
-        Outcome::Failed { code, .. } => (false, *code),
+pub fn outcome(result: &[u8]) -> Result<String, JsValue> {
+    let outcome = match xdr::outcome(result).map_err(xdr_error)? {
+        Outcome::Success => "success",
+        Outcome::Taken => "taken",
+        Outcome::Failed => "failed",
     };
-    Ok(object(&[
-        ("ok", ok.into()),
-        ("taken", outcome.account_exists().into()),
-        ("code", code.into()),
-    ]))
+    Ok(outcome.into())
 }
 
 /// An XLM/EUR rate with its source and time.
@@ -663,129 +646,4 @@ pub fn receipt(price: f64, rate: Option<Rate>) -> Object {
         ("vatRate", r.vat_rate.text().into()),
         ("eur", eur),
     ])
-}
-
-#[cfg(feature = "bench")]
-const BENCH_DEPLOYER: &str = "GAAZI4TCR3TY5OJHCTJC2A4QSY6CJWJH5IAJTGKIN2ER7LBNVKOCCWN7";
-
-/// One kernel on one word index, run batch by batch, for the speed bench.
-#[cfg(feature = "bench")]
-#[wasm_bindgen]
-pub struct Bench {
-    walker: Box<dyn Walker>,
-    target: Target,
-    hits: Vec<vanity::grind::Hit>,
-    found: u32,
-}
-
-#[cfg(feature = "bench")]
-#[wasm_bindgen]
-impl Bench {
-    /// `kernel` is `fast`, `ref` (both `G`) or `salt` (`C`). `index` is
-    /// `none` (the pure kernel), `words` (the legendary, cool and deny lists)
-    /// or `full` (every list, the plain one too).
-    #[wasm_bindgen(constructor)]
-    pub fn new(kernel: &str, index: &str) -> Result<Bench, JsValue> {
-        let kind = if kernel == "salt" {
-            Kind::Contract
-        } else {
-            Kind::Account
-        };
-        let walker: Box<dyn Walker> = match kernel {
-            "fast" => Box::new(FastWalker::new(vanity_fast::HALF_BATCH)),
-            "ref" => Box::new(RefWalker::new(1024)),
-            "salt" => {
-                let deployer = Deployer::parse(BENCH_DEPLOYER).ok_or_else(|| input("bad deployer"))?;
-                Box::new(SaltWalker::new(site::TESTNET.id, deployer, 1024))
-            }
-            other => return Err(input(format!("unknown kernel {other}"))),
-        };
-        let words = match index {
-            "none" => None,
-            "words" => {
-                let listed = site::words().filter(|(_, grade)| *grade != Grade::Word(Tier::Plain));
-                Some(WordIndex::new(
-                    kind,
-                    listed,
-                    site::MIN_LEN,
-                    kind == Kind::Contract,
-                    site::FEED.bars,
-                ))
-            }
-            "full" => Some(site::index(kind)),
-            other => return Err(input(format!("unknown index {other}"))),
-        };
-        Ok(Bench {
-            walker,
-            target: Target {
-                words,
-                ..Default::default()
-            },
-            hits: Vec::new(),
-            found: 0,
-        })
-    }
-
-    /// Runs `batches` batches and returns how many candidates were tried.
-    pub fn run(&mut self, batches: u32) -> f64 {
-        let mut tried = 0u64;
-        for _ in 0..batches {
-            tried += self.walker.batch(&self.target, &mut self.hits);
-            self.found += self.hits.len() as u32;
-            self.hits.clear();
-        }
-        tried as f64
-    }
-
-    /// Hits reported so far.
-    pub fn found(&self) -> u32 {
-        self.found
-    }
-}
-
-/// The kernels' arithmetic in this very build: `batches` batches of
-/// `kernel` (`fast` or `salt`) hunting `pattern`, every hit re-derived the
-/// slow way. Returns `[tried, hits, failed]`: a kernel that misses keys
-/// shows in its hits, which the odds give.
-#[cfg(feature = "bench")]
-#[wasm_bindgen(js_name = checkKernel)]
-pub fn check_kernel(kernel: &str, prefix: &str, suffix: &str, batches: u32) -> Result<Vec<f64>, JsValue> {
-    let (kind, mut walker): (Kind, Box<dyn Walker>) = match kernel {
-        "fast" => (Kind::Account, Box::new(FastWalker::new(vanity_fast::HALF_BATCH))),
-        "salt" => {
-            let deployer = Deployer::parse(BENCH_DEPLOYER).ok_or_else(|| input("bad deployer"))?;
-            (
-                Kind::Contract,
-                Box::new(SaltWalker::new(site::TESTNET.id, deployer, 1024)),
-            )
-        }
-        other => return Err(input(format!("unknown kernel {other}"))),
-    };
-    let pattern = vanity::layout::Pattern::new(kind, prefix, suffix).map_err(|e| input(e.to_string()))?;
-    let target = Target {
-        hunts: vec![(1, pattern)],
-        ..Default::default()
-    };
-    let (mut hits, mut tried, mut total, mut failed) = (Vec::new(), 0, 0, 0);
-    for _ in 0..batches {
-        tried += walker.batch(&target, &mut hits);
-        total += hits.len();
-        failed += hits
-            .drain(..)
-            .filter(|hit| !vanity::grind::verify(hit, &target))
-            .count();
-    }
-    Ok(vec![tried as f64, total as f64, failed as f64])
-}
-
-/// How this module was built: the field limbs, and `+simd` with SIMD128.
-#[wasm_bindgen]
-pub fn build() -> String {
-    let field = if cfg!(feature = "field32") {
-        "field32"
-    } else {
-        "field64"
-    };
-    let simd = if cfg!(target_feature = "simd128") { "+simd" } else { "" };
-    format!("{field}{simd}")
 }

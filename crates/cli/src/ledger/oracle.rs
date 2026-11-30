@@ -15,7 +15,7 @@ use std::time::{Duration, Instant};
 
 use vanity::rate::Rate;
 use vanity::site::Network;
-use vanity::xdr::{self, OracleAsset};
+use vanity::xdr;
 
 use super::http::Http;
 use super::rpc::Rpc;
@@ -76,10 +76,8 @@ impl<'a> Oracle<'a> {
     }
 
     /// One oracle's `price(Other(symbol), t)`, simulated from `PAY_TO`.
-    fn price(&mut self, oracle: [u8; 32], symbol: &str, t: u64) -> Result<Option<(i128, u64)>, String> {
-        let source = self.network.pay_to.ok_or("this network has no PAY_TO")?;
-        let envelope =
-            xdr::oracle_call(&source, &oracle, OracleAsset::Other(symbol), Some(t)).map_err(|e| e.to_string())?;
+    fn price(&mut self, oracle: [u8; 32], symbol: &'static str, t: u64) -> Result<Option<(i128, u64)>, String> {
+        let envelope = xdr::oracle_call(&self.network.pay_to, &oracle, symbol, Some(t));
         match self.rpc.simulate(&envelope)? {
             None => Ok(None),
             Some(retval) => xdr::price_data(&retval).map_err(|e| format!("{symbol} price: {e}")),

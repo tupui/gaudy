@@ -18,7 +18,6 @@ cool = "1.5"
 plain = "1"        # custom strings count as plain
 
 [words]
-min_len = 4
 legendary = "words/legendary.txt"
 cool = "words/cool.txt"
 plain = "words/plain.txt"
