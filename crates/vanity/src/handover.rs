@@ -5,7 +5,8 @@
 //! A `G` sale is one atomic transaction, its source the buyer's wallet:
 //! 1. `Payment(wallet → payee, price)`, our fee;
 //! 2. `CreateAccount(vanity, starting balance)`, funded by the wallet itself;
-//! 3. `SetOptions(source = vanity, signer = wallet weight 1, master weight 0)`.
+//! 3. `SetOptions(source = vanity, signer = wallet weight 1, master weight 0,
+//!    thresholds 1)`.
 //!
 //! It all happens or nothing does. `CreateAccount` fails on an existing
 //! account, which makes it the final "not activated" check. We send no XLM
@@ -198,9 +199,9 @@ pub fn account_offer(network_id: &[u8; 32], deal: &AccountDeal) -> Result<Offer,
                 clear_flags: None,
                 set_flags: None,
                 master_weight: Some(0),
-                low_threshold: None,
-                med_threshold: None,
-                high_threshold: None,
+                low_threshold: Some(1),
+                med_threshold: Some(1),
+                high_threshold: Some(1),
                 home_domain: None,
                 signer: Some(XdrSigner {
                     key: SignerKey::Ed25519(Uint256(deal.wallet)),

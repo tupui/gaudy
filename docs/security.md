@@ -7,9 +7,11 @@ It has not been audited.
 ## Guarantees of the design
 
 **The key is of no use after the sale.** After an account sale, the vanity key has a
-weight of 0 on the account and the wallet is its only signer. This happens in
-the same transaction as the payment. Hence the vanity key can do nothing with
-the account once it is sold, whether we keep it or not.
+weight of 0 on the account, every threshold is 1 and the wallet is its only
+signer. This happens in the same transaction as the payment. Hence the vanity
+key can do nothing with the account once it is sold, whether we keep it or not,
+as long as the account exists. If the buyer merges it away and the address is
+created again, the new account starts with its master key at weight 1.
 
 **No payment without delivery.** The payment, the account creation and
 the signer change are the operations of one transaction. Either all of them

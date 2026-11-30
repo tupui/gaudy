@@ -1,7 +1,7 @@
 // The sale end to end on testnet, through the browser module and the page's
 // own network and sale code, with a throwaway friendbot wallet:
 // - a G account bought at its price: PAY_TO credited, the wallet its only
-//   signer, master weight 0, the memo naming the account;
+//   signer, master weight 0, thresholds 1, the memo naming the account;
 // - the same account offered again: TAKEN, nothing moves;
 // - a C address bought: its salt, from the buyer's deployer, gives the
 //   address (checked with stellar-sdk, not our code);
@@ -84,6 +84,8 @@ const account = await horizon.loadAccount(g.address);
 check(account.signers.length === 2, 'the account has its master key and the wallet as signers');
 check(account.signers.find((s) => s.key === g.address)?.weight === 0, 'master weight 0');
 check(account.signers.find((s) => s.key === wallet)?.weight === 1, 'the wallet signs with weight 1');
+const { low_threshold, med_threshold, high_threshold } = account.thresholds;
+check([low_threshold, med_threshold, high_threshold].every((t) => t === 1), 'the thresholds are 1, which weight 0 never meets');
 const gTx = await horizon.transactions().transaction(bought.hash!).call();
 check(gTx.memo_type === 'hash' && Buffer.from(gTx.memo!, 'base64').equals(StrKey.decodeEd25519PublicKey(g.address)), 'the memo names the account');
 check(await paidTo(bought.hash!, g.price), 'PAY_TO received the price');

@@ -43,10 +43,11 @@ test('buy a G account', async ({ page }) => {
   await consentAndBuy(page);
   await expect(page.locator('#stamp')).toHaveText('YOURS', { timeout: 30_000 });
 
-  // On chain: the wallet is the only signer, with weight 1; the master key weighs 0.
+  // On chain: the wallet is the only signer, with weight 1; the master key weighs 0, below every threshold.
   const account = await horizon(`/accounts/${address}`);
   expect(account.signers.filter((s: any) => s.weight > 0)).toEqual([expect.objectContaining({ key: buyer.address, weight: 1 })]);
   expect(account.signers.find((s: any) => s.key === address)?.weight).toBe(0);
+  expect(account.thresholds).toEqual({ low_threshold: 1, med_threshold: 1, high_threshold: 1 });
 
   // PAY_TO was paid the price shown, in the transaction YOURS links to.
   const tx = (await page.locator('#yours a[href*="/tx/"]').getAttribute('href'))!.split('/tx/')[1];

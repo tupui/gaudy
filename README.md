@@ -17,8 +17,8 @@ made of three operations:
 
 1. the wallet pays the price to our payment address, `PAY_TO`,
 2. the wallet creates the vanity account with its own starting balance,
-3. the vanity account adds the wallet as its only signer and sets its own
-   master weight to 0.
+3. the vanity account adds the wallet as its only signer, and sets its own
+   master weight to 0 and its thresholds to 1.
 
 The three operations succeed together or fail together. Hence the buyer never
 pays for an account they do not get. The module builds this transaction

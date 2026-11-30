@@ -6,8 +6,8 @@
 //!
 //! - A `G` sale, its source the wallet: `Payment(wallet → payee, price)`,
 //!   `CreateAccount(vanity, starting balance)`, then `SetOptions` with the
-//!   vanity account as source, adding the wallet as signer of weight 1 and
-//!   setting the master weight to 0.
+//!   vanity account as source, adding the wallet as signer of weight 1,
+//!   setting the master weight to 0 and the three thresholds to 1.
 //! - A `C` sale: one `Payment(wallet → payee, price)`.
 //!
 //! Both carry a hash memo, the 32 bytes of the address bought, and expire at
@@ -205,9 +205,14 @@ pub fn account(network_id: &[u8; 32], sale: &AccountSale) -> Result<Built, SaleE
             .u32(0) // setFlags
             .u32(1)
             .u32(0) // masterWeight 0
-            .u32(0) // lowThreshold
-            .u32(0) // medThreshold
-            .u32(0) // highThreshold
+            // Thresholds of 1. At 0 the network already refuses the master key,
+            // but a SEP-10 login that sums weights would accept it: 0 meets 0.
+            .u32(1)
+            .u32(1) // lowThreshold 1
+            .u32(1)
+            .u32(1) // medThreshold 1
+            .u32(1)
+            .u32(1) // highThreshold 1
             .u32(0) // homeDomain
             .u32(1) // signer: the wallet, weight 1
             .u32(KEY_TYPE_ED25519)

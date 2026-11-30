@@ -2,7 +2,7 @@
 
 GAUDY sells vanity Stellar addresses as a live drop. The site is static: the visitor's browser grinds keys in Web Workers, prices what it finds, builds the sale and checks the payment, all in a WebAssembly module compiled from this repository. There is no server of ours. A buyer pauses the feed or hunts a word, connects a wallet, ticks the consent and presses BUY NOW.
 
-- **`G…`**: one atomic transaction from the buyer's wallet. It pays the price to `PAY_TO`, creates the vanity account with the wallet's own XLM, and makes the wallet the account's only signer, with the found key's weight at 0. The module signs that transaction only; no key ever leaves it.
+- **`G…`**: one atomic transaction from the buyer's wallet. It pays the price to `PAY_TO`, creates the vanity account with the wallet's own XLM, and makes the wallet the account's only signer, with the found key's weight at 0 and the thresholds at 1. The module signs that transaction only; no key ever leaves it.
 - **`C…`**: salts for the buyer's own deployer. The salt stays sealed until the payment that names the contract succeeds.
 
 ## Layout

@@ -29,7 +29,12 @@ It is made of three operations:
 2. `CreateAccount` of the vanity address, funded by the wallet with its
    starting balance,
 3. `SetOptions` on the vanity account, which adds the wallet as a signer of
-   weight 1 and sets the master weight to 0.
+   weight 1, sets the master weight to 0 and the three thresholds to 1.
+
+Stellar cannot remove a master key: a weight of 0 is what disables it. The
+network then refuses its signature whatever the thresholds. Software that
+checks signatures itself may not: at a threshold of 0, the SEP-10 check of
+stellar-sdk accepts a login signed by a key of weight 0. At 1 it refuses it.
 
 The three operations succeed together or fail together. `CreateAccount` fails
 on an account that already exists, which makes it the last check that the
