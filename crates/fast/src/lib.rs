@@ -36,6 +36,7 @@
 //! candidate's scalar or its negation ([`key_of`]).
 
 mod field;
+pub mod gpu;
 mod quad;
 
 use curve25519_dalek::{edwards::EdwardsPoint, scalar::Scalar};
@@ -68,6 +69,16 @@ struct Center {
     y: Tight,
     /// `1 / k`, with `k = d·(1 - y²)`.
     inv_k: Tight,
+}
+
+impl Center {
+    /// `κ`, and what a table point's `y` and `w` are multiplied by.
+    fn constants(&self, d: &Tight) -> [Tight; 3] {
+        let kappa = field::mul_t(&one_plus_dy2(&self.y, d), &self.inv_k);
+        let one_plus_d = field::carry(&field::add(&ONE, d));
+        let ay = field::mul_t(&field::mul_t(&one_plus_d, &self.y), &self.inv_k);
+        [kappa, ay, field::mul_t(&self.x, &kappa)]
+    }
 }
 
 /// A candidate that passed the filter: its offset from the center, its `y`
@@ -119,14 +130,14 @@ fn one_plus_dy2(y: &Tight, d: &Tight) -> Tight {
     field::carry(&field::add(&ONE, &field::mul_t(d, &field::sqr(y))))
 }
 
-/// `j·B` for `j = 1..=n`, affine: `B` added in extended coordinates (Hisil
-/// et al., `madd-2008-hwcd-3`), then every `Z` inverted in one batch.
-fn table(n: usize, d: &Tight) -> Vec<(Tight, Tight)> {
-    let (bx, by) = point_of(&Scalar::ONE);
-    let (ymx, ypx) = (field::sub(&by, &bx), field::add(&by, &bx));
-    let t2d = field::relax(&field::mul_t(&field::carry(&field::add(d, d)), &field::mul_t(&bx, &by)));
-    let (mut x, mut y, mut z) = (bx, by, ONE);
-    let mut t = field::mul_t(&bx, &by);
+/// `start + i·step` for `i < n`, as `(X, Y, Z)`: `step` added in extended
+/// coordinates (Hisil et al., `madd-2008-hwcd-3`), a complete law here.
+fn walk(start: (Tight, Tight), step: (Tight, Tight), n: usize, d: &Tight) -> Vec<(Tight, Tight, Tight)> {
+    let (sx, sy) = step;
+    let (ymx, ypx) = (field::sub(&sy, &sx), field::add(&sy, &sx));
+    let t2d = field::relax(&field::mul_t(&field::carry(&field::add(d, d)), &field::mul_t(&sx, &sy)));
+    let (mut x, mut y, mut z) = (start.0, start.1, ONE);
+    let mut t = field::mul_t(&x, &y);
     let mut points = Vec::with_capacity(n);
     points.push((x, y, z));
     for _ in 1..n {
@@ -144,20 +155,38 @@ fn table(n: usize, d: &Tight) -> Vec<(Tight, Tight)> {
         );
         points.push((x, y, z));
     }
-    let mut prefix = Vec::with_capacity(n);
+    points
+}
+
+/// Inverts every value with one inversion. `false` if one is zero, and then
+/// none is what it should be.
+fn invert_all(values: &mut [Tight]) -> bool {
+    let mut prefix = Vec::with_capacity(values.len());
     let mut acc = ONE;
-    for (_, _, z) in &points {
+    for value in values.iter() {
         prefix.push(acc);
-        acc = field::mul_t(&acc, z);
+        acc = field::mul_t(&acc, value);
     }
     let mut inv = field::invert(&acc);
-    let mut out = vec![(ZERO, ZERO); n];
-    for (i, (x, y, z)) in points.iter().enumerate().rev() {
-        let z_inv = field::mul_t(&prefix[i], &inv);
-        inv = field::mul_t(&inv, z);
-        out[i] = (field::mul_t(x, &z_inv), field::mul_t(y, &z_inv));
+    for (value, before) in values.iter_mut().zip(&prefix).rev() {
+        let inverse = field::mul_t(before, &inv);
+        inv = field::mul_t(&inv, value);
+        *value = inverse;
     }
-    out
+    !field::is_zero(&acc)
+}
+
+/// `j·B` for `j = 1..=n`, affine.
+fn table(n: usize, d: &Tight) -> Vec<(Tight, Tight)> {
+    let b = point_of(&Scalar::ONE);
+    let points = walk(b, b, n, d);
+    let mut z: Vec<Tight> = points.iter().map(|p| p.2).collect();
+    assert!(invert_all(&mut z), "no multiple below n is at infinity");
+    points
+        .iter()
+        .zip(&z)
+        .map(|((x, y, _), z_inv)| (field::mul_t(x, z_inv), field::mul_t(y, z_inv)))
+        .collect()
 }
 
 pub struct FastWalker {
@@ -166,7 +195,6 @@ pub struct FastWalker {
     /// `(2N+1)·B`, the stride between centers, with `d·x·y`.
     stride: (Tight, Tight, Tight),
     d: Tight,
-    one_plus_d: Tight,
     scalar: Scalar,
     center: Center,
     walked: u64,
@@ -202,7 +230,6 @@ impl FastWalker {
             table,
             stride: (sx, sy, field::mul_t(&d, &field::mul_t(&sx, &sy))),
             d,
-            one_plus_d: field::carry(&field::add(&ONE, &d)),
             scalar,
             center: center_of(&scalar, &d),
             walked: 0,
@@ -222,20 +249,22 @@ impl FastWalker {
         2 * self.half + 1
     }
 
-    /// Every candidate of the next batch as `(scalar, y bytes)`, advancing
-    /// the walk; none if the batch was lost. For tests.
-    pub fn ys_of_next_batch(&mut self) -> Vec<(Scalar, [u8; 32])> {
-        let s0 = self.scalar;
-        let Some(next) = self.run::<false>(|_| true, |_| 1) else {
+    /// Every candidate of the next batch, as its offset from the center and
+    /// its `y` bytes, advancing the walk; none if the batch was lost.
+    fn candidates(&mut self) -> Vec<(i64, [u8; 32])> {
+        let Some(next) = self.run_whole(&mut |_| 1) else {
             self.reseed();
             return Vec::new();
         };
         self.center = next;
         self.scalar += Scalar::from(self.batch_len() as u64);
-        self.passed
-            .drain(..)
-            .map(|(offset, y, _)| (offset_scalar(&s0, offset), y))
-            .collect()
+        self.passed.drain(..).map(|(offset, y, _)| (offset, y)).collect()
+    }
+
+    /// [`FastWalker::run`] on every candidate, compiled once for all its uses.
+    #[inline(never)]
+    fn run_whole(&mut self, want: &mut dyn FnMut(&[u8; 32]) -> u8) -> Option<Center> {
+        self.run::<false>(|_| true, want)
     }
 
     /// One batch. `want` sees the canonical `y` bytes of each candidate and
@@ -250,8 +279,8 @@ impl FastWalker {
         mut want: impl FnMut(&[u8; 32]) -> u8,
     ) -> Option<Center> {
         let m = self.half / 4;
-        let Center { x: x0, y: y0, inv_k } = self.center;
-        let kappa = field::mul_t(&one_plus_dy2(&y0, &self.d), &inv_k);
+        let Center { x: x0, y: y0, .. } = self.center;
+        let [kappa, ay, aw] = self.center.constants(&self.d);
         let kappas = Quad::new([kappa; 4]);
 
         let mut acc = Quad::new([ONE; 4]);
@@ -306,10 +335,7 @@ impl FastWalker {
         if w != 0 {
             self.passed.push((0, yb, w));
         }
-        let ay = quad::relax(&Quad::new(
-            [field::mul_t(&field::mul_t(&self.one_plus_d, &y0), &inv_k); 4],
-        ));
-        let aw = quad::relax(&Quad::new([field::mul_t(&x0, &kappa); 4]));
+        let (ay, aw) = (quad::relax(&Quad::new([ay; 4])), quad::relax(&Quad::new([aw; 4])));
         for q in (0..m).rev() {
             let step = &self.table[q];
             let inv_den = if q > 0 {
@@ -366,13 +392,39 @@ fn sound(c: &Center, d: &Tight) -> bool {
 }
 
 /// The key of `payload`, a candidate's `y` under either sign of `x`: the
-/// candidate's own scalar, or its negation, whose point is `(-x, y)`.
-fn key_of(scalar: Scalar, payload: &[u8; 32]) -> VanityKey {
-    let key = VanityKey::new(scalar).expect("OS randomness");
-    if key.public() == *payload {
-        return key;
+/// candidate's own scalar, or its negation, whose point is `(-x, y)`. `None`
+/// if it is neither: then `payload` is not that candidate's.
+fn key_of(scalar: Scalar, payload: &[u8; 32]) -> Option<VanityKey> {
+    [scalar, -scalar]
+        .into_iter()
+        .map(|scalar| VanityKey::new(scalar).expect("OS randomness"))
+        .find(|key| key.public() == *payload)
+}
+
+/// Checks a candidate, `scalar`'s `y`, under each sign of `x` worth it, and
+/// adds its finds to `hits`. `false` if a find's key is not its scalar's.
+fn report(scalar: Scalar, y: &[u8; 32], signs: u8, matcher: &dyn Matcher, hits: &mut Vec<Hit>) -> bool {
+    for odd in [false, true] {
+        if signs >> odd as u8 & 1 == 0 {
+            continue;
+        }
+        let mut payload = *y;
+        payload[31] |= (odd as u8) << 7;
+        let address = layout::encode(Kind::Account, &payload);
+        if let Some(found) = matcher.check(&address) {
+            let Some(key) = key_of(scalar, &payload) else {
+                return false;
+            };
+            hits.push(Hit {
+                kind: Kind::Account,
+                payload,
+                address: String::from_utf8(address.to_vec()).expect("ASCII"),
+                secret: Secret::Scalar(key),
+                found,
+            });
+        }
     }
-    VanityKey::new(-scalar).expect("OS randomness")
+    true
 }
 
 /// `-x² + y² = 1 + d·x²·y²`.
@@ -424,7 +476,7 @@ impl Walker for FastWalker {
         let tails = matcher.tails();
         // A suffix needs the whole y, for its checksum.
         let next = if tails {
-            self.run::<false>(|_| true, |y| wanted(matcher, true, y))
+            self.run_whole(&mut |y| wanted(matcher, true, y))
         } else {
             self.run::<true>(|first| matcher.may(first, None), |y| wanted(matcher, false, y))
         };
@@ -435,28 +487,11 @@ impl Walker for FastWalker {
         let mut passed = std::mem::take(&mut self.passed);
         // A hunt of a letter or two passes a large share of a batch, and each
         // find pays for its key: stop at what the engine keeps of a call.
-        'passed: for &(offset, y, signs) in &passed {
-            for odd in [false, true] {
-                if hits.len() - before == FINDS_PER_CALL {
-                    break 'passed;
-                }
-                if signs >> odd as u8 & 1 == 0 {
-                    continue;
-                }
-                let mut payload = y;
-                payload[31] |= (odd as u8) << 7;
-                let address = layout::encode(Kind::Account, &payload);
-                if let Some(found) = matcher.check(&address) {
-                    let key = key_of(offset_scalar(&s0, offset), &payload);
-                    hits.push(Hit {
-                        kind: Kind::Account,
-                        payload,
-                        address: String::from_utf8(address.to_vec()).expect("ASCII"),
-                        secret: Secret::Scalar(key),
-                        found,
-                    });
-                }
+        for (offset, y, signs) in &passed {
+            if hits.len() - before >= FINDS_PER_CALL {
+                break;
             }
+            report(offset_scalar(&s0, *offset), y, *signs, matcher, hits);
         }
         passed.clear();
         self.passed = passed;
@@ -500,6 +535,18 @@ mod tests {
     fn sqrt_minus_one_squares_to_minus_one() {
         let i = field::sqrt_m1();
         assert!(field::eq(&field::sqr(&i), &field::neg(&ONE)));
+    }
+
+    impl FastWalker {
+        /// [`FastWalker::candidates`], with the scalar of each.
+        fn ys_of_next_batch(&mut self) -> Vec<(Scalar, [u8; 32])> {
+            let s0 = self.scalar;
+            let candidates = self.candidates();
+            candidates
+                .into_iter()
+                .map(|(offset, y)| (offset_scalar(&s0, offset), y))
+                .collect()
+        }
     }
 
     /// The `y` bytes of `scalar·B`, through dalek.

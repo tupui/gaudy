@@ -1,5 +1,6 @@
 // The page end to end in headless Chromium, on testnet, with a stub wallet
-// (helpers.ts). One worker: the sales share one wallet and run in order.
+// (helpers.ts). One worker: the sales share one wallet and run in order. The
+// headless shell has no GPU; gpu.spec.ts runs in the full browser, which does.
 //
 //   make e2e      (or: cd web/e2e && bun install && bunx playwright test)
 
@@ -15,7 +16,14 @@ export default defineConfig({
   retries: 0,
   timeout: 60_000,
   reporter: 'list',
-  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
+  projects: [
+    { name: 'chromium', testIgnore: /gpu\.spec/, use: { ...devices['Desktop Chrome'] } },
+    {
+      name: 'gpu',
+      testMatch: /gpu\.spec/,
+      use: { ...devices['Desktop Chrome'], channel: 'chromium', launchOptions: { args: ['--enable-unsafe-webgpu', '--enable-gpu'] } },
+    },
+  ],
   use: {
     baseURL: url,
     headless: true,

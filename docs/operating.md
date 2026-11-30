@@ -33,7 +33,7 @@ and of the command line.
 `[feed]` bars:
 
 ```bash
-cargo run --release -p gaudy-cli -- rates --keys-per-sec 19e6
+cargo run --release -p gaudy-cli -- rates --keys-per-sec 180e6
 ```
 
 ## Builds

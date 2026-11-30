@@ -241,6 +241,16 @@ impl WordIndex {
         get(&self.heads[slot], six >> 10) && (get(&self.longs, long(six >> 5, 5)) || get(&self.longs, long(six, 6)))
     }
 
+    /// What [`WordIndex::head`] reads, for the GPU's kernel: the bitmaps of
+    /// the two starts, then the hashed one.
+    pub fn head_bitmaps(&self) -> impl Iterator<Item = u32> {
+        let [a, b] = &self.heads;
+        a.iter()
+            .chain(b)
+            .chain(&self.longs)
+            .flat_map(|&bits| [bits as u32, (bits >> 32) as u32])
+    }
+
     /// `false` means no suffix word that shows can end an address whose
     /// payload ends so ([`layout::end`]).
     #[inline(always)]

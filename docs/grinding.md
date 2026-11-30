@@ -52,11 +52,16 @@ word at its end. An account address is not, since this would need the full
 key of every candidate; a word hunted at the end of an account still gets
 its tier from the hunt's pattern.
 
-The kernels only ask a cheap question for each candidate: can a word start,
-or end, here? This is three bitmaps of 2^20 bits, indexed by the first four
-characters at positions 1 and 2, and for a contract by the last four, read
-from the payload and its checksum before any encoding. The full search runs
-on the few candidates that pass. An address showing a denied word is never
+The kernels only ask a cheap question for each candidate: can a word that the
+feed would show start, or end, here? For a start, two bitmaps of 2^20 bits are
+indexed by the first four characters at positions 1 and 2. A third one holds
+the first five or six, hashed. All of it is read from the first 32 bits of the
+payload, and about one key in 5,000 passes. For the end of a contract, the last
+14 bits of the payload come first, since they need no checksum. About one id in
+eight passes them, and only those get their checksum and the bitmap of their
+last four characters. A word too short for its tier to show is left out of the
+bitmaps. It still counts in the price of a find. The full search runs on the
+few candidates that pass. An address showing a denied word is never
 reported.
 
 ## Kernels
@@ -65,26 +70,37 @@ The usual way to make a Stellar key is to hash a random seed into a scalar.
 The grinder works on the scalar directly. It starts from a random scalar and
 adds 1 at each step, which adds the base point to the public key. A batch of
 points shares a single field inversion. The fast kernel (`crates/fast`) does
-this in affine coordinates with fiat-crypto field operations, for about 5.5
-field multiplications per candidate. The reference kernel (`g_ref`) uses
+this in affine coordinates. It takes the keys in pairs `P + T` and `P - T`
+around a center `P`. Multiplying each by the other's denominator, then using
+the curve equation, leaves one denominator for both. A key then costs 3.5
+field multiplications instead of 5.5. The last of them is only computed in
+full for a key whose first 32 bits pass the filter. Until then, 40 of its 100
+limb products give those bits. `P` and `-P` share everything but a sign, so a
+word at the end gets two tries per key. The reference kernel (`g_ref`) uses
 dalek's public API and serves as the oracle in the tests.
+
+On a desktop with WebGPU, the same batch also runs on the GPU
+(`web/src/grind/shader.js`), for thousands of centers at a time
+([browser.md](browser.md#the-gpu)).
 
 A walked scalar cannot be exported as an `S…` secret. This is not needed,
 since the key signs the sale transaction once and is then dropped.
 
 A contract address is `sha256` of the network id, the deployer and a 32-byte
 salt. The first 64-byte block of the hash holds no salt byte, so the kernel
-computes it once. Each candidate then costs one SHA-256 compression.
+computes it once. Each candidate then costs one SHA-256 compression. In the
+browser, four salts are hashed at once, from the round that reads their
+counter.
 
 | Kernel | Keys per second, one M1 core | With the word index |
 |---|---:|---:|
-| Account, reference | 3.66 M | 3.66 M |
-| Account, fast | 12.1 M | 11.7 M |
-| Contract salt | 48.6 M | 46.5 M |
+| Account, reference | 3.5 M | 3.6 M |
+| Account, fast | 25.7 M | 25.2 M |
+| Contract salt | 45.9 M | 40.5 M |
 
 These numbers come from `make bench`. In the browser the module runs one
-worker per core but one, 8 at most and 4 on a phone, at about a third of a
-native core each ([browser.md](browser.md)).
+worker per core but one, 8 at most and 4 on a phone, and one more for the
+GPU on a desktop ([browser.md](browser.md)).
 
 Every hit is derived again the slow way before it leaves the grinder
 (`grind::verify`). An account hit is checked by computing its public key and
@@ -102,9 +118,9 @@ time. Finds the page drops are forgotten by their worker, secrets included.
 
 A find is reported when one of its words has at least as many letters as its
 tier's bar in `[feed]`: 5 for legendary words, 6 for cool ones, 7 for plain
-ones. `gaudy rates` gives what each bar lets through. At 19 million account
-keys per second, these bars report about 38 finds a second, of which the
-window keeps one.
+ones. `gaudy rates` gives what each bar lets through. At 180 million account
+keys per second, these bars report about 359 finds a second, of which
+the window keeps one.
 
 A contract address depends on the deployer. Hence contract mode grinds only
 once the buyer gives a deployer, for that deployer and network alone.

@@ -2,7 +2,7 @@
 
 The page grinds in Web Workers. Each worker runs its own instance of the browser module (`crates/web`, compiled to `wasm32-unknown-unknown`). The host sends no COOP/COEP headers, so there is no `SharedArrayBuffer`. The page fetches and compiles the module once and posts the compiled `WebAssembly.Module` to every worker (`web/src/grind/pool.js`). A worker yields to its event loop about every 20 ms, so a `stop` lands at once, and it reports what it tried every 250 ms (`web/src/grind/protocol.js`).
 
-The pool has `min(cores − 1, 8)` workers, and at most 4 on phones. Workers keep running in a hidden tab, and the browser and the OS throttle them as they see fit. Randomness comes from `crypto.getRandomValues` (getrandom's `wasm_js` backend), never from a seeded generator.
+The pool has `min(cores − 1, 8)` workers, and at most 4 on phones. A desktop with WebGPU adds one for the [GPU](#the-gpu). Workers keep running in a hidden tab, and the browser and the OS throttle them as they see fit. Randomness comes from `crypto.getRandomValues` (getrandom's `wasm_js` backend), never from a seeded generator.
 
 ## The bench
 
@@ -13,7 +13,7 @@ The index modes are:
 - `words`, the legendary, cool and deny lists;
 - `full`, every list, the plain one too: what the page grinds with.
 
-Apple M1 (4 performance and 4 efficiency cores), 7 workers, 2026-11-26, millions of keys per second. These runs predate the final lists: `full` was the cool list plus 7,220 random strings of 5–8 letters standing in for the plain list, a little pessimistic since random strings share fewer prefixes than words.
+The kernels have changed since (see [The kernels since](#the-kernels-since)), and this table has not been run again. It still compares the builds. Apple M1 (4 performance and 4 efficiency cores), 7 workers, 2026-11-26, millions of keys per second. These runs predate the final lists: `full` was the cool list plus 7,220 random strings of 5–8 letters standing in for the plain list, a little pessimistic since random strings share fewer prefixes than words.
 
 | Build | Kernel | Index | Chromium 156 | Safari |
 |---|---|---|---:|---:|
@@ -35,31 +35,67 @@ Other measurements:
 
 - WebAssembly has no 64×64→128 multiply. The 64-bit limbs pay for an emulated product, and the 32-bit limbs are twice as fast. Since the four-lane kernels, SIMD128 forms the 32-bit products two lanes at a time (`crates/fast/src/quad.rs`), which doubles `G` again; without SIMD128 the lanes are plain arrays and `G` runs as before.
 - The page ships field32+simd only. Every current browser has SIMD128: Chrome 91, Firefox 89, Safari 16.4.
-- At 19 M/s, a 5-letter word (25 bits) is found every 1.7 s on average, 6 letters in about a minute, and 7 letters in about half an hour.
 - SHA-256 has no hardware instructions in the browser, while the native salt kernel uses the M1's. In WebAssembly it runs four salts at once, one per SIMD128 lane, and starts each at the counter's word (`crates/vanity/src/contract/lanes.rs`). The suffix check was what held it back: with suffix words on, every candidate was encoded in full. Now a 20-bit bitmap of the last four characters filters candidates first (`layout::tail`, `WordIndex::tail`), and the checksum behind it is 32 independent table lookups instead of a chain.
-- With the real lists (7,600 words) and the tail filter, Safari runs field32+simd at 15.0 M/s for `G` and 15.2 M/s for `C`, up from 7.4. The shipped module, every list compiled in and no bench export, was 366 KB, 140 KB gzipped; with the four-lane kernels it is 432 KB, 168 KB gzipped.
+- With the real lists (7,600 words) and the tail filter, Safari runs field32+simd at 15.0 M/s for `G` and 15.2 M/s for `C`, up from 7.4. The shipped module, every list compiled in and no bench export, was 366 KB, 140 KB gzipped, and is now 503 KB, 192 KB gzipped, with the kernels and the GPU added since.
 - A hidden page runs slower: macOS gives a hidden renderer lower-priority cores. Measure with the page in front, and don't run other heavy work while it measures.
 
-## The four-lane kernels
+## The kernels since
 
-2026-11-28, Apple M1, millions of keys per second with every list on (`full`), the field32+simd bench module before and after the four-lane kernels. None of this ran in a browser: a hidden browser pane is throttled, so these are Node 26 (V8, Chromium's engine) and Bun 1.4 (JavaScriptCore, Safari's). Run `make bench-web` with the page in front for the browsers' own numbers; the table above predates the change.
+2026-11-30, the same Apple M1, millions of keys per second with every list on.
 
-One thread, the main one, best of three:
+The page itself, 7 workers, and the GPU's where it has one. Chromium is Playwright's, headless, on its real GPU. Safari is the real 27.2, in front, through a local test page that runs the site's grinder:
 
-| Kernel | V8 before | V8 after | JavaScriptCore before | JavaScriptCore after |
+| | CPU and GPU | CPU alone | GPU alone | `C` (CPU) |
 |---|---:|---:|---:|---:|
-| fast `G` | 4.5 | 10.0 | 4.2 | 11.9 |
-| salt `C` | 3.4 | 10.2 | 3.5 | 10.3 |
+| Chromium | 182–201 | 79–89 | 118–130 | not measured |
+| Safari 27.2 | 170 | 96–109 | 110 | 55–57 |
 
-Seven worker threads, the range of three rounds with old and new interleaved:
+Other programs were running on the Mac, so take these as ranges. No phone has been measured. Chromium emulating one was only used to check that it gets 4 workers and no GPU.
 
-| Kernel | V8 before | V8 after | JavaScriptCore before | JavaScriptCore after |
-|---|---:|---:|---:|---:|
-| fast `G` | 18.5–19.7 | 34.9–38.5 | 11.6–15.5 | 38.9–46.4 |
-| salt `C` | 11.5–14.1 | 35.5–40.3 | 11.6–15.0 | 34.4–44.8 |
+One thread of the field32+simd bench module, in Node 26 (V8) and Bun 1.4 (JavaScriptCore), before and after each step, interleaved:
 
-Seven JavaScriptCore workers swing more than that between sessions: other runs gave 22–28 M/s for the new `G`, and one Bun worker alone 8.2 M/s against 11.9 on the main thread.
+| `G`, every list on | V8 | JavaScriptCore |
+|---|---:|---:|
+| four lanes, two denominators per pair | 9.8–9.9 | 11.5–11.7 |
+| one denominator per pair | 11.9–12.6 | 13.6–13.8 |
+| first 32 bits, then the rest of a key | 22.4–23.0 | 25.6–27.0 |
+| words told by five or six letters | 24.9–25.3 | 29.2–29.6 |
 
-Where it comes from, `G`: the dual addition law gives `y` without products in its numerators (5 products per key, from 5.5); `x` is left out of the batch; a batch of 2049 keys per inversion, from 513, with the table built by repeated addition, so a worker still sets up in under 10 ms; and the four-lane SIMD128 product, which is most of it. Natively, where the 64-bit limbs stay, the kernel goes from 12.0 to 13.6 M/s. `C`: the checksum by table, then four SHA-256 lanes. A worker's memory grows from 3.2 to 3.5 MB for `G`, the larger batch, and stays at 4.1 MB for `C`.
+- **One denominator.** `P + T` and `P − T` share one, as `crates/fast` explains: 3.5 products per key instead of 5, 18–31% faster without words.
+- **First 32 bits.** A key's last product is 100 limb products, but 40 give its first 32 bits, where the filter reads. It is wrong once in about 2^18 (none in 200,000 tries), which loses a find and can never make a wrong one. Only what passes gets the whole product and its bytes.
+- **The words** that could never show are out of the filters, and a hashed bitmap of five or six letters drops most of what the first one passes.
+- **`C`**, every list on, one thread: 9.7–9.9 before, and 12.5–12.6 (V8 and JavaScriptCore) once only an id whose last 14 bits pass needs its checksum, 12% of them. Seven workers of Node: from 41–42 to 55.
+- **Eight salts at once** were tried instead of four, twice: V8 gained 1–6%, JavaScriptCore lost a third, so `C` keeps four. x86 was not measured.
 
-A `G` suffix hunt used to check every key in full. Natively it went from 3.9 to 11.3 M/s, the speed of a prefix hunt, and each key now carries two tails, one per sign of `x`.
+`make wasm-check` guards all of it inside the SIMD128 build, in both engines: every hit is derived again, and there must be as many hits as the odds give. A filter that loses keys would otherwise only look fast.
+
+## The GPU
+
+On a desktop with WebGPU, one more worker grinds `G` on the GPU (`web/src/grind/gpu.js`). It runs the same batch as the CPU's kernel in WGSL (`shader.js`), 256 pairs around each of up to 2,048 centers at a time. WGSL only multiplies 32 bits to 32, so a field element is 20 limbs of 13 bits.
+
+The GPU only gets public data: the centers, a table of multiples of the base point, and the filters. It answers with positions and the `y` found there. The module alone knows the scalars, and makes and checks each key (`crates/fast/src/gpu.rs`, [security.md](security.md)).
+
+It can only add to the workers, and they grind without it:
+- Phones and tablets never use it, for heat and battery. iPads, which call themselves Macs, count as tablets.
+- Software GPUs, and GPUs slower than 10 M keys a second, are left out.
+- **The probe.** A GPU can calculate wrongly and still look fast, since wrong finds are dropped. Before it grinds, it has to answer a test job exactly as the module's own kernel does: 131,072 keys, with a start, an end and the words to look for. One record missing, wrong or extra fails it.
+- Every step has a time limit. A lost or stalled GPU is opened and probed again, at most 3 times. Any other error, a wrong answer above all, is final until the page is reloaded.
+- Jobs are sized to take 7 to 16 ms. On the M1, frames stayed 17 ms apart with it grinding, and the first frame of a card came within 26 ms, as without it (headless Chromium).
+
+`?grind=cpu` leaves the GPU alone, and `?grind=gpu` runs it by itself. `<html data-gpu>` says `on` or `off`, and the console says why it is off.
+
+**Safari** first refused the shader: Safari 27 turns a WGSL array built from its values into Metal that its own compiler rejects. Field elements are structs for that reason. Try any change to the shader in the real Safari too, since neither Chromium nor the tests would catch this.
+
+## Browsers
+
+What was run for this version, on one Mac:
+
+| | Grinding | Testnet sales |
+|---|---|---|
+| Chromium, with the GPU | yes, source and built site (its CSP too) | yes: found by the GPU alone, at either end |
+| Chromium, no GPU | yes, source and built site (its CSP too) | yes: `G` and `C`, at either end |
+| Safari 27.2, the real one | yes, source, with and without the GPU | no |
+| A phone, emulated in Chromium | yes, source and built site | no |
+| A real iPhone, iPad or Android phone, and Firefox | not run | no |
+
+Everything but the GPU needs only what the site already needed: SIMD128, in Chrome 91, Firefox 89 and Safari 16.4.

@@ -1,9 +1,15 @@
 // One grinder: an engine of the browser module that grinds until told to
 // stop, and sells its own finds. Finds leave it as handles only. It yields to
 // its event loop about every 20 ms, so messages land fast, and reports what it
-// tried and found every SLICE_MS.
+// tried and found every SLICE_MS. The last worker may grind on the GPU
+// (gpu.js), with the same engine and the same reports.
 
+import { grindOn, openGpu } from './gpu.js';
 import { SLICE_MS } from './protocol.js';
+
+/** How often a lost or stalled GPU is opened again, and how long after. */
+const GPU_RETRIES = 3;
+const GPU_RETRY_MS = 5_000;
 
 let glue = null;
 let engine = null;
@@ -34,7 +40,8 @@ self.onmessage = async ({ data }) => {
         epoch = data.epoch;
         engine?.free();
         engine = new glue.Engine(data.kind, data.deployer);
-        loop();
+        if (data.gpu) gpuLoop();
+        else loop();
         break;
       case 'hunts':
         engine?.setHunts(data.hunts);
@@ -58,21 +65,14 @@ self.onmessage = async ({ data }) => {
   }
 };
 
-async function loop() {
-  const mine = ++generation;
-  running = true;
-  let batches = 1;
+/** Adds up what is tried and found, and posts it every SLICE_MS. */
+function reporter() {
   let tried = 0;
   let finds = [];
   let since = performance.now();
-  while (running && mine === generation) {
-    const c0 = performance.now();
-    const slice = engine.grind(batches);
+  return (slice) => {
     tried += slice.tried;
     finds = finds.concat(slice.finds);
-    const took = performance.now() - c0;
-    if (took < 10) batches *= 2;
-    else if (took > 40 && batches > 1) batches >>= 1;
     const now = performance.now();
     if (now - since >= SLICE_MS) {
       self.postMessage({ type: 'slice', epoch, tried, ms: now - since, finds });
@@ -80,6 +80,52 @@ async function loop() {
       finds = [];
       since = now;
     }
+  };
+}
+
+async function loop() {
+  const mine = ++generation;
+  running = true;
+  const report = reporter();
+  let batches = 1;
+  while (running && mine === generation) {
+    const c0 = performance.now();
+    const slice = engine.grind(batches);
+    const took = performance.now() - c0;
+    if (took < 10) batches *= 2;
+    else if (took > 40 && batches > 1) batches >>= 1;
+    report(slice);
     await breathe();
+  }
+}
+
+/** The GPU once it passed its probe, kept from one start to the next. */
+let gpu = null;
+let gpuFailures = 0;
+/** Ends when the last start's loop has: two would share the GPU's buffers. */
+let gpuIdle = Promise.resolve();
+
+function gpuLoop() {
+  const mine = ++generation;
+  running = true;
+  const going = () => running && mine === generation;
+  gpuIdle = gpuIdle.then(() => gpuGrind(going));
+}
+
+async function gpuGrind(going) {
+  while (going() && gpuFailures <= GPU_RETRIES) {
+    try {
+      gpu ??= await openGpu(glue);
+      if (!going()) return;
+      self.postMessage({ type: 'gpu', on: true });
+      await grindOn(gpu, engine, going, reporter());
+    } catch (error) {
+      gpu?.close();
+      gpu = null;
+      // Anything but a lost or stalled GPU, a wrong answer above all, is final.
+      gpuFailures += error?.final === false ? 1 : GPU_RETRIES + 1;
+      self.postMessage({ type: 'gpu', on: false, why: String(error?.message ?? error) });
+      if (gpuFailures <= GPU_RETRIES) await new Promise((resolve) => setTimeout(resolve, GPU_RETRY_MS));
+    }
   }
 }

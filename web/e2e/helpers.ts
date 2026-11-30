@@ -56,17 +56,20 @@ export async function disconnect() {}`,
   });
 }
 
-/** Loads the page and leaves the splash for the drop. */
-export async function enter(page: Page) {
-  await page.goto('/');
+/** Loads the page, at `query` if any, and leaves the splash for the drop. */
+export async function enter(page: Page, query = '') {
+  await page.goto(`/${query}`);
   await page.getByRole('button', { name: 'ENTER' }).click();
   await expect(page.locator('.splash')).toHaveCount(0);
 }
 
-/** Hunts `word` at its first placement and opens the first find's card. Returns the find's address. */
-export async function huntAndGrab(page: Page, word: string) {
+/** The placements of a word the page offers, in order. */
+export const AT = { top: 0, second: 1, end: 2 };
+
+/** Hunts `word` at a placement and opens the first find's card. Returns the find's address. */
+export async function huntAndGrab(page: Page, word: string, at = AT.top) {
   await page.locator('#word').fill(word);
-  await page.locator('#chips .chip').first().click();
+  await page.locator('#chips .chip').nth(at).click();
   const found = page.locator('#found-addr');
   await expect(found).toHaveAttribute('data-address', /.{56}/, { timeout: 30_000 });
   const address = (await found.getAttribute('data-address'))!;
@@ -91,6 +94,14 @@ export async function consentAndBuy(page: Page) {
 /** The value of a `<dt>term</dt><dd>…</dd>` line in the list `dl` (#yours, #rc-lines). */
 export function line(page: Page, dl: string, term: string) {
   return page.locator(`${dl} > div`).filter({ has: page.locator('dt', { hasText: new RegExp(`^${term}$`) }) }).locator('dd');
+}
+
+/** The account is the buyer's alone: the wallet its only signer, the master key at 0, below every threshold. */
+export async function expectOwned(address: string, buyer: Wallet) {
+  const account = await horizon(`/accounts/${address}`);
+  expect(account.signers.filter((s: any) => s.weight > 0)).toEqual([expect.objectContaining({ key: buyer.address, weight: 1 })]);
+  expect(account.signers.find((s: any) => s.key === address)?.weight).toBe(0);
+  expect(account.thresholds).toEqual({ low_threshold: 1, med_threshold: 1, high_threshold: 1 });
 }
 
 /** An address as the page shortens it. */

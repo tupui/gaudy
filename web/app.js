@@ -1489,7 +1489,13 @@ async function boot() {
     app.grinder = await createGrinder({
       wasmUrl: new URL('./pkg/gaudy_bg.wasm', import.meta.url),
       glueUrl: new URL('./pkg/gaudy.js', import.meta.url).href,
+      // `?grind=cpu` leaves the GPU alone, `?grind=gpu` runs it by itself.
+      backend: new URLSearchParams(location.search).get('grind'),
       onSlice,
+      onGpu({ on, why }) {
+        document.documentElement.dataset.gpu = on ? 'on' : 'off';
+        if (why) console.info(`Grinding without the GPU: ${why}.`);
+      },
     });
   } catch {
     setEmpty('THIS BROWSER CANNOT GRIND');

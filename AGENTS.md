@@ -20,14 +20,14 @@ GAUDY sells vanity Stellar addresses as a live drop. The site is static: the vis
   - `escrow`, `gate`: a `C` salt sealed with its payment transaction, released once that payment succeeds.
   - `amount`, `vat`, `rate`, `receipt`: XLM text, the VAT inside a price, the XLM/EUR rate (Reflector or Kraken) and a receipt's numbers.
   - `g_ref`: the reference `G` kernel on dalek's public API, the oracle of `crates/fast`. `contract`: contract ids and the salt kernel; `contract/lanes`, four SHA-256 second blocks at once (SIMD128 in the browser), starting at the counter's word. `key`: `VanityKey`, a walked scalar that signs through `ed25519_dalek::hazmat::raw_sign` only after checking `scalar·B`.
-- `crates/fast`: the fast `G` kernel, a batched affine walk on fiat-crypto field ops: `y` only, `P + T` and `P - T` over one shared denominator, both signs of `x` from one `y`, four lanes (`quad`) per step; a key whose first 32 bits fail the filter costs 40 of its last product's 100 limb products. 64-bit limbs natively; with `field32`, the WebAssembly build, 32-bit limbs whose products SIMD128 forms two lanes at a time.
+- `crates/fast`: the fast `G` kernel, a batched affine walk on fiat-crypto field ops: `y` only, `P + T` and `P - T` over one shared denominator, both signs of `x` from one `y`, four lanes (`quad`) per step; a key whose first 32 bits fail the filter costs 40 of its last product's 100 limb products. 64-bit limbs natively; with `field32`, the WebAssembly build, 32-bit limbs whose products SIMD128 forms two lanes at a time. `gpu`: the module's side of the GPU's kernel. It hands out jobs of public points, makes each key from its own scalar and the position the GPU answers with, and checks a GPU with a probe.
 - `crates/web`: the browser module, wasm-bindgen wrappers over the core. Its exports are the attack surface: none returns a key, and a salt only from `releaseContract`.
 - `crates/cli`: `gaudy`, the operator's command line: `grind`, `quote`, `rates`, and `ledger` (the books, `docs/bookkeeping.md`).
 - `ledger/`: the mainnet books, written by `gaudy ledger sync` and committed and pushed by its 6-hourly job (`scripts/launchd/`). Sales are never edited: `void` takes one out of the totals.
 - `web/`: the page, vanilla JS and one CSS.
   - `app.js`: the drop. It sets classes and text; every visual decision lives in `theme.css`.
-  - `pkg/`: the module (`make wasm`, not committed): 32-bit limbs and SIMD128, about 170 KB gzipped.
-  - `src/grind/`: the engine workers, their pool and protocol, and `grinder.js`, which merges their slices and gives each find the engine that sells it.
+  - `pkg/`: the module (`make wasm`, not committed): 32-bit limbs and SIMD128, about 192 KB gzipped.
+  - `src/grind/`: the engine workers, their pool and protocol, and `grinder.js`, which merges their slices and gives each find the engine that sells it. `gpu.js` and `shader.js` (WGSL): one more worker that grinds `G` on the GPU, on desktops with WebGPU.
   - `src/net/`: every network call. `cache.js` (lazy, single-flight, TTL, backoff), `rpc.js` (failover), `stellar.js` (ledger, account, existence, and a sale's send, lookup and wait), `horizon.js` (a wallet's payments of the last year, an old transaction), `reflector.js` (Reflector's prices, simulated), `rate.js` (the live XLM/EUR rate), `kraken.js` (the rate of a sale older than Reflector's 18 h).
   - `src/sale/`: `account.js` and `contract.js`, the two sales, and `answer.js`, what a sale that did not land means; `escrows.js`, `C` sales in IndexedDB; `purchases.js` and `receipt.js`, a wallet's sales and their receipts. `sale.test.js`: every answer the chain can give a sale, on a scripted RPC.
   - `splash.js`, `art-painter.js`: the splash every load opens on, GAUDY the melted painter, with the live find. It shows only real data. app.js feeds it `offer`, `rate` and `gone`.
@@ -55,6 +55,7 @@ The feed shows one find per window (`window_ms`): the highest tier, then the pri
 - Tests check the product against its spec: end-to-end flows (`make smoke`, `make e2e`) and table-driven business rules (prices, gates, sales). No tests per helper, no property tests, no fuzzing.
 - Every price comes from `vanity::pricing` through `Target::appraise`; nothing else computes one.
 - No export of the module returns a key. A found key lives in its worker's memory, zeroized when the page forgets the find or the sale lands.
+- The GPU only ever adds to the WebAssembly workers, which grind without it: phones and tablets never use theirs, and one that is missing, fails its probe, errs or keeps stalling is left out. It gets public data only and answers with positions. `?grind=cpu` leaves it alone, `?grind=gpu` runs it by itself.
 - Every network call goes through `web/src/net/`: lazy, cached for the source's interval, single-flight, with backoff. Watching the feed makes none. A price on screen (a quote, a find, the card) reads the live rate, two RPC calls per 5-minute oracle step; a `G` card reads the ledger for the funding (cached 60 s); a purchase reads the wallet's account and the address's existence, then sends and asks until the network answers; a visit reads each `C` sale a closed tab left, once; a receipt makes one rate call; BOUGHT reads the wallet's payments from Horizon once, again after a sale.
 - Only a definitive answer from the chain settles a sale (`docs/sale.md`). A failed call says nothing about whether money moved: it never shows "nothing moved", and never deletes a `C` escrow. An escrow also goes once the buyer closes its salt's card.
 - Every sale carries a hash memo: the 32 raw bytes of the address it pays for. Payments to `PAY_TO` are the sales ledger on chain.
@@ -63,7 +64,7 @@ The feed shows one find per window (`window_ms`): the highest tier, then the pri
 
 ## Measured
 
-Native, one Apple M1 performance core (`make bench`): `FastWalker` 13.6 M `G` keys/s, `RefWalker` 3.7 M, `SaltWalker` 48.6 M. The field32+simd module on 7 worker threads of Node (V8) and Bun (JavaScriptCore), every list on: 35–46 M `G` keys/s and 34–45 M for `C`, two to three times the module before the four-lane kernels. No browser has measured them yet; the browser table in `docs/browser.md` predates them. A `G` suffix hunt gets two tails per key. Expected tries are `2^bits`: at 35 M/s a 5-letter word takes about a second, 6 letters half a minute, 7 letters a quarter of an hour.
+On an 8-core Apple M1. Natively, one performance core (`make bench`): `FastWalker` 25.7 M `G` keys/s, `RefWalker` 3.5 M, `SaltWalker` 45.9 M. The page, with every list on (`docs/browser.md`): 170 to 200 M `G` keys/s on the CPU and the GPU in Chromium and Safari, 80 to 110 M on 7 workers alone, and 55 M for `C`. Expected tries are `2^bits`: at 180 M/s a 5-letter word takes 0.2 s, 6 letters 6 s, 7 letters 3 minutes; on the CPU alone, twice that. No phone has been measured.
 
 ## Commands
 
@@ -73,7 +74,7 @@ make lint        # clippy and rustfmt --check
 make wasm        # the module into web/pkg/
 make web         # the deployable site into web/out/
 make smoke       # real G and C sales on testnet through the module and the page's sale code
-make e2e         # the page end to end on testnet, in a browser
+make e2e         # the page end to end on testnet, in a browser; its GPU tests fail without a real GPU
 make probe       # every RPC, Horizon and Kraken endpoint, CORS and each method, before a deploy
 make bench       # native kernel throughput
 make bench-web   # the browser bench, for phones too

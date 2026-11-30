@@ -90,15 +90,18 @@ culture cares about worth more than a dictionary word of the same length.
 Each character of an address carries 5 bits, except the second one, which
 carries 2. The usual way to make a Stellar key is to hash a random seed. We
 work on the private scalar instead. Adding 1 to the scalar adds the base point
-to the public key, and a batch of keys shares a single field inversion. This
-costs about 5.5 field multiplications per candidate key. Contract salts cost
-one SHA-256 compression each.
+to the public key, and a batch of keys shares a single field inversion. Two
+keys on either side of a point also share one denominator. This costs 3.5
+field multiplications per candidate key, and less for the keys a word filter
+drops on their first 32 bits. Contract salts cost one SHA-256 compression each.
 
-In the browser the module runs in one Web Worker per core, with 32-bit limbs
-and SIMD, since WebAssembly has no 64-bit multiply into 128 bits. On an Apple
-M1 laptop this gives about 19 million account keys per second in Chromium and
-15 to 17 million in Safari. A 5-letter word then turns up every 2 seconds, a
-6-letter word every minute and a 7-letter word every half hour. Every hit is
+In the browser the module runs in one Web Worker per core but one, with 32-bit
+limbs and SIMD, since WebAssembly has no 64-bit multiply into 128 bits. On a
+desktop with WebGPU, the GPU grinds accounts too. It only ever sees public
+points, and phones never use theirs. On an Apple M1 laptop this gives 170 to
+200 million account keys per second in Chromium and Safari, 80 to 110 million
+of them on the CPU. A 5-letter word then turns up every 0.2 seconds, a 6-letter
+word every 6 seconds and a 7-letter word every 3 minutes. Every hit is
 derived again the slow way before it can be sold. More on the address layout,
 the word index, the feed and hunts is in [docs/grinding.md](docs/grinding.md),
 and the measurements are in [docs/browser.md](docs/browser.md).

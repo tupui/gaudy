@@ -209,6 +209,17 @@ pub fn tail(kind: Kind, payload: &[u8; 32]) -> u32 {
 /// kernel gets the tails of `P` and `-P`, which share `y`, from one checksum.
 pub const TOP_BIT_TAIL: u32 = CRC_AT[31][0x80].swap_bytes() as u32;
 
+/// [`CRC_AT`] for a `G`, one entry per word and the version's share in the
+/// first byte's, so the XOR of 32 entries is the checksum: the GPU's table.
+pub fn account_checksums() -> impl Iterator<Item = u32> {
+    let base = crc_of_version(Kind::Account);
+    CRC_AT.iter().enumerate().flat_map(move |(i, table)| {
+        table
+            .iter()
+            .map(move |&crc| (if i == 0 { crc ^ base } else { crc }).into())
+    })
+}
+
 /// The 20-bit key of four address characters, as [`tail`] and the word index
 /// build it. `None` if one is outside the alphabet.
 pub fn key4(chars: &[u8]) -> Option<u32> {
@@ -381,6 +392,18 @@ impl Pattern {
     #[inline(always)]
     pub fn tail(&self, tail: u32) -> bool {
         tail & self.tail_mask == self.tail_value
+    }
+
+    /// The pattern as the GPU's kernel tests it: a mask and a value for the
+    /// payload's first 32 bits, and for its [`tail`].
+    pub fn gpu(&self) -> [u32; 4] {
+        let front = |head: u64| (head >> FRONT.trailing_zeros()) as u32;
+        [
+            front(self.head_mask),
+            front(self.head_value),
+            self.tail_mask,
+            self.tail_value,
+        ]
     }
 
     pub fn has_suffix(&self) -> bool {

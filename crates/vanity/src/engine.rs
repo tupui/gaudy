@@ -152,8 +152,24 @@ impl Engine {
         for _ in 0..batches {
             tried += self.walker.batch(&self.target, &mut self.hits);
         }
+        let hits = std::mem::take(&mut self.hits);
+        (tried, self.keep(hits))
+    }
+
+    pub fn kind(&self) -> Kind {
+        self.kind
+    }
+
+    /// What the engine looks for.
+    pub fn target(&self) -> &Target {
+        &self.target
+    }
+
+    /// Keeps `hits` of its target, its own walker's or the GPU's, as finds:
+    /// up to [`FINDS_PER_CALL`] that pass [`verify`], each under a new handle.
+    pub fn keep(&mut self, hits: Vec<Hit>) -> Vec<Find> {
         let mut finds = Vec::new();
-        for hit in std::mem::take(&mut self.hits) {
+        for hit in hits {
             if finds.len() == FINDS_PER_CALL {
                 break;
             }
@@ -173,7 +189,7 @@ impl Engine {
                 self.kept.pop_front();
             }
         }
-        (tried, finds)
+        finds
     }
 
     /// Drops a find and its secret.

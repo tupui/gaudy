@@ -4,9 +4,17 @@
 // instance. `request` sends one message and resolves with the worker's reply
 // carrying the same `id`, or rejects with the module's error, `name` kept.
 
+const MOBILE = /Android|iPhone|iPad|Mobi/;
+
+/** A phone or a tablet. An iPad calls itself a Mac, but no Mac has a touch screen. */
+export function handheld() {
+  const { userAgent, userAgentData, maxTouchPoints } = navigator;
+  return userAgentData?.mobile || MOBILE.test(userAgent) || (/Macintosh/.test(userAgent) && maxTouchPoints > 1);
+}
+
 export function poolSize() {
   const cores = navigator.hardwareConcurrency || 2;
-  const phone = navigator.userAgentData?.mobile ?? /Android|iPhone|iPad|Mobi/.test(navigator.userAgent);
+  const phone = navigator.userAgentData?.mobile ?? MOBILE.test(navigator.userAgent);
   return Math.max(1, Math.min(cores - 1, phone ? 4 : 8));
 }
 

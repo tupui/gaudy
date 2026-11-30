@@ -22,7 +22,7 @@
 
 use std::cell::OnceCell;
 
-use js_sys::{Array, Object, Reflect, Uint8Array};
+use js_sys::{Array, Object, Reflect, Uint8Array, Uint32Array};
 use vanity::amount;
 use vanity::contract::{Deployer, SaltWalker};
 use vanity::engine::{self, Buyer, Engine as Core, EngineError, Find};
@@ -42,6 +42,7 @@ use vanity::words::{Grade, Tier};
 use vanity::words::{Grade, Tier, WordIndex};
 use vanity::xdr::{self, OracleAsset, Outcome, XdrError};
 use vanity_fast::FastWalker;
+use vanity_fast::gpu::{self, GpuWalker, Probe};
 use wasm_bindgen::prelude::*;
 
 fn object(fields: &[(&str, JsValue)]) -> Object {
@@ -54,6 +55,10 @@ fn object(fields: &[(&str, JsValue)]) -> Object {
 
 fn bytes(data: &[u8]) -> JsValue {
     Uint8Array::from(data).into()
+}
+
+fn words(data: &[u32]) -> JsValue {
+    Uint32Array::from(data).into()
 }
 
 /// A refusal the page tells apart by its `name`; the message is for people.
@@ -262,11 +267,22 @@ fn find(f: Find) -> JsValue {
     .into()
 }
 
+/// The GPU's share of a `G` engine: its jobs, and the probe it has to pass.
+struct Gpu {
+    walker: GpuWalker,
+    probe: Option<Probe>,
+}
+
 /// A worker's grinder over this build's network. Outside it a find is a
 /// handle.
 #[wasm_bindgen]
 pub struct Engine {
     inner: Core,
+    gpu: Option<Gpu>,
+}
+
+fn no_gpu() -> JsValue {
+    fail("gpu", "gpuStart comes first, on a G engine")
 }
 
 #[wasm_bindgen]
@@ -292,6 +308,7 @@ impl Engine {
         };
         Ok(Engine {
             inner: Core::new(kind, walker, target),
+            gpu: None,
         })
     }
 
@@ -321,6 +338,78 @@ impl Engine {
             ("tried", (tried as f64).into()),
             ("finds", finds.into_iter().map(find).collect::<Array>().into()),
         ])
+    }
+
+    /// Starts this `G` engine's GPU jobs: `{half, record, table, filters}`,
+    /// what the shader (`web/src/grind/shader.js`) is built and fed with. All
+    /// of it, as all the GPU is given after, is public: no scalar leaves.
+    #[wasm_bindgen(js_name = gpuStart)]
+    pub fn gpu_start(&mut self) -> Result<Object, JsValue> {
+        if self.inner.kind() != Kind::Account {
+            return Err(no_gpu());
+        }
+        self.gpu = Some(Gpu {
+            walker: GpuWalker::default(),
+            probe: None,
+        });
+        Ok(object(&[
+            ("half", (gpu::HALF as u32).into()),
+            ("record", (gpu::RECORD as u32).into()),
+            ("table", words(&gpu::table_limbs())),
+            ("filters", words(&gpu::filters(self.inner.target()))),
+        ]))
+    }
+
+    /// The hunts as the shader tests them, four words each: a mask and a
+    /// value for a payload's first 32 bits, and for its last four characters.
+    #[wasm_bindgen(js_name = gpuHunts)]
+    pub fn gpu_hunts(&self) -> Uint32Array {
+        let hunts = &self.inner.target().hunts;
+        Uint32Array::from(hunts.iter().flat_map(|(_, p)| p.gpu()).collect::<Vec<_>>().as_slice())
+    }
+
+    /// The constants of a probe of `centers` centers, for [`Engine::gpu_probed`].
+    #[wasm_bindgen(js_name = gpuProbe)]
+    pub fn gpu_probe(&mut self, centers: u32) -> Result<Uint32Array, JsValue> {
+        let gpu = self.gpu.as_mut().ok_or_else(no_gpu)?;
+        let (probe, constants) = Probe::new(centers as usize);
+        gpu.probe = Some(probe);
+        Ok(Uint32Array::from(constants.as_slice()))
+    }
+
+    /// Whether the GPU's `records` for the last probe are exactly what this
+    /// module's own kernel finds there under the current hunts.
+    #[wasm_bindgen(js_name = gpuProbed)]
+    pub fn gpu_probed(&mut self, records: &[u32]) -> Result<bool, JsValue> {
+        let probe = self.gpu.as_mut().and_then(|gpu| gpu.probe.take()).ok_or_else(no_gpu)?;
+        Ok(probe.passes(records, self.inner.target()))
+    }
+
+    /// The next job, of `centers` centers: `{id, centers}`, their constants.
+    #[wasm_bindgen(js_name = gpuJob)]
+    pub fn gpu_job(&mut self, centers: u32) -> Result<Object, JsValue> {
+        let gpu = self.gpu.as_mut().ok_or_else(no_gpu)?;
+        let (id, constants) = gpu.walker.job(centers as usize);
+        Ok(object(&[("id", id.into()), ("centers", words(&constants))]))
+    }
+
+    /// What the GPU found in job `id`: `{tried, finds}`, as [`Engine::grind`].
+    /// Each key is made from its own scalar and has to have the record's
+    /// `y`; if one does not, this throws a `gpu` error, and the GPU must not
+    /// be used again.
+    #[wasm_bindgen(js_name = gpuDone)]
+    pub fn gpu_done(&mut self, id: u32, records: &[u32]) -> Result<Object, JsValue> {
+        let gpu = self.gpu.as_mut().ok_or_else(no_gpu)?;
+        let mut hits = Vec::new();
+        let tried = gpu
+            .walker
+            .done(id, records, self.inner.target(), &mut hits)
+            .map_err(|_| fail("gpu", "the GPU's answer is wrong"))?;
+        let finds = self.inner.keep(hits);
+        Ok(object(&[
+            ("tried", (tried as f64).into()),
+            ("finds", finds.into_iter().map(find).collect::<Array>().into()),
+        ]))
     }
 
     /// Drops a find and its secret.
