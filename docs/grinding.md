@@ -56,7 +56,7 @@ The kernels only ask a cheap question for each candidate: can a word that the
 feed would show start, or end, here? For a start, two bitmaps of 2^20 bits are
 indexed by the first four characters at positions 1 and 2. A third one holds
 the first five or six, hashed. All of it is read from the first 32 bits of the
-payload, and about one key in 5,000 passes. For the end of a contract, the last
+payload, and about one key in 15,000 passes (one in 150 the first two). For the end of a contract, the last
 14 bits of the payload come first, since they need no checksum. About one id in
 eight passes them, and only those get their checksum and the bitmap of their
 last four characters. A word too short for its tier to show is left out of the

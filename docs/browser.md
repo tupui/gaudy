@@ -92,10 +92,11 @@ What was run for this version, on one Mac:
 
 | | Grinding | Testnet sales |
 |---|---|---|
-| Chromium, with the GPU | yes, source and built site (its CSP too) | yes: found by the GPU alone, at either end |
+| Chromium with WebGPU flags, with the GPU | yes, source, built site (its CSP too) and gaudy.dev | yes: found by the GPU alone, at either end |
 | Chromium, no GPU | yes, source and built site (its CSP too) | yes: `G` and `C`, at either end |
-| Safari 27.2, the real one | yes, source, with and without the GPU | no |
-| A phone, emulated in Chromium | yes, source and built site | no |
+| Chrome 156, the real one, no flags | yes, on gaudy.dev, with the GPU (168 M/s) | no |
+| Safari 27.2, the real one | yes: source, with and without the GPU, and the published files with it (193 M/s), without their CSP | no |
+| A phone, emulated in Chromium | yes, source, built site and gaudy.dev. As an iPhone, and as an iPad that calls itself a Mac, with a GPU at hand: none used | no |
 | A real iPhone, iPad or Android phone, and Firefox | not run | no |
 
 Everything but the GPU needs only what the site already needed: SIMD128, in Chrome 91, Firefox 89 and Safari 16.4.
