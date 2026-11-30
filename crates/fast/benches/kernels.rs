@@ -8,7 +8,7 @@ use criterion::{Criterion, Throughput, criterion_group, criterion_main};
 use vanity::contract::{Deployer, SaltWalker, network_id};
 use vanity::g_ref::RefWalker;
 use vanity::grind::{Matcher, Target, Walker};
-use vanity::layout::Kind;
+use vanity::layout::{Kind, Pattern};
 use vanity::site;
 use vanity_fast::FastWalker;
 
@@ -19,7 +19,7 @@ fn kernels() -> Vec<(&'static str, Box<dyn Walker>)> {
     let network = network_id("Test SDF Network ; September 2015");
     vec![
         ("ref", Box::new(RefWalker::new(1024))),
-        ("fast", Box::new(FastWalker::new(256))),
+        ("fast", Box::new(FastWalker::new(vanity_fast::HALF_BATCH))),
         ("salt", Box::new(SaltWalker::new(network, deployer, 1024))),
     ]
 }
@@ -31,6 +31,14 @@ fn matchers() -> Vec<(&'static str, Target)> {
             "words",
             Target {
                 words: Some(site::index(Kind::Account)),
+                ..Default::default()
+            },
+        ),
+        (
+            // A hunt for a word at the end: every candidate needs its checksum.
+            "suffix",
+            Target {
+                hunts: vec![(1, Pattern::new(Kind::Account, "", "ZZZZZZZ").expect("valid"))],
                 ..Default::default()
             },
         ),
@@ -67,7 +75,7 @@ fn bench(c: &mut Criterion) {
     for (matcher_name, matcher) in matchers() {
         for (name, mut walker) in kernels() {
             let rate = keys_per_second(&mut *walker, &matcher);
-            println!("keys/s per core  {matcher_name:>5}  {name:>4}  {:>7.3} M", rate / 1e6);
+            println!("keys/s per core  {matcher_name:>6}  {name:>4}  {:>7.3} M", rate / 1e6);
         }
     }
 }

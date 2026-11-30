@@ -92,9 +92,10 @@ fn get(bitmap: &[u64], key: u32) -> bool {
 
 impl WordIndex {
     /// Index `words` of at least `min_len` letters for addresses of `kind`.
-    /// `use_suffix` also looks at the end. For `C` the salt kernel filters
-    /// suffixes with [`WordIndex::tail`]; the `G` kernels have no tail before
-    /// encoding, so for them every candidate is checked in full.
+    /// `use_suffix` also looks at the end, which the salt kernel and the fast
+    /// `G` kernel filter with [`WordIndex::tail`]; the reference `G` kernel
+    /// has no tail before encoding and checks every candidate in full. The
+    /// site indexes suffixes for `C` only ([`crate::site::index`]).
     pub fn new<'a>(
         kind: Kind,
         words: impl IntoIterator<Item = (&'a str, Grade)>,

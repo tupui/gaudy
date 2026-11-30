@@ -19,21 +19,21 @@ GAUDY sells vanity Stellar addresses as a live drop. The site is static: the vis
   - `xdr`, `sale`: raw XDR for exactly the shapes the module writes and reads, and the sale transactions. The tests check them byte for byte against the same transactions built with `stellar-xdr` (`handover.rs`, test-only), which never ships.
   - `escrow`, `gate`: a `C` salt sealed with its payment transaction, released once that payment succeeds.
   - `amount`, `vat`, `rate`, `receipt`: XLM text, the VAT inside a price, the XLM/EUR rate (Reflector or Kraken) and a receipt's numbers.
-  - `g_ref`: the reference `G` kernel on dalek's public API, the oracle of `crates/fast`. `contract`: contract ids and the salt kernel. `key`: `VanityKey`, a walked scalar that signs through `ed25519_dalek::hazmat::raw_sign` only after checking `scalar·B`.
-- `crates/fast`: the fast `G` kernel, a batched affine walk on fiat-crypto field ops: 64-bit limbs, or 32-bit with `field32`, the WebAssembly build.
+  - `g_ref`: the reference `G` kernel on dalek's public API, the oracle of `crates/fast`. `contract`: contract ids and the salt kernel; `contract/lanes`, four SHA-256 second blocks at once (SIMD128 in the browser), starting at the counter's word. `key`: `VanityKey`, a walked scalar that signs through `ed25519_dalek::hazmat::raw_sign` only after checking `scalar·B`.
+- `crates/fast`: the fast `G` kernel, a batched affine walk on fiat-crypto field ops: `y` only, by the dual addition law, both signs of `x` from one `y`, four lanes (`quad`) per step. 64-bit limbs natively; with `field32`, the WebAssembly build, 32-bit limbs whose products SIMD128 forms two lanes at a time.
 - `crates/web`: the browser module, wasm-bindgen wrappers over the core. Its exports are the attack surface: none returns a key, and a salt only from `releaseContract`.
 - `crates/cli`: `gaudy`, the operator's command line: `grind`, `quote`, `rates`, and `ledger` (the books, `docs/bookkeeping.md`).
 - `ledger/`: the mainnet books, written by `gaudy ledger sync` and committed and pushed by its 6-hourly job (`scripts/launchd/`). Sales are never edited: `void` takes one out of the totals.
 - `web/`: the page, vanilla JS and one CSS.
   - `app.js`: the drop. It sets classes and text; every visual decision lives in `theme.css`.
-  - `pkg/`: the module (`make wasm`, not committed): 32-bit limbs and SIMD128, about 140 KB gzipped.
+  - `pkg/`: the module (`make wasm`, not committed): 32-bit limbs and SIMD128, about 170 KB gzipped.
   - `src/grind/`: the engine workers, their pool and protocol, and `grinder.js`, which merges their slices and gives each find the engine that sells it.
   - `src/net/`: every network call. `cache.js` (lazy, single-flight, TTL, backoff), `rpc.js` (failover), `stellar.js` (ledger, account, existence, and a sale's send, lookup and wait), `horizon.js` (a wallet's payments of the last year, an old transaction), `reflector.js` (Reflector's prices, simulated), `rate.js` (the live XLM/EUR rate), `kraken.js` (the rate of a sale older than Reflector's 18 h).
   - `src/sale/`: `account.js` and `contract.js`, the two sales, and `answer.js`, what a sale that did not land means; `escrows.js`, `C` sales in IndexedDB; `purchases.js` and `receipt.js`, a wallet's sales and their receipts. `sale.test.js`: every answer the chain can give a sale, on a scripted RPC.
   - `splash.js`, `art-painter.js`: the splash every load opens on, GAUDY the melted painter, with the live find. It shows only real data. app.js feeds it `offer`, `rate` and `gone`.
   - `pwa.ts`, `reload.js`, `manifest.webmanifest`: the PWA. The build writes `sw.js` last; `startReload({ busy })` reloads into a new release unless the card is open or a hunt runs.
   - `build.ts`: the deployable site in `web/out/`, every asset content-hashed and its URLs rewritten, with `_headers` (the CSP) from the config. `licences.ts`: `legal/licences.html`, the licence texts of the crates in the module, the npm packages in the bundles and the fonts, which the build writes from what it ships. `gate.js`: the splash gate, run before the first paint (no inline script). `dev.ts`: the page on localhost.
-  - `bench/`: the speed bench (`docs/browser.md`). `e2e/`: the end-to-end tests.
+  - `bench/`: the speed bench (`docs/browser.md`), and `check.js`, the kernels checked inside the SIMD128 module (`make wasm-check`). `e2e/`: the end-to-end tests.
   - `legal/`: Impressum, Privacy, Terms, linked from the one footer line; Licences, written by the build, linked from the Terms.
 
 ## The sale, and what it does not stop
@@ -63,7 +63,7 @@ The feed shows one find per window (`window_ms`): the highest tier, then the pri
 
 ## Measured
 
-Native, one Apple M1 performance core (`make bench`): `FastWalker` 12.1 M `G` keys/s, `RefWalker` 3.7 M, `SaltWalker` 48.6 M. In the browser, field32+simd on 7 workers: about 19 M `G` keys/s in Chromium and 15–17 M in Safari, and 15 M for `C` (`docs/browser.md`). Expected tries are `2^bits`: at 19 M/s a 5-letter word takes about 2 s, 6 letters a minute, 7 letters half an hour.
+Native, one Apple M1 performance core (`make bench`): `FastWalker` 13.6 M `G` keys/s, `RefWalker` 3.7 M, `SaltWalker` 48.6 M. The field32+simd module on 7 worker threads of Node (V8) and Bun (JavaScriptCore), every list on: 35–46 M `G` keys/s and 34–45 M for `C`, two to three times the module before the four-lane kernels. No browser has measured them yet; the browser table in `docs/browser.md` predates them. A `G` suffix hunt gets two tails per key. Expected tries are `2^bits`: at 35 M/s a 5-letter word takes about a second, 6 letters half a minute, 7 letters a quarter of an hour.
 
 ## Commands
 
@@ -77,6 +77,7 @@ make e2e         # the page end to end on testnet, in a browser
 make probe       # every RPC, Horizon and Kraken endpoint, CORS and each method, before a deploy
 make bench       # native kernel throughput
 make bench-web   # the browser bench, for phones too
+make wasm-check  # every kernel hit of a few short hunts re-derived inside the SIMD128 module, in V8 and JavaScriptCore
 make deploy-pages GAUDY_NETWORK=mainnet  # build and publish web/out on Radicle Pages (gaudy.dev); mainnet only
 make live        # whether gaudy.dev serves the pages branch
 bun web/dev.ts   # the page on http://localhost:8644/

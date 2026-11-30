@@ -29,7 +29,8 @@ pub struct Found {
 pub trait Matcher: Send + Sync {
     /// Cheap filter: `false` means the candidate cannot match. `head` is
     /// [`layout::head`]; `tail` is [`layout::tail`] when the kernel has the
-    /// whole payload before encoding it, which only the salt kernel does.
+    /// whole payload before encoding it: the salt kernel, and the fast `G`
+    /// kernel, which asks once for each sign of `x`.
     fn want(&self, head: u64, tail: Option<u32>) -> bool;
     /// Whether [`Matcher::want`] reads the tail, so the kernel computes it.
     fn tails(&self) -> bool {

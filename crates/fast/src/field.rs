@@ -161,6 +161,10 @@ pub fn is_odd(a: &Tight) -> bool {
     to_bytes(a)[0] & 1 == 1
 }
 
+pub fn is_zero(a: &Tight) -> bool {
+    to_bytes(a) == [0; 32]
+}
+
 pub fn eq(a: &Tight, b: &Tight) -> bool {
     to_bytes(a) == to_bytes(b)
 }

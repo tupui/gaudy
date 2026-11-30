@@ -3,7 +3,12 @@
 //! the salt is what we sell.
 //!
 //! The kernel fixes the first 64-byte SHA-256 block (it holds no salt byte)
-//! and pays one compression per candidate.
+//! and pays one compression per candidate. A salt is 28 random bytes and a
+//! counter, the block's word 11 (10 for a contract deployer). Natively the
+//! CPU's SHA instructions compress one block at a time; in the browser
+//! [`lanes`] runs four counters at once and starts at the counter's word.
+
+mod lanes;
 
 use sha2::{Digest, Sha256, block_api::compress256};
 
@@ -99,10 +104,18 @@ pub struct SaltWalker {
     salt_at: usize,
     counter: u32,
     batch: usize,
+    lanes: bool,
+    /// With lanes: the block as far as it goes without the counter.
+    plan: Option<lanes::Plan>,
 }
 
 impl SaltWalker {
+    /// Four lanes in the browser, the CPU's SHA instructions elsewhere.
     pub fn new(network_id: [u8; 32], deployer: Deployer, batch: usize) -> Self {
+        Self::with_lanes(network_id, deployer, batch, cfg!(target_arch = "wasm32"))
+    }
+
+    fn with_lanes(network_id: [u8; 32], deployer: Deployer, batch: usize, lanes: bool) -> Self {
         let pre = preimage(&network_id, &deployer, &[0u8; 32]);
         let mut midstate = IV;
         compress256(&mut midstate, &[pre[..64].try_into().expect("64 bytes")]);
@@ -118,58 +131,88 @@ impl SaltWalker {
             block,
             salt_at: pre.len() - 32 - 64,
             counter: 0,
-            batch: batch.max(1),
+            batch: batch.max(1).next_multiple_of(4),
+            lanes,
+            plan: None,
         };
         walker.reseed();
         walker
     }
 
     fn reseed(&mut self) {
-        getrandom::fill(&mut self.block[self.salt_at..self.salt_at + 28]).expect("OS randomness");
+        let counter_at = self.salt_at + 28;
+        getrandom::fill(&mut self.block[self.salt_at..counter_at]).expect("OS randomness");
+        self.block[counter_at..counter_at + 4].fill(0);
         self.counter = 0;
+        self.plan = self
+            .lanes
+            .then(|| lanes::Plan::new(self.midstate, &self.block, counter_at / 4));
     }
 
-    fn salt(&self) -> [u8; 32] {
-        self.block[self.salt_at..self.salt_at + 32]
+    fn salt(&self, counter: u32) -> [u8; 32] {
+        let mut salt: [u8; 32] = self.block[self.salt_at..self.salt_at + 32]
             .try_into()
-            .expect("32 bytes")
+            .expect("32 bytes");
+        salt[28..].copy_from_slice(&counter.to_be_bytes());
+        salt
+    }
+
+    /// Filters and checks the contract id of `counter`, from its final
+    /// state. `true` on a hit.
+    #[inline(always)]
+    fn consider(&self, state: [u32; 8], counter: u32, matcher: &dyn Matcher, tails: bool, hits: &mut Vec<Hit>) -> bool {
+        let version = (Kind::Contract.version() as u64) << 56;
+        let head = version | (state[0] as u64) << 24 | (state[1] as u64) >> 8;
+        let mut payload = [0u8; 32];
+        for (chunk, word) in payload.chunks_exact_mut(4).zip(state) {
+            chunk.copy_from_slice(&word.to_be_bytes());
+        }
+        let tail = tails.then(|| layout::tail(Kind::Contract, &payload));
+        if !matcher.want(head, tail) {
+            return false;
+        }
+        let address = layout::encode(Kind::Contract, &payload);
+        let Some(found) = matcher.check(&address) else {
+            return false;
+        };
+        hits.push(Hit {
+            kind: Kind::Contract,
+            payload,
+            address: String::from_utf8(address.to_vec()).expect("ASCII"),
+            secret: Secret::Salt {
+                salt: self.salt(counter),
+                deployer: self.deployer,
+                network_id: self.network_id,
+            },
+            found,
+        });
+        true
     }
 }
 
 impl Walker for SaltWalker {
     fn batch(&mut self, matcher: &dyn Matcher, hits: &mut Vec<Hit>) -> u64 {
-        let version = (Kind::Contract.version() as u64) << 56;
         let counter_at = self.salt_at + 28;
         let tails = matcher.tails();
         let mut reseed = false;
-        for _ in 0..self.batch {
-            self.block[counter_at..counter_at + 4].copy_from_slice(&self.counter.to_be_bytes());
-            let mut state = self.midstate;
-            compress256(&mut state, core::slice::from_ref(&self.block));
-            let head = version | (state[0] as u64) << 24 | (state[1] as u64) >> 8;
-            let mut payload = [0u8; 32];
-            for (chunk, word) in payload.chunks_exact_mut(4).zip(state) {
-                chunk.copy_from_slice(&word.to_be_bytes());
-            }
-            let tail = tails.then(|| layout::tail(Kind::Contract, &payload));
-            if matcher.want(head, tail) {
-                let address = layout::encode(Kind::Contract, &payload);
-                if let Some(found) = matcher.check(&address) {
-                    hits.push(Hit {
-                        kind: Kind::Contract,
-                        payload,
-                        address: String::from_utf8(address.to_vec()).expect("ASCII"),
-                        secret: Secret::Salt {
-                            salt: self.salt(),
-                            deployer: self.deployer,
-                            network_id: self.network_id,
-                        },
-                        found,
-                    });
-                    reseed = true;
+        let mut done = 0;
+        while done < self.batch {
+            if let Some(plan) = &self.plan {
+                let lanes = plan.run(self.counter);
+                for (lane, state) in lanes.into_iter().enumerate() {
+                    let counter = self.counter.wrapping_add(lane as u32);
+                    reseed |= self.consider(state, counter, matcher, tails, hits);
                 }
+                self.counter = self.counter.wrapping_add(4);
+                done += 4;
+            } else {
+                self.block[counter_at..counter_at + 4].copy_from_slice(&self.counter.to_be_bytes());
+                let mut state = self.midstate;
+                compress256(&mut state, core::slice::from_ref(&self.block));
+                reseed |= self.consider(state, self.counter, matcher, tails, hits);
+                self.counter = self.counter.wrapping_add(1);
+                done += 1;
             }
-            self.counter = self.counter.wrapping_add(1);
             if self.counter == 0 {
                 self.reseed();
             }
@@ -213,18 +256,25 @@ mod tests {
 
     #[test]
     fn walker_finds_and_verifies() {
-        for deployer in deployers() {
-            let target = Target {
-                hunts: vec![(1, Pattern::new(Kind::Contract, "C?AB", "").unwrap())],
-                ..Default::default()
-            };
-            let mut walker = SaltWalker::new(network_id(TESTNET), deployer, 4096);
-            let mut hits = Vec::new();
-            while hits.is_empty() {
-                walker.batch(&target, &mut hits);
+        let hunts = [("C?AB", ""), ("", "XY")];
+        for (deployer, lanes) in deployers().into_iter().flat_map(|d| [(d, false), (d, true)]) {
+            for (prefix, suffix) in hunts {
+                let target = Target {
+                    hunts: vec![(1, Pattern::new(Kind::Contract, prefix, suffix).unwrap())],
+                    ..Default::default()
+                };
+                let mut walker = SaltWalker::with_lanes(network_id(TESTNET), deployer, 4096, lanes);
+                let mut hits = Vec::new();
+                // Enough hits that each of the four lanes shows up.
+                while hits.len() < 24 {
+                    walker.batch(&target, &mut hits);
+                }
+                for hit in &hits {
+                    assert!(hit.address[2..].starts_with(&prefix[2.min(prefix.len())..]));
+                    assert!(hit.address.ends_with(suffix));
+                    assert!(verify(hit, &target));
+                }
             }
-            assert!(hits[0].address[2..].starts_with("AB"));
-            assert!(verify(&hits[0], &target));
         }
     }
 

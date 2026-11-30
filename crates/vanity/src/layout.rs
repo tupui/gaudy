@@ -68,6 +68,51 @@ pub fn crc16(data: &[u8]) -> u16 {
         .fold(0u16, |crc, &b| (crc << 8) ^ CRC_TABLE[((crc >> 8) as u8 ^ b) as usize])
 }
 
+/// `CRC_AT[i][b]`: what payload byte `i` set to `b` adds to the checksum.
+/// The CRC starts at zero, so it is linear: the checksum of an address is
+/// that of its version byte followed by zeros, XORed with one entry per
+/// payload byte. The 32 lookups are independent, where [`crc16`] chains them.
+static CRC_AT: [[u16; 256]; 32] = {
+    let mut table = [[0u16; 256]; 32];
+    let mut b = 0;
+    while b < 256 {
+        // The last byte adds its table entry; each byte after it shifts that on by eight bits.
+        let mut crc = CRC_TABLE[b];
+        let mut i = 32;
+        while i > 0 {
+            i -= 1;
+            table[i][b] = crc;
+            crc = (crc << 8) ^ CRC_TABLE[(crc >> 8) as usize];
+        }
+        b += 1;
+    }
+    table
+};
+
+/// The checksum of the version byte followed by 32 zero bytes.
+const fn crc_of_version(kind: Kind) -> u16 {
+    let mut crc = CRC_TABLE[kind.version() as usize];
+    let mut i = 0;
+    while i < 32 {
+        crc = (crc << 8) ^ CRC_TABLE[(crc >> 8) as usize];
+        i += 1;
+    }
+    crc
+}
+
+/// [`crc16`] of `version ‖ payload`, the strkey checksum, by table.
+#[inline(always)]
+pub fn checksum(kind: Kind, payload: &[u8; 32]) -> u16 {
+    let base = match kind {
+        Kind::Account => const { crc_of_version(Kind::Account) },
+        Kind::Contract => const { crc_of_version(Kind::Contract) },
+    };
+    payload
+        .iter()
+        .zip(&CRC_AT)
+        .fold(base, |crc, (&b, table)| crc ^ table[b as usize])
+}
+
 /// The 35 raw bytes behind an address.
 pub fn raw(kind: Kind, payload: &[u8; 32]) -> [u8; 35] {
     let mut raw = [0u8; 35];
@@ -120,13 +165,17 @@ pub fn head(kind: Kind, payload: &[u8; 32]) -> u64 {
 
 /// The last four characters of the address as a 20-bit key, five bits per
 /// character, the first of them highest: the key [`crate::words`] builds from
-/// a word's last four letters. It needs the checksum, so only kernels that
-/// hold the whole payload before encoding it (salts) can afford it.
+/// a word's last four letters. It needs the whole payload and its checksum.
 #[inline(always)]
 pub fn tail(kind: Kind, payload: &[u8; 32]) -> u32 {
-    let raw = raw(kind, payload);
-    u32::from(raw[32] & 0x0f) << 16 | u32::from(raw[33]) << 8 | u32::from(raw[34])
+    let crc = checksum(kind, payload);
+    u32::from(payload[31] & 0x0f) << 16 | u32::from(crc.swap_bytes())
 }
+
+/// What flipping the payload's top bit, the sign of `x` in a `G`, does to
+/// its [`tail`]: the checksum is linear, so it XORs a constant. A `G`
+/// kernel gets the tails of `P` and `-P`, which share `y`, from one checksum.
+pub const TOP_BIT_TAIL: u32 = CRC_AT[31][0x80].swap_bytes() as u32;
 
 /// The 20-bit key of four address characters, as [`tail`] and the word index
 /// build it. `None` if one is outside the alphabet.
@@ -376,11 +425,17 @@ mod tests {
     #[test]
     fn tail_keys_the_last_four_characters() {
         for seed in 0u8..50 {
-            let payload: [u8; 32] = core::array::from_fn(|i| seed.wrapping_mul(29) ^ (i as u8).wrapping_mul(11));
-            let address = encode(Kind::Contract, &payload);
-            assert_eq!(Some(tail(Kind::Contract, &payload)), key4(&address[LEN - 4..]));
-            let pattern = Pattern::new(Kind::Contract, "", std::str::from_utf8(&address[LEN - 3..]).unwrap()).unwrap();
-            assert!(pattern.tail(tail(Kind::Contract, &payload)));
+            let mut payload: [u8; 32] = core::array::from_fn(|i| seed.wrapping_mul(29) ^ (i as u8).wrapping_mul(11));
+            for kind in [Kind::Account, Kind::Contract] {
+                let address = encode(kind, &payload);
+                assert_eq!(Some(tail(kind, &payload)), key4(&address[LEN - 4..]));
+                let pattern = Pattern::new(kind, "", std::str::from_utf8(&address[LEN - 3..]).unwrap()).unwrap();
+                assert!(pattern.tail(tail(kind, &payload)));
+            }
+            // The other sign of x: one XOR away.
+            let before = tail(Kind::Account, &payload);
+            payload[31] ^= 0x80;
+            assert_eq!(tail(Kind::Account, &payload), before ^ TOP_BIT_TAIL);
         }
     }
 

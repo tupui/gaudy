@@ -1,16 +1,20 @@
-.PHONY: test lint bench web wasm wasm-bench bench-web probe smoke e2e
+.PHONY: test lint bench web wasm wasm-bench wasm-check bench-web probe smoke e2e
 
 # GAUDY_NETWORK picks the network a build compiles in: testnet unless .env
 # says mainnet. Deployed builds are always mainnet.
 -include .env
 export GAUDY_NETWORK
 
+# The fast kernel twice: 64-bit limbs, and the browser's 32-bit limbs on
+# plain arrays where the module has SIMD128 (crates/fast/src/quad.rs).
 test:
 	cargo test --workspace
+	cargo test -p vanity-fast --features field32
 	cd web && bun test src
 
 lint:
 	cargo clippy --workspace --all-targets -- -D warnings
+	cargo clippy -p vanity-fast --all-targets --features field32 -- -D warnings
 	cargo fmt --all --check
 
 bench:
@@ -42,6 +46,13 @@ wasm-bench:
 		printf '%-14s %7d bytes, %6d gzipped\n' $$b $$(wc -c < web/bench/pkg/$$b/gaudy_bg.wasm) \
 			$$(gzip -9c web/bench/pkg/$$b/gaudy_bg.wasm | wc -c); \
 	done
+
+# The kernels' arithmetic as the browser runs it: every hit of a few short
+# hunts re-derived the slow way inside the field32+simd bench module, in V8
+# (Node) and JavaScriptCore (Bun). The native tests run these lanes on arrays.
+wasm-check: wasm-bench
+	node web/bench/check.js
+	bun web/bench/check.js
 
 # The shipped module: 32-bit limbs and SIMD128, into web/pkg/ for the page,
 # its workers and the Node smoke test.

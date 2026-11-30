@@ -222,7 +222,12 @@ fn grind(
     let threads = threads.unwrap_or_else(|| std::thread::available_parallelism().map_or(1, |n| n.get()));
     let started = Instant::now();
     let grinder = match deployer {
-        None => Grinder::start(threads, target, || Box::new(FastWalker::new(256)), sink),
+        None => Grinder::start(
+            threads,
+            target,
+            || Box::new(FastWalker::new(vanity_fast::HALF_BATCH)),
+            sink,
+        ),
         Some(deployer) => {
             let id = network.id;
             Grinder::start(

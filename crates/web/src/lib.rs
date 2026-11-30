@@ -280,7 +280,7 @@ impl Engine {
             ..Default::default()
         };
         let walker: Box<dyn Walker> = match kind {
-            Kind::Account => Box::new(FastWalker::new(256)),
+            Kind::Account => Box::new(FastWalker::new(vanity_fast::HALF_BATCH)),
             Kind::Contract => {
                 let deployer = deployer
                     .as_deref()
@@ -594,7 +594,7 @@ impl Bench {
             Kind::Account
         };
         let walker: Box<dyn Walker> = match kernel {
-            "fast" => Box::new(FastWalker::new(256)),
+            "fast" => Box::new(FastWalker::new(vanity_fast::HALF_BATCH)),
             "ref" => Box::new(RefWalker::new(1024)),
             "salt" => {
                 let deployer = Deployer::parse(BENCH_DEPLOYER).ok_or_else(|| input("bad deployer"))?;
@@ -637,6 +637,41 @@ impl Bench {
     pub fn found(&self) -> u32 {
         self.found
     }
+}
+
+/// The kernels' arithmetic in this very build: `batches` batches of
+/// `kernel` (`fast` or `salt`) hunting `pattern`, every hit re-derived the
+/// slow way. Returns `[hits, failed]`.
+#[cfg(feature = "bench")]
+#[wasm_bindgen(js_name = checkKernel)]
+pub fn check_kernel(kernel: &str, prefix: &str, suffix: &str, batches: u32) -> Result<Vec<u32>, JsValue> {
+    let (kind, mut walker): (Kind, Box<dyn Walker>) = match kernel {
+        "fast" => (Kind::Account, Box::new(FastWalker::new(vanity_fast::HALF_BATCH))),
+        "salt" => {
+            let deployer = Deployer::parse(BENCH_DEPLOYER).ok_or_else(|| input("bad deployer"))?;
+            (
+                Kind::Contract,
+                Box::new(SaltWalker::new(site::TESTNET.id, deployer, 1024)),
+            )
+        }
+        other => return Err(input(format!("unknown kernel {other}"))),
+    };
+    let pattern = vanity::layout::Pattern::new(kind, prefix, suffix).map_err(|e| input(e.to_string()))?;
+    let target = Target {
+        hunts: vec![(1, pattern)],
+        ..Default::default()
+    };
+    let (mut hits, mut failed) = (Vec::new(), 0);
+    let mut total = 0;
+    for _ in 0..batches {
+        walker.batch(&target, &mut hits);
+        total += hits.len() as u32;
+        failed += hits
+            .drain(..)
+            .filter(|hit| !vanity::grind::verify(hit, &target))
+            .count() as u32;
+    }
+    Ok(vec![total, failed])
 }
 
 /// How this module was built: the field limbs, and `+simd` with SIMD128.

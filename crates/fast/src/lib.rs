@@ -2,37 +2,72 @@
 //!
 //! A walker holds a center `P = s0·B` in affine coordinates and a table of
 //! `T_j = j·B`. One batch looks at `P ± T_j` for `j = 1..=N` and at `P`
-//! itself, all `2N + 1` of them from a single field inversion:
+//! itself, all `2N + 1` of them from a single field inversion. It needs only
+//! `y`, which the dual addition law gives with no product in the numerator:
 //!
 //! ```text
-//! y(P ± T_j) = (y0·y_j ± x0·x_j) / (1 ∓ c·dxy_j),   c = x0·y0, dxy_j = d·x_j·y_j
+//! y(P ± T_j) = (c ∓ e_j) / (x0·y_j ∓ y0·x_j),   c = x0·y0, e_j = x_j·y_j
 //! ```
 //!
-//! Affine addition on Ed25519 is complete, so no denominator is ever zero.
-//! Only `y` is needed to test a prefix; `x` is computed for the sign bit when
-//! the head matches. `x(P + T_j)` is divided by `1 + c·dxy_j`, which is the
-//! `y` denominator of `P - T_j`, so its inverse is already in the batch.
+//! Both denominators come from the same two products. Per pair: 2 products,
+//! 6 for the batch inversion, 2 for the `y`s: 5 per candidate, where the
+//! usual law, whose numerators are products too, costs 5.5.
 //!
-//! Per pair: 3 products, 6 for the batch inversion, 2 for the `y`s: 5.5 per
-//! candidate. The next center `P + (2N+1)·B` rides in the same inversion.
+//! The batch runs four lanes ([`quad`]): `P ± T_j` and `P ± T_j+1`, each
+//! lane its own chain of the batch inversion, joined for the one inversion.
+//! In the browser the four products of a step are one SIMD128 product.
+//!
+//! The dual law is not complete: a denominator is zero when `P = ±T_j`, that
+//! is when the walk's scalar is `±j`. A random walk never meets one (2N
+//! chances in 2^252); if it does, the batch's product is zero and the walker
+//! reseeds. The next center `P + (2N+1)·B` takes the complete law and rides
+//! in the same inversion.
+//!
+//! `x` stays out of the batch. `P` and `-P` share `y` and differ only in the
+//! sign of `x`, the payload's top bit, which moves character 51 and the
+//! checksum and nothing before them. A prefix reads the same on both; a
+//! suffix gets two tails from one checksum ([`layout::TOP_BIT_TAIL`]). Once
+//! an address passes the full check, the sign it shows picks its key: the
+//! candidate's scalar if `x` has that sign, its negation if not. That costs
+//! one inversion per find.
 
 mod field;
+mod quad;
 
 use curve25519_dalek::{edwards::EdwardsPoint, scalar::Scalar};
-use field::{Loose, ONE, Tight, ZERO};
+use field::{ONE, Tight, ZERO};
+use quad::{Quad, QuadLoose};
+use vanity::engine::FINDS_PER_CALL;
 use vanity::grind::{Hit, Matcher, Secret, Walker};
 use vanity::key::{self, VanityKey};
 use vanity::layout::{self, Kind};
 
 const RESEED_AFTER: u64 = 1 << 32;
 
-/// An affine point with `d·x·y` precomputed.
+/// The `N` every walker runs: batches of `2N + 1` candidates per inversion.
+/// The table and the batch's scratch take about 370 KB.
+pub const HALF_BATCH: usize = 1024;
+
+/// An affine point with `x·y` precomputed.
 #[derive(Clone, Copy)]
 struct Entry {
     x: Tight,
     y: Tight,
-    dxy: Tight,
+    xy: Tight,
 }
+
+/// Table points `T_j` and `T_j+1`, as the batch's lanes read them.
+struct Pair {
+    /// `[y_j, x_j, y_j+1, x_j+1]`: times `[x0, y0, x0, y0]`, the products
+    /// both denominators of each point come from.
+    yx: Quad,
+    /// `[-e_j, e_j, -e_j+1, e_j+1]`: plus `c`, the four numerators.
+    ne: Quad,
+}
+
+/// A candidate that passed the filter: its offset from the center, its `y`
+/// bytes, and which signs of `x` (bit 0 even, bit 1 odd) are worth a check.
+type Passed = (i64, [u8; 32], u8);
 
 fn curve_d() -> Tight {
     let num = field::neg(&field::from_u64(121665));
@@ -69,27 +104,91 @@ fn point_of(scalar: &Scalar) -> (Tight, Tight) {
     decompress(&EdwardsPoint::mul_base(scalar).compress().to_bytes()).expect("dalek emits valid points")
 }
 
-fn entry_of(scalar: &Scalar, d: &Tight) -> Entry {
+fn entry_of(scalar: &Scalar) -> Entry {
     let (x, y) = point_of(scalar);
     Entry {
         x,
         y,
-        dxy: field::mul_t(d, &field::mul_t(&x, &y)),
+        xy: field::mul_t(&x, &y),
     }
+}
+
+/// `j·B` for `j = 1..=n`: `B` added in extended coordinates (Hisil et al.,
+/// `madd-2008-hwcd-3`), then every `Z` inverted in one batch.
+fn table(n: usize, d: &Tight) -> Vec<Entry> {
+    let (bx, by) = point_of(&Scalar::ONE);
+    let (ymx, ypx) = (field::sub(&by, &bx), field::add(&by, &bx));
+    let t2d = field::relax(&field::mul_t(&field::carry(&field::add(d, d)), &field::mul_t(&bx, &by)));
+    let (mut x, mut y, mut z) = (bx, by, ONE);
+    let mut t = field::mul_t(&bx, &by);
+    let mut points = Vec::with_capacity(n);
+    points.push((x, y, z));
+    for _ in 1..n {
+        let a = field::mul(&field::sub(&y, &x), &ymx);
+        let b = field::mul(&field::add(&y, &x), &ypx);
+        let c = field::mul(&field::relax(&t), &t2d);
+        let dz = field::carry(&field::add(&z, &z));
+        let (e, h) = (field::sub(&b, &a), field::add(&b, &a));
+        let (f, g) = (field::sub(&dz, &c), field::add(&dz, &c));
+        (x, y, t, z) = (
+            field::mul(&e, &f),
+            field::mul(&g, &h),
+            field::mul(&e, &h),
+            field::mul(&f, &g),
+        );
+        points.push((x, y, z));
+    }
+    let mut prefix = Vec::with_capacity(n);
+    let mut acc = ONE;
+    for (_, _, z) in &points {
+        acc = field::mul_t(&acc, z);
+        prefix.push(acc);
+    }
+    let mut inv = field::invert(&acc);
+    let mut out = vec![
+        Entry {
+            x: ZERO,
+            y: ZERO,
+            xy: ZERO
+        };
+        n
+    ];
+    for i in (0..n).rev() {
+        let (x, y, z) = points[i];
+        let zinv = if i > 0 {
+            let zinv = field::mul_t(&prefix[i - 1], &inv);
+            inv = field::mul_t(&inv, &z);
+            zinv
+        } else {
+            inv
+        };
+        let (x, y) = (field::mul_t(&x, &zinv), field::mul_t(&y, &zinv));
+        out[i] = Entry {
+            x,
+            y,
+            xy: field::mul_t(&x, &y),
+        };
+    }
+    out
 }
 
 pub struct FastWalker {
     half: usize,
-    table: Vec<Entry>,
-    /// `(2N+1)·B`, the stride between centers.
-    stride: Entry,
+    table: Vec<Pair>,
+    /// `e_j = x_j·y_j`, for the sign of `x` of a find.
+    xy: Vec<Tight>,
+    /// `(2N+1)·B`, the stride between centers, with `d·x·y`.
+    stride: (Tight, Tight, Tight),
+    d: Tight,
     scalar: Scalar,
     x0: Tight,
     y0: Tight,
     walked: u64,
-    nums: Vec<Loose>,
-    dens: Vec<Loose>,
-    prefix: Vec<Tight>,
+    /// The batch's `y` denominators by lane, `P ± T_j` and `P ± T_j+1` per
+    /// pair, then the next center's two.
+    dens: Vec<QuadLoose>,
+    prefix: Vec<Quad>,
+    passed: Vec<Passed>,
 }
 
 impl FastWalker {
@@ -98,24 +197,34 @@ impl FastWalker {
         Self::starting_at(scalar, half_batch)
     }
 
-    /// A walker whose first center is `scalar·B`, for tests.
+    /// A walker whose first center is `scalar·B`, for tests. `N` is
+    /// `half_batch` rounded up to an even number, for the lanes.
     pub fn starting_at(scalar: Scalar, half_batch: usize) -> Self {
-        let half = half_batch.max(1);
+        let half = half_batch.max(2).next_multiple_of(2);
         let d = curve_d();
-        let table = (1..=half as u64).map(|j| entry_of(&Scalar::from(j), &d)).collect();
-        let stride = entry_of(&Scalar::from(2 * half as u64 + 1), &d);
+        let entries = table(half, &d);
+        let pairs = entries
+            .chunks_exact(2)
+            .map(|p| Pair {
+                yx: Quad::new([p[0].y, p[0].x, p[1].y, p[1].x]),
+                ne: Quad::new([field::neg(&p[0].xy), p[0].xy, field::neg(&p[1].xy), p[1].xy]),
+            })
+            .collect();
+        let s = entry_of(&Scalar::from(2 * half as u64 + 1));
         let (x0, y0) = point_of(&scalar);
         Self {
             half,
-            table,
-            stride,
+            table: pairs,
+            xy: entries.iter().map(|e| e.xy).collect(),
+            stride: (s.x, s.y, field::mul_t(&d, &s.xy)),
+            d,
             scalar,
             x0,
             y0,
             walked: 0,
-            nums: vec![field::LOOSE_ZERO; 2 * half + 2],
-            dens: vec![field::LOOSE_ZERO; 2 * half + 2],
-            prefix: vec![ZERO; 2 * half + 2],
+            dens: vec![quad::ZERO; half / 2 + 1],
+            prefix: vec![Quad::new([ZERO; 4]); half / 2],
+            passed: Vec::new(),
         }
     }
 
@@ -132,104 +241,154 @@ impl FastWalker {
     }
 
     /// Every candidate of the next batch as `(scalar, compressed key)`,
-    /// advancing the walk. For tests.
+    /// advancing the walk. For tests: it pays an inversion per candidate.
     pub fn keys_of_next_batch(&mut self) -> Vec<(Scalar, [u8; 32])> {
         let s0 = self.scalar;
-        let mut out = Vec::with_capacity(self.batch_len());
-        self.run(|_| true, |offset, key| out.push((offset_scalar(&s0, offset), key)));
+        let Some(next) = self.run(|_| 1) else {
+            self.reseed();
+            return Vec::new();
+        };
+        let keys = std::mem::take(&mut self.passed)
+            .into_iter()
+            .map(|(offset, y, _)| {
+                let mut key = y;
+                key[31] |= (self.x_is_odd(offset) as u8) << 7;
+                (offset_scalar(&s0, offset), key)
+            })
+            .collect();
+        (self.x0, self.y0) = next;
         self.scalar += Scalar::from(self.batch_len() as u64);
-        out
+        keys
     }
 
     /// One batch. `want` sees the canonical `y` bytes of each candidate and
-    /// says whether it is worth finishing; `emit` gets the offset from the
-    /// center and the full compressed key of those that are.
+    /// says which signs of `x` are worth a full check; the candidates it
+    /// picks land in `passed`. Returns the next center, or `None` if a
+    /// denominator was zero and the batch is lost.
     #[inline(always)]
-    fn run(&mut self, mut want: impl FnMut(&[u8; 32]) -> bool, mut emit: impl FnMut(i64, [u8; 32])) {
-        let n = self.half;
+    fn run(&mut self, mut want: impl FnMut(&[u8; 32]) -> u8) -> Option<(Tight, Tight)> {
+        let m = self.half / 2;
         let (x0, y0) = (self.x0, self.y0);
         let c = field::mul_t(&x0, &y0);
+        let center = quad::relax(&Quad::new([x0, y0, x0, y0]));
 
-        let yb = field::to_bytes(&y0);
-        if want(&yb) {
-            emit(0, with_sign(yb, &x0));
+        let mut acc = Quad::new([ONE; 4]);
+        for (q, pair) in self.table.iter().enumerate() {
+            let den = quad::cross(&quad::mul(&center, &quad::relax(&pair.yx)));
+            self.dens[q] = den;
+            acc = quad::mul(&quad::relax(&acc), &den);
+            self.prefix[q] = acc;
         }
-
-        let (x0l, y0l, cl) = (field::relax(&x0), field::relax(&y0), field::relax(&c));
-        let mut acc = ONE;
-        for (j, e) in self.table.iter().enumerate() {
-            let a = field::mul(&y0l, &field::relax(&e.y));
-            let b = field::mul(&x0l, &field::relax(&e.x));
-            let t = field::mul(&cl, &field::relax(&e.dxy));
-            self.nums[2 * j] = field::add(&a, &b);
-            self.nums[2 * j + 1] = field::sub(&a, &b);
-            let (dp, dm) = (field::sub(&ONE, &t), field::add(&ONE, &t));
-            self.dens[2 * j] = dp;
-            self.dens[2 * j + 1] = dm;
-            acc = field::mul(&field::relax(&acc), &dp);
-            self.prefix[2 * j] = acc;
-            acc = field::mul(&field::relax(&acc), &dm);
-            self.prefix[2 * j + 1] = acc;
-        }
-        // The next center: P + stride, denominators 1 - t (for y) and 1 + t (for x).
-        let q = self.stride;
-        let (qx, qy) = (field::relax(&q.x), field::relax(&q.y));
+        // The next center: P + stride by the complete law, denominators
+        // 1 - t (for y) and 1 + t (for x), in lanes 0 and 1.
+        let (qx, qy, qdxy) = self.stride;
+        let (x0l, y0l) = (field::relax(&x0), field::relax(&y0));
+        let (qx, qy) = (field::relax(&qx), field::relax(&qy));
         let xnum = field::add(&field::mul(&x0l, &qy), &field::mul(&y0l, &qx));
         let ynum = field::add(&field::mul(&y0l, &qy), &field::mul(&x0l, &qx));
-        let t = field::mul(&cl, &field::relax(&q.dxy));
-        let (dy, dx) = (field::sub(&ONE, &t), field::add(&ONE, &t));
-        self.dens[2 * n] = dy;
-        self.dens[2 * n + 1] = dx;
-        acc = field::mul(&field::relax(&acc), &dy);
-        self.prefix[2 * n] = acc;
-        acc = field::mul(&field::relax(&acc), &dx);
-        self.prefix[2 * n + 1] = acc;
+        let t = field::mul_t(&c, &qdxy);
+        let (dy, dx) = (field::carry(&field::sub(&ONE, &t)), field::carry(&field::add(&ONE, &t)));
+        let last = quad::relax(&Quad::new([dy, dx, ONE, ONE]));
+        self.dens[m] = last;
+        acc = quad::mul(&quad::relax(&acc), &last);
 
-        let mut inv = field::invert(&acc);
-        let inv_dx = field::mul(&field::relax(&self.prefix[2 * n]), &field::relax(&inv));
-        inv = field::mul(&field::relax(&inv), &dx);
-        let inv_dy = field::mul(&field::relax(&self.prefix[2 * n - 1]), &field::relax(&inv));
-        inv = field::mul(&field::relax(&inv), &dy);
-        self.x0 = field::mul(&xnum, &field::relax(&inv_dx));
-        self.y0 = field::mul(&ynum, &field::relax(&inv_dy));
+        // One inversion for the four lanes' products.
+        let [a, b, e, f] = acc.lanes();
+        let (ab, ef) = (field::mul_t(&a, &b), field::mul_t(&e, &f));
+        let all = field::mul_t(&ab, &ef);
+        if field::is_zero(&all) {
+            return None;
+        }
+        let inv_all = field::invert(&all);
+        let (inv_ab, inv_ef) = (field::mul_t(&ef, &inv_all), field::mul_t(&ab, &inv_all));
+        let mut inv = Quad::new([
+            field::mul_t(&b, &inv_ab),
+            field::mul_t(&a, &inv_ab),
+            field::mul_t(&f, &inv_ef),
+            field::mul_t(&e, &inv_ef),
+        ]);
+        let [inv_dy, inv_dx, _, _] = quad::mul(&quad::relax(&self.prefix[m - 1]), &quad::relax(&inv)).lanes();
+        inv = quad::mul(&quad::relax(&inv), &last);
+        let next = (
+            field::mul(&xnum, &field::relax(&inv_dx)),
+            field::mul(&ynum, &field::relax(&inv_dy)),
+        );
+        // A wrong product would put the next center off the curve, and every
+        // batch after it would look at keys no scalar of the walk has.
+        if !on_curve(&next, &self.d) {
+            return None;
+        }
 
-        for j in (0..n).rev() {
-            // inverse of the y denominator of P - T_j+1, then of P + T_j+1
-            let inv_m = field::mul(&field::relax(&self.prefix[2 * j]), &field::relax(&inv));
-            let inv_after = field::mul(&field::relax(&inv), &self.dens[2 * j + 1]);
-            let inv_p = if j > 0 {
-                field::mul(&field::relax(&self.prefix[2 * j - 1]), &field::relax(&inv_after))
+        let yb = field::to_bytes(&y0);
+        let w = want(&yb);
+        if w != 0 {
+            self.passed.push((0, yb, w));
+        }
+        let cs = Quad::new([c; 4]);
+        for q in (0..m).rev() {
+            let inv_den = if q > 0 {
+                let inv_den = quad::mul(&quad::relax(&self.prefix[q - 1]), &quad::relax(&inv));
+                inv = quad::mul(&quad::relax(&inv), &self.dens[q]);
+                inv_den
             } else {
-                inv_after
+                inv
             };
-            inv = if j > 0 {
-                field::mul(&field::relax(&inv_after), &self.dens[2 * j])
-            } else {
-                inv_after
-            };
-
-            let yp = field::to_bytes(&field::mul(&self.nums[2 * j], &field::relax(&inv_p)));
-            let ym = field::to_bytes(&field::mul(&self.nums[2 * j + 1], &field::relax(&inv_m)));
-            let (wp, wm) = (want(&yp), want(&ym));
-            if wp || wm {
-                let e = &self.table[j];
-                let xy = field::mul(&x0l, &field::relax(&e.y));
-                let yx = field::mul(&y0l, &field::relax(&e.x));
-                let offset = j as i64 + 1;
-                if wp {
-                    let x = field::mul(&field::add(&xy, &yx), &field::relax(&inv_m));
-                    emit(offset, with_sign(yp, &x));
-                }
-                if wm {
-                    let x = field::mul(&field::sub(&xy, &yx), &field::relax(&inv_p));
-                    emit(-offset, with_sign(ym, &x));
+            let ys = quad::mul(&quad::add(&cs, &self.table[q].ne), &quad::relax(&inv_den)).lanes();
+            let j = 2 * q as i64 + 1;
+            for (y, offset) in ys.iter().zip([j, -j, j + 1, -j - 1]) {
+                let yb = field::to_bytes(y);
+                let w = want(&yb);
+                if w != 0 {
+                    self.passed.push((offset, yb, w));
                 }
             }
         }
+        Some(next)
+    }
+
+    /// Whether `x` is odd at `offset` from the current center, by the
+    /// complete law: `x(P ± T_j) = (x0·y_j ± y0·x_j) / (1 ± c·d·x_j·y_j)`,
+    /// whose numerator is the other sign's `y` denominator.
+    fn x_is_odd(&self, offset: i64) -> bool {
+        if offset == 0 {
+            return field::is_odd(&self.x0);
+        }
+        let j = offset.unsigned_abs() as usize - 1;
+        let dens = self.dens[j / 2].lanes();
+        let lane = 2 * (j % 2);
+        let c = field::mul_t(&self.x0, &self.y0);
+        let t = field::mul_t(&c, &field::mul_t(&self.d, &self.xy[j]));
+        let (num, den) = if offset > 0 {
+            (dens[lane + 1], field::add(&ONE, &t))
+        } else {
+            (dens[lane], field::sub(&ONE, &t))
+        };
+        field::is_odd(&field::mul(&num, &field::relax(&field::invert(&field::carry(&den)))))
     }
 }
 
+/// `-x² + y² = 1 + d·x²·y²`.
+fn on_curve((x, y): &(Tight, Tight), d: &Tight) -> bool {
+    let (x2, y2) = (field::sqr(x), field::sqr(y));
+    let lhs = field::carry(&field::sub(&y2, &x2));
+    let rhs = field::carry(&field::add(&ONE, &field::mul_t(d, &field::mul_t(&x2, &y2))));
+    field::eq(&lhs, &rhs)
+}
+
+/// Which signs of `x` a candidate is worth checking under: bit 0 even, bit 1
+/// odd. Without suffixes the sign changes nothing the matcher reads, so the
+/// even one stands for both.
 #[inline(always)]
+fn wanted(matcher: &dyn Matcher, tails: bool, y: &[u8; 32]) -> u8 {
+    let head = layout::head(Kind::Account, y);
+    if !tails {
+        return matcher.want(head, None) as u8;
+    }
+    let tail = layout::tail(Kind::Account, y);
+    matcher.want(head, Some(tail)) as u8 | (matcher.want(head, Some(tail ^ layout::TOP_BIT_TAIL)) as u8) << 1
+}
+
+#[cfg(test)]
 fn with_sign(mut y: [u8; 32], x: &Tight) -> [u8; 32] {
     y[31] |= (field::is_odd(x) as u8) << 7;
     y
@@ -247,12 +406,30 @@ impl Walker for FastWalker {
     fn batch(&mut self, matcher: &dyn Matcher, hits: &mut Vec<Hit>) -> u64 {
         let s0 = self.scalar;
         let before = hits.len();
-        self.run(
-            |y| matcher.want(layout::head(Kind::Account, y), None),
-            |offset, payload| {
+        let tails = matcher.tails();
+        let Some(next) = self.run(|y| wanted(matcher, tails, y)) else {
+            self.reseed();
+            return 0;
+        };
+        let mut passed = std::mem::take(&mut self.passed);
+        // A hunt of a letter or two passes a large share of a batch, and each
+        // find pays for its key: stop at what the engine keeps of a call.
+        'passed: for &(offset, y, signs) in &passed {
+            for odd in [false, true] {
+                if hits.len() - before == FINDS_PER_CALL {
+                    break 'passed;
+                }
+                if signs >> odd as u8 & 1 == 0 {
+                    continue;
+                }
+                let mut payload = y;
+                payload[31] |= (odd as u8) << 7;
                 let address = layout::encode(Kind::Account, &payload);
                 if let Some(found) = matcher.check(&address) {
-                    let key = VanityKey::new(offset_scalar(&s0, offset)).expect("OS randomness");
+                    // The address is the candidate's if x has its sign, else its negation's.
+                    let s = offset_scalar(&s0, offset);
+                    let scalar = if self.x_is_odd(offset) == odd { s } else { -s };
+                    let key = VanityKey::new(scalar).expect("OS randomness");
                     hits.push(Hit {
                         kind: Kind::Account,
                         payload,
@@ -261,8 +438,11 @@ impl Walker for FastWalker {
                         found,
                     });
                 }
-            },
-        );
+            }
+        }
+        passed.clear();
+        self.passed = passed;
+        (self.x0, self.y0) = next;
         let tried = self.batch_len() as u64;
         self.scalar += Scalar::from(tried);
         self.walked += tried;
@@ -327,9 +507,23 @@ mod tests {
 
     #[test]
     fn small_batches_match_dalek() {
-        check_batches(1, 500, 3);
-        check_batches(3, 500, 3);
+        check_batches(2, 500, 3);
+        check_batches(4, 500, 3);
         check_batches(8, 300, 3);
+    }
+
+    #[test]
+    fn a_walk_onto_the_table_reseeds() {
+        // P = T_3 zeroes the dual denominator of P + T_3, and P = -T_3 that of P - T_3.
+        for start in [Scalar::from(3u64), -Scalar::from(3u64)] {
+            let mut walker = FastWalker::starting_at(start, 8);
+            assert!(walker.keys_of_next_batch().is_empty());
+            let keys = walker.keys_of_next_batch();
+            assert_eq!(keys.len(), 17);
+            for (scalar, key) in &keys {
+                assert_eq!(*key, key::public_of(scalar));
+            }
+        }
     }
 
     #[test]
