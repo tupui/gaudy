@@ -3,7 +3,8 @@
 //! A word can sit right after the version letter (`GALAXY…`, second letter
 //! A–D), at character 1 (`GDEGEN…`), at character 2 (`GAMOON…`) or at the
 //! end. The kernels only ask [`WordIndex::head`], a probe of two 2²⁰-bit
-//! bitmaps of the first four characters at 1 and 2, or for suffix words
+//! bitmaps of the first four characters at 1 and 2 and, for the few that
+//! pass, of a third of their first five or six, hashed; or for suffix words
 //! [`WordIndex::end`] and then [`WordIndex::tail`], bitmaps of the payload's
 //! last 14 bits and of the last four characters. The bitmaps only hold
 //! words long enough for their tier to show in the feed
@@ -69,6 +70,9 @@ struct Entry {
 
 pub struct WordIndex {
     heads: [Vec<u64>; 2],
+    /// The first five characters of a five-letter text and the first six of
+    /// a longer one, hashed ([`long`]), at either start.
+    longs: Vec<u64>,
     at: [HashMap<Vec<u8>, Entry>; 2],
     tails: Vec<u64>,
     ends: Vec<u64>,
@@ -98,6 +102,14 @@ fn get(bitmap: &[u64], key: u32) -> bool {
     bitmap[key as usize >> 6] >> (key & 63) & 1 == 1
 }
 
+/// Where `longs` keeps `chars` characters (five or six) of a text, from
+/// their key of five bits each. The GPU's kernel hashes alike
+/// (web/src/grind/shader.js).
+#[inline(always)]
+const fn long(key: u32, chars: u32) -> u32 {
+    (key | 1 << (25 + chars)).wrapping_mul(0x9e37_79b1) >> 12
+}
+
 impl WordIndex {
     /// Index `words` of at least `min_len` letters for addresses of `kind`.
     /// `use_suffix` also looks at the end, which the salt kernel and the fast
@@ -114,6 +126,7 @@ impl WordIndex {
     ) -> Self {
         let mut index = Self {
             heads: [bitmap(KEY_BITS), bitmap(KEY_BITS)],
+            longs: bitmap(KEY_BITS),
             at: [HashMap::new(), HashMap::new()],
             tails: bitmap(KEY_BITS),
             ends: bitmap(END_BITS),
@@ -187,7 +200,14 @@ impl WordIndex {
 
     fn add(&mut self, slot: usize, text: &[u8], start: usize, word: &str, bits: u32, grade: Grade) {
         if self.can_show(bits, grade) {
-            set(&mut self.heads[slot], key4(text).expect("alphabet"));
+            let four = key4(text).expect("alphabet");
+            set(&mut self.heads[slot], four);
+            match text.len() {
+                // Any fifth character.
+                4 => (0..32).for_each(|fifth| set(&mut self.longs, long(four << 5 | fifth, 5))),
+                5 => set(&mut self.longs, long(layout::key(text), 5)),
+                _ => set(&mut self.longs, long(layout::key(&text[..6]), 6)),
+            }
         }
         match self.at[slot].get(text) {
             Some(old) if (old.grade.rank(), old.bits) >= (grade.rank(), bits) => {}
@@ -212,7 +232,13 @@ impl WordIndex {
     /// which [`layout::front`] is enough for.
     #[inline(always)]
     pub fn head(&self, head: u64) -> bool {
-        get(&self.heads[0], ((head >> 39) & 0xF_FFFF) as u32) || get(&self.heads[1], ((head >> 34) & 0xF_FFFF) as u32)
+        self.start(0, (head >> 29) as u32 & 0x3fff_ffff) || self.start(1, (head >> 24) as u32 & 0x3fff_ffff)
+    }
+
+    /// Whether `six`, the six characters at a slot's start, may be a word's.
+    #[inline(always)]
+    fn start(&self, slot: usize, six: u32) -> bool {
+        get(&self.heads[slot], six >> 10) && (get(&self.longs, long(six >> 5, 5)) || get(&self.longs, long(six, 6)))
     }
 
     /// `false` means no suffix word that shows can end an address whose

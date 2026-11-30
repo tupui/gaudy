@@ -217,6 +217,13 @@ pub fn key4(chars: &[u8]) -> Option<u32> {
         .try_fold(0u32, |k, &c| Some(k << 5 | u32::from(index(c)?)))
 }
 
+/// The key of up to six alphabet characters, five bits each.
+pub(crate) fn key(chars: &[u8]) -> u32 {
+    chars
+        .iter()
+        .fold(0, |k, &c| k << 5 | u32::from(index(c).expect("alphabet")))
+}
+
 /// The letters a match of `bits` fixes after the version letter. Every
 /// character carries 5 bits except character 1, which carries 2 (it is always
 /// A–D), and a match fixes it at most once: so it is `bits / 5` rounded up,
