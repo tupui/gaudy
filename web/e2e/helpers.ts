@@ -79,6 +79,8 @@ export async function huntAndGrab(page: Page, word: string, at = AT.top) {
   const found = page.locator('#found-addr');
   await expect(found).toHaveAttribute('data-address', /.{56}/, { timeout: 30_000 });
   const address = (await found.getAttribute('data-address'))!;
+  // No worker says it stopped, as one given a hunt of the other kind would.
+  await expect(page.locator('#feed-down')).toBeHidden();
   const price = (await page.locator('#found-price').textContent())!;
   expect(stroops(price)).toBeGreaterThanOrEqual(stroops(quoted));
   await page.locator('#found-grab').click();

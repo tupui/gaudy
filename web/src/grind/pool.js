@@ -57,9 +57,6 @@ export async function createPool({ wasmUrl, glueUrl, worker = new URL('./worker.
     post(i, message) {
       workers[i].postMessage(message);
     },
-    broadcast(message) {
-      for (const w of workers) w.postMessage(message);
-    },
     request(i, message) {
       const id = ++next;
       return new Promise((resolve, reject) => {

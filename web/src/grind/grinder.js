@@ -15,6 +15,13 @@ export async function createGrinder({ wasmUrl, glueUrl, backend, onSlice, onGpu,
   const pool = await createPool({ wasmUrl, glueUrl, size: cpus + (gpu ? 1 : 0) });
   await pool.ready;
   let hunts = [];
+  /** How many workers the last start uses, the first ones. */
+  let grinding = 0;
+  // Only theirs: while the others grind `C`, the GPU's worker keeps its last
+  // `G` engine, with its finds, and a `G` engine refuses a `C` hunt.
+  const sendHunts = () => {
+    for (let i = 0; i < grinding; i++) pool.post(i, { type: 'hunts', hunts });
+  };
   // Handles restart with each engine: a slice from before the last start is
   // dropped whole, so its handles never meet the new engine's.
   let epoch = 0;
@@ -33,12 +40,16 @@ export async function createGrinder({ wasmUrl, glueUrl, backend, onSlice, onGpu,
     /** Starts grinding `kind` (`G`, or `C` for `deployer`); finds of a previous start are dropped. */
     start(kind, deployer) {
       pool.start({ kind, deployer, epoch: ++epoch }, cpus);
-      if (gpu && kind === 'G') pool.post(cpus, { type: 'start', kind, epoch, gpu: true });
-      if (hunts.length) pool.broadcast({ type: 'hunts', hunts });
+      grinding = cpus;
+      if (gpu && kind === 'G') {
+        pool.post(cpus, { type: 'start', kind, epoch, gpu: true });
+        grinding++;
+      }
+      sendHunts();
     },
     hunts(next) {
       hunts = next;
-      pool.broadcast({ type: 'hunts', hunts });
+      sendHunts();
     },
     stop: () => pool.stop(),
     /** The engine holding `find`: what the sale flows call. */
