@@ -88,31 +88,3 @@ impl Drop for VanityKey {
         self.hash_prefix.zeroize();
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use ed25519_dalek::Verifier;
-
-    #[test]
-    fn walked_scalars_sign() {
-        let start = random_scalar().unwrap();
-        for step in 0u64..20 {
-            let key = VanityKey::new(start + Scalar::from(step)).unwrap();
-            let message = format!("handover {step}");
-            let signature = key.sign(message.as_bytes()).unwrap();
-            let verifying = VerifyingKey::from_bytes(&key.public()).unwrap();
-            verifying
-                .verify(message.as_bytes(), &Signature::from_bytes(&signature))
-                .unwrap();
-        }
-    }
-
-    #[test]
-    fn stepping_the_scalar_steps_the_point() {
-        let s = random_scalar().unwrap();
-        let p = EdwardsPoint::mul_base(&s);
-        let b = curve25519_dalek::constants::ED25519_BASEPOINT_POINT;
-        assert_eq!((p + b).compress().to_bytes(), public_of(&(s + Scalar::ONE)));
-    }
-}

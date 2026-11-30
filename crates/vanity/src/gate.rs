@@ -90,10 +90,7 @@ impl Sealed {
             deployer,
             network_id,
             wallet,
-            built: Built {
-                hash: sale::tx_hash(&network_id, &tx),
-                tx,
-            },
+            built: Built::new(&network_id, tx),
         })
     }
 }
@@ -123,15 +120,15 @@ mod tests {
     use stellar_xdr::{
         Asset, DecoratedSignature, FeeBumpTransaction, FeeBumpTransactionEnvelope, FeeBumpTransactionExt,
         FeeBumpTransactionInnerTx, Limits, MuxedAccount, Operation, OperationBody, OperationResult, OperationResultTr,
-        PaymentOp, PaymentResult, ReadXdr, SetOptionsOp, Signer as XdrSigner, SignerKey, Transaction,
-        TransactionEnvelope, TransactionResult, TransactionResultExt, TransactionResultResult, TransactionV1Envelope,
-        Uint256, VecM, WriteXdr,
+        PaymentOp, PaymentResult, ReadXdr, SetOptionsOp, Signature, SignatureHint, Signer as XdrSigner, SignerKey,
+        Transaction, TransactionEnvelope, TransactionResult, TransactionResultExt, TransactionResultResult,
+        TransactionV1Envelope, Uint256, VecM, WriteXdr,
     };
 
     use super::*;
-    use crate::contract::{contract_id_xdr, network_id};
-    use crate::handover::{self, AccountDeal, PaymentDeal, XLM};
-    use crate::sale::{AccountSale, PaymentSale};
+    use crate::amount::XLM;
+    use crate::sale::Terms;
+    use crate::site::{ESCROW_KEY, MAINNET, TESTNET};
 
     fn random() -> [u8; 32] {
         let mut bytes = [0u8; 32];
@@ -143,6 +140,13 @@ mod tests {
         key.verifying_key().to_bytes()
     }
 
+    fn decorated(public: &[u8; 32], signature: [u8; 64]) -> DecoratedSignature {
+        DecoratedSignature {
+            hint: SignatureHint(public[28..].try_into().unwrap()),
+            signature: Signature(signature.to_vec().try_into().unwrap()),
+        }
+    }
+
     /// `tx` signed by each of `signers`, each under its own hint.
     fn signed_by(id: &[u8; 32], tx: &Transaction, signers: &[&SigningKey]) -> Vec<u8> {
         let pairs: Vec<_> = signers.iter().map(|k| (*k, *k)).collect();
@@ -151,10 +155,15 @@ mod tests {
 
     /// `tx` with one signature per `(key named by the hint, key that signs)`.
     fn signed_as(id: &[u8; 32], tx: &Transaction, signers: &[(&SigningKey, &SigningKey)]) -> Vec<u8> {
-        let hash = handover::tx_hash(id, tx);
+        let hash = TransactionEnvelope::Tx(TransactionV1Envelope {
+            tx: tx.clone(),
+            signatures: VecM::default(),
+        })
+        .hash(*id)
+        .unwrap();
         let signatures: Vec<DecoratedSignature> = signers
             .iter()
-            .map(|(hinted, signer)| handover::decorated(&public(hinted), signer.sign(&hash).to_bytes()))
+            .map(|(hinted, signer)| decorated(&public(hinted), signer.sign(&hash).to_bytes()))
             .collect();
         TransactionEnvelope::Tx(TransactionV1Envelope {
             tx: tx.clone(),
@@ -197,7 +206,7 @@ mod tests {
         })
         .hash(*id)
         .unwrap();
-        let signature = handover::decorated(&public(wallet), wallet.sign(&hash).to_bytes());
+        let signature = decorated(&public(wallet), wallet.sign(&hash).to_bytes());
         TransactionEnvelope::TxFeeBump(FeeBumpTransactionEnvelope {
             tx,
             signatures: vec![signature].try_into().unwrap(),
@@ -311,51 +320,38 @@ mod tests {
 
     #[test]
     fn releases_only_the_paid_salt() {
-        let id = network_id("Test SDF Network ; September 2015");
+        let id = TESTNET.id;
         let (wallet, stranger) = (SigningKey::from_bytes(&random()), SigningKey::from_bytes(&random()));
-        let payee = random();
-        let deployer = Deployer::Account(public(&SigningKey::from_bytes(&random())));
+        let deployer = Deployer::Account(random());
         let (salt, key) = (random(), random());
-
-        let sale = PaymentSale {
+        let terms = Terms {
             wallet: public(&wallet),
             wallet_seq: 7,
-            payee,
-            item: contract_id_xdr(&id, &deployer, &salt),
+            payee: random(),
+            item: contract_id(&id, &deployer, &salt),
             price: 5 * XLM,
             fee_per_op: 100,
             max_time: 1_900_000_000,
         };
-        let built = sale::payment(&id, &sale).unwrap();
-        let offer = handover::payment_offer(
-            &id,
-            &PaymentDeal {
-                wallet: sale.wallet,
-                wallet_seq: sale.wallet_seq,
-                payee: sale.payee,
-                item: sale.item,
-                price: sale.price,
-                fee_per_op: sale.fee_per_op,
-                max_time: sale.max_time,
-            },
-        )
-        .unwrap();
-        let escrow = seal_contract(&key, &salt, &deployer, &id, &built, &sale.wallet);
-        let good = signed_by(&id, &offer.tx, &[&wallet]);
+        let built = sale::payment(&id, &terms).unwrap();
+        let another = sale::payment(&id, &Terms { wallet_seq: 8, ..terms }).unwrap();
+        let tx = Transaction::from_xdr(&built.tx, Limits::none()).unwrap();
+        let escrow = seal_contract(&key, &salt, &deployer, &id, &built, &terms.wallet);
+        let good = signed_by(&id, &tx, &[&wallet]);
         let paid = result(TransactionResultResult::TxSuccess(payment_result(
             PaymentResult::Success,
         )));
 
         // The paid sale passes both checks: the control for every row below.
         assert_eq!(
-            sale::wallet_signature(&built, &sale.wallet, &good),
+            sale::wallet_signature(&built, &terms.wallet, &good),
             Ok(wallet.sign(&built.hash).to_bytes())
         );
         assert_eq!(release(&key, &escrow, &good, &paid), Ok(salt));
 
-        for (name, envelope, error) in bad_envelopes(&id, &offer.tx, &wallet, &stranger) {
+        for (name, envelope, error) in bad_envelopes(&id, &tx, &wallet, &stranger) {
             assert_eq!(
-                sale::wallet_signature(&built, &sale.wallet, &envelope),
+                sale::wallet_signature(&built, &terms.wallet, &envelope),
                 Err(error),
                 "{name}"
             );
@@ -366,48 +362,9 @@ mod tests {
             );
         }
 
-        // The wallet check of a `G` sale refuses the same envelopes.
-        let account = AccountSale {
-            wallet: sale.wallet,
-            wallet_seq: 7,
-            payee,
-            vanity: random(),
-            price: 25 * XLM,
-            starting_balance: 2 * XLM,
-            base_reserve: XLM / 2,
-            fee_per_op: 100,
-            max_time: 1_900_000_000,
-        };
-        let account_built = sale::account(&id, &account).unwrap();
-        let account_offer = handover::account_offer(
-            &id,
-            &AccountDeal {
-                wallet: account.wallet,
-                wallet_seq: account.wallet_seq,
-                payee: account.payee,
-                vanity: account.vanity,
-                price: account.price,
-                starting_balance: account.starting_balance,
-                base_reserve: account.base_reserve,
-                fee_per_op: account.fee_per_op,
-                max_time: account.max_time,
-            },
-        )
-        .unwrap();
-        let account_good = signed_by(&id, &account_offer.tx, &[&wallet]);
-        assert!(sale::wallet_signature(&account_built, &account.wallet, &account_good).is_ok());
-        for (name, envelope, error) in bad_envelopes(&id, &account_offer.tx, &wallet, &stranger) {
-            assert_eq!(
-                sale::wallet_signature(&account_built, &account.wallet, &envelope),
-                Err(error),
-                "account sale: {name}"
-            );
-        }
-
         // What only the release checks: the escrow and the result.
         let mut tampered = escrow.clone();
         *tampered.last_mut().unwrap() ^= 1;
-        let mainnet = network_id("Public Global Stellar Network ; September 2015");
         let seal = |salt: &[u8; 32], deployer: &Deployer, network: &[u8; 32], built: &Built, wallet: &[u8; 32]| {
             seal_contract(&key, salt, deployer, network, built, wallet)
         };
@@ -444,21 +401,21 @@ mod tests {
             ),
             (
                 "an escrow under another key",
-                seal_contract(&random(), &salt, &deployer, &id, &built, &sale.wallet),
+                seal_contract(&random(), &salt, &deployer, &id, &built, &terms.wallet),
                 good.clone(),
                 paid.clone(),
                 GateError::Escrow,
             ),
             (
                 "the escrow of another sale",
-                seal(&salt, &deployer, &id, &account_built, &sale.wallet),
+                seal(&salt, &deployer, &id, &another, &terms.wallet),
                 good.clone(),
                 paid.clone(),
                 GateError::Sale(SaleError::Tampered),
             ),
             (
                 "the escrow of another network",
-                seal(&salt, &deployer, &mainnet, &built, &sale.wallet),
+                seal(&salt, &deployer, &MAINNET.id, &built, &terms.wallet),
                 good.clone(),
                 paid.clone(),
                 GateError::Sale(SaleError::BadSignature),
@@ -466,20 +423,20 @@ mod tests {
             (
                 "a stranger sealed as the wallet",
                 seal(&salt, &deployer, &id, &built, &public(&stranger)),
-                signed_by(&id, &offer.tx, &[&stranger]),
+                signed_by(&id, &tx, &[&stranger]),
                 paid.clone(),
                 GateError::Sale(SaleError::BadSignature),
             ),
             (
                 "the salt of another contract",
-                seal(&random(), &deployer, &id, &built, &sale.wallet),
+                seal(&random(), &deployer, &id, &built, &terms.wallet),
                 good.clone(),
                 paid.clone(),
                 GateError::Mismatch,
             ),
             (
                 "another deployer",
-                seal(&salt, &Deployer::Contract(random()), &id, &built, &sale.wallet),
+                seal(&salt, &Deployer::Contract(random()), &id, &built, &terms.wallet),
                 good.clone(),
                 paid.clone(),
                 GateError::Mismatch,
@@ -513,7 +470,7 @@ mod tests {
         const SALT: &str = "\
             921af0b122cce674e30ecedf0a9f5dd70d83b834417d8cdfa28062a600000002";
         let bytes = |text: &str| hex::decode(text).unwrap();
-        let salt = release(&crate::site::ESCROW_KEY, &bytes(ESCROW), &bytes(SIGNED), &bytes(PAID));
+        let salt = release(&ESCROW_KEY, &bytes(ESCROW), &bytes(SIGNED), &bytes(PAID));
         assert_eq!(salt.unwrap().to_vec(), bytes(SALT));
     }
 }

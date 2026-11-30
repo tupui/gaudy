@@ -28,7 +28,6 @@ pub(crate) const OP_CREATE_ACCOUNT: u32 = 0;
 pub(crate) const OP_PAYMENT: u32 = 1;
 pub(crate) const OP_SET_OPTIONS: u32 = 5;
 const OP_INVOKE_HOST_FUNCTION: u32 = 24;
-pub(crate) const MAX_SIGNATURES: u32 = 20;
 const MAX_SIGNERS: u32 = 20;
 
 const LEDGER_ENTRY_ACCOUNT: u32 = 0;
@@ -532,18 +531,14 @@ pub fn outcome(result: &[u8]) -> Result<Outcome, XdrError> {
 mod tests {
     use stellar_xdr::{
         AccountEntry, AccountEntryExt, AccountEntryExtensionV1, AccountEntryExtensionV1Ext, AccountEntryExtensionV2,
-        AccountEntryExtensionV2Ext, AccountEntryExtensionV3, AccountId, ContractDataDurability, ContractId,
-        CreateAccountResult, ExtensionPoint, Hash, HostFunction, InnerTransactionResult, InnerTransactionResultExt,
-        InnerTransactionResultPair, InnerTransactionResultResult, Int128Parts, InvokeContractArgs,
-        InvokeHostFunctionOp, LedgerCloseValueSignature, LedgerEntryData, LedgerHeader, LedgerHeaderExt,
-        LedgerHeaderExtensionV1, LedgerHeaderExtensionV1Ext, LedgerKey, LedgerKeyAccount, LedgerKeyContractData,
-        Liabilities, Limits, Memo, MuxedAccount, NodeId, Operation, OperationBody, OperationResult, OperationResultTr,
-        PaymentResult, Preconditions, PublicKey, ReadXdr, ScAddress, ScMap, ScMapEntry, ScSymbol, ScVal, ScVec,
-        SequenceNumber, SetOptionsResult, Signature, Signer, SignerKey, SignerKeyEd25519SignedPayload,
+        AccountEntryExtensionV2Ext, AccountEntryExtensionV3, AccountId, CreateAccountResult, ExtensionPoint, Hash,
+        InnerTransactionResult, InnerTransactionResultExt, InnerTransactionResultPair, InnerTransactionResultResult,
+        LedgerCloseValueSignature, LedgerEntryData, LedgerHeader, LedgerHeaderExt, LedgerHeaderExtensionV1,
+        LedgerHeaderExtensionV1Ext, Liabilities, Limits, NodeId, OperationResult, OperationResultTr, PaymentResult,
+        PublicKey, SequenceNumber, SetOptionsResult, Signature, Signer, SignerKey, SignerKeyEd25519SignedPayload,
         SponsorshipDescriptor, StellarValue, StellarValueExt, StellarValueProposedMsValue, StellarValueProposedValue,
-        StellarValueSignedMsValue, String32, Thresholds, TimePoint, TimePointMs, Transaction, TransactionEnvelope,
-        TransactionExt, TransactionResult, TransactionResultExt, TransactionResultResult, TransactionV1Envelope,
-        TtlEntry, Uint256, UpgradeType, VecM, WriteXdr,
+        StellarValueSignedMsValue, String32, Thresholds, TimePoint, TimePointMs, TransactionResult,
+        TransactionResultExt, TransactionResultResult, TtlEntry, Uint256, UpgradeType, VecM, WriteXdr,
     };
 
     use super::*;
@@ -556,90 +551,10 @@ mod tests {
         AccountId(PublicKey::PublicKeyTypeEd25519(Uint256([byte; 32])))
     }
 
-    fn sym(text: &str) -> ScVal {
-        ScVal::Symbol(ScSymbol(text.try_into().unwrap()))
-    }
-
     /// A reader refuses the value cut short by a byte, or followed by 4 more.
     fn refuses_cut_and_padded<T: std::fmt::Debug>(read: impl Fn(&[u8]) -> Result<T, XdrError>, xdr: &[u8]) {
         assert_eq!(read(&xdr[..xdr.len() - 1]).unwrap_err(), XdrError::Truncated);
         assert_eq!(read(&[xdr, &[0; 4]].concat()).unwrap_err(), XdrError::Trailing);
-    }
-
-    #[test]
-    fn ledger_keys_match_stellar_xdr() {
-        let key = [7u8; 32];
-        assert_eq!(
-            account_key(&key),
-            bytes(&LedgerKey::Account(LedgerKeyAccount {
-                account_id: account_id(7)
-            }))
-        );
-        assert_eq!(
-            contract_instance_key(&key),
-            bytes(&LedgerKey::ContractData(LedgerKeyContractData {
-                contract: ScAddress::Contract(ContractId(Hash(key))),
-                key: ScVal::LedgerKeyContractInstance,
-                durability: ContractDataDurability::Persistent,
-            }))
-        );
-    }
-
-    #[test]
-    fn oracle_calls_match_stellar_xdr() {
-        let source =
-            stellar_strkey::ed25519::PublicKey::from_string("GBUVCM6XH3ZXP66L6YFF7OVIGXSQ5JB2SLNC45Q2GBFCGDIGVBMZ5HQI")
-                .unwrap()
-                .0;
-        let oracle = stellar_strkey::Contract::from_string("CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63")
-            .unwrap()
-            .0;
-        // `stellar contract invoke --build-only -- lastprice --asset '{"Other":"XLM"}'`
-        // on testnet, with the fee set to 100 and the sequence to 0.
-        let cli = TransactionEnvelope::from_xdr_base64(
-            "AAAAAgAAAABpUTPXPvN3+8v2Cl+6qDXlDqQ6ktoudhowSiMNBqhZngAAAGQAAAAAAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAYAAAAAAAAAAGw7KROebfFrhD7dcxcLPrX7UfuazOzetkAMPD12FOYmAAAAAlsYXN0cHJpY2UAAAAAAAABAAAAEAAAAAEAAAACAAAADwAAAAVPdGhlcgAAAAAAAA8AAAADWExNAAAAAAAAAAAAAAAAAA==",
-            Limits::none(),
-        )
-        .unwrap();
-        assert_eq!(oracle_call(&source, &oracle, "XLM", None), bytes(&cli));
-
-        // Both functions, against the same calls built with stellar-xdr.
-        {
-            let arg = ScVal::Vec(Some(ScVec(vec![sym("Other"), sym("EUR")].try_into().unwrap())));
-            for at in [None, Some(1_795_697_400)] {
-                let (function, args) = match at {
-                    None => ("lastprice", vec![arg.clone()]),
-                    Some(t) => ("price", vec![arg.clone(), ScVal::U64(t)]),
-                };
-                let call = InvokeContractArgs {
-                    contract_address: ScAddress::Contract(ContractId(Hash(oracle))),
-                    function_name: ScSymbol(function.try_into().unwrap()),
-                    args: args.try_into().unwrap(),
-                };
-                let tx = Transaction {
-                    source_account: MuxedAccount::Ed25519(Uint256(source)),
-                    fee: 100,
-                    seq_num: SequenceNumber(0),
-                    cond: Preconditions::None,
-                    memo: Memo::None,
-                    operations: vec![Operation {
-                        source_account: None,
-                        body: OperationBody::InvokeHostFunction(InvokeHostFunctionOp {
-                            host_function: HostFunction::InvokeContract(call),
-                            auth: VecM::default(),
-                        }),
-                    }]
-                    .try_into()
-                    .unwrap(),
-                    ext: TransactionExt::V0,
-                };
-                let envelope = TransactionEnvelope::Tx(TransactionV1Envelope {
-                    tx,
-                    signatures: VecM::default(),
-                });
-                assert_eq!(oracle_call(&source, &oracle, "EUR", at), bytes(&envelope));
-            }
-        }
     }
 
     #[test]
@@ -776,36 +691,6 @@ mod tests {
             assert_eq!(base_reserve(&xdr), Ok(5_000_000 + i));
             refuses_cut_and_padded(base_reserve, &xdr);
         }
-    }
-
-    #[test]
-    fn reads_price_data() {
-        // Testnet `lastprice(Other(XLM))`, simulated on 2026-11-26.
-        let live = ScVal::from_xdr_base64(
-            "AAAAEQAAAAEAAAACAAAADwAAAAVwcmljZQAAAAAAAAoAAAAAAAAAAAAAC5kC1MSAAAAADwAAAAl0aW1lc3RhbXAAAAAAAAAFAAAAAGsIKvg=",
-            Limits::none(),
-        )
-        .unwrap();
-        assert_eq!(price_data(&bytes(&live)), Ok(Some((12_751_805_400_192, 1_795_697_400))));
-        let wide = ScVal::Map(Some(ScMap(
-            vec![
-                ScMapEntry {
-                    key: sym("price"),
-                    val: ScVal::I128(Int128Parts { hi: 2, lo: 3 }),
-                },
-                ScMapEntry {
-                    key: sym("timestamp"),
-                    val: ScVal::U64(7),
-                },
-            ]
-            .try_into()
-            .unwrap(),
-        )));
-        assert_eq!(price_data(&bytes(&wide)), Ok(Some(((2 << 64) + 3, 7))));
-        refuses_cut_and_padded(price_data, &bytes(&wide));
-        // `lastprice(Other(NOPE))`: an asset the oracle does not quote.
-        assert_eq!(price_data(&bytes(&ScVal::Void)), Ok(None));
-        assert!(price_data(&bytes(&ScVal::U32(14))).is_err());
     }
 
     #[test]

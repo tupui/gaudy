@@ -8,9 +8,8 @@
 //! word 10) and the schedule words that never read it. A lane then pays
 //! for the remaining rounds and the schedule words the counter reaches.
 //!
-//! The lanes are SIMD128 in the browser, where SHA-256 has no hardware
-//! instructions. Elsewhere they are a plain array, which the walker's tests
-//! run against `sha2`; the native walker uses the CPU's SHA instructions.
+//! The browser has no instructions for SHA-256: these lanes are SIMD128's.
+//! Natively, `native` uses the CPU's own.
 
 use v::V;
 
@@ -54,8 +53,8 @@ pub struct Plan {
 }
 
 impl Plan {
-    /// `block` is the second block with the counter's word zero; `at` is its
-    /// index, 10 or 11.
+    /// `block` is the second block, and `at` the index of the counter's
+    /// word, 10 or 11.
     pub fn new(mid: [u32; 8], block: &[u8; 64], at: usize) -> Self {
         assert!(at == 10 || at == 11, "the counter is word 10 or 11");
         let dep = reach(at);
@@ -63,7 +62,6 @@ impl Plan {
         for (t, word) in block.chunks_exact(4).enumerate() {
             w[t] = u32::from_be_bytes(word.try_into().expect("4 bytes"));
         }
-        w[at] = 0;
         for t in 16..64 {
             let terms = [
                 (t - 2, small_sigma1(w[t - 2])),
@@ -101,9 +99,9 @@ impl Plan {
             ($($t:literal)*) => {$(
                 if dep[$t] {
                     let mut x = V::splat(self.w[$t]);
-                    if dep[$t - 2] { x = x.add(big(w[$t - 2], 17, 19, 10)); }
+                    if dep[$t - 2] { x = x.add(small_sigma(w[$t - 2], 17, 19, 10)); }
                     if dep[$t - 7] { x = x.add(w[$t - 7]); }
-                    if dep[$t - 15] { x = x.add(big(w[$t - 15], 7, 18, 3)); }
+                    if dep[$t - 15] { x = x.add(small_sigma(w[$t - 15], 7, 18, 3)); }
                     if dep[$t - 16] { x = x.add(w[$t - 16]); }
                     w[$t] = x;
                 }
@@ -165,7 +163,7 @@ fn rotations(x: V, i: u32, j: u32, k: u32) -> V {
 
 /// `rotr(x, i) ^ rotr(x, j) ^ (x >> k)`: σ0 and σ1.
 #[inline(always)]
-fn big(x: V, i: u32, j: u32, k: u32) -> V {
+fn small_sigma(x: V, i: u32, j: u32, k: u32) -> V {
     x.rotr(i).xor(x.rotr(j)).xor(x.shr(k))
 }
 
@@ -187,7 +185,6 @@ fn round1(s: &mut [u32; 8], wk: u32) {
     *s = [t1.wrapping_add(t2), a, b, c, d.wrapping_add(t1), e, f, g];
 }
 
-#[cfg(all(target_arch = "wasm32", target_feature = "simd128"))]
 mod v {
     use core::arch::wasm32::*;
 
@@ -234,58 +231,6 @@ mod v {
         #[inline(always)]
         pub fn select(a: Self, b: Self, mask: Self) -> Self {
             Self(v128_bitselect(a.0, b.0, mask.0))
-        }
-    }
-}
-
-#[cfg(not(all(target_arch = "wasm32", target_feature = "simd128")))]
-mod v {
-    use super::LANES;
-
-    #[derive(Clone, Copy)]
-    pub struct V([u32; LANES]);
-
-    impl V {
-        #[inline(always)]
-        fn map(self, f: impl Fn(u32) -> u32) -> Self {
-            Self(self.0.map(f))
-        }
-        #[inline(always)]
-        fn zip(self, o: Self, f: impl Fn(u32, u32) -> u32) -> Self {
-            Self(core::array::from_fn(|i| f(self.0[i], o.0[i])))
-        }
-        #[inline(always)]
-        pub fn splat(x: u32) -> Self {
-            Self([x; LANES])
-        }
-        #[inline(always)]
-        pub fn new(x: [u32; LANES]) -> Self {
-            Self(x)
-        }
-        #[inline(always)]
-        pub fn to_array(self) -> [u32; LANES] {
-            self.0
-        }
-        #[inline(always)]
-        pub fn add(self, o: Self) -> Self {
-            self.zip(o, u32::wrapping_add)
-        }
-        #[inline(always)]
-        pub fn xor(self, o: Self) -> Self {
-            self.zip(o, |a, b| a ^ b)
-        }
-        #[inline(always)]
-        pub fn shr(self, n: u32) -> Self {
-            self.map(|x| x >> n)
-        }
-        #[inline(always)]
-        pub fn rotr(self, n: u32) -> Self {
-            self.map(|x| x.rotate_right(n))
-        }
-        /// `a` where `mask` is set, else `b`.
-        #[inline(always)]
-        pub fn select(a: Self, b: Self, mask: Self) -> Self {
-            Self(core::array::from_fn(|i| (a.0[i] & mask.0[i]) | (b.0[i] & !mask.0[i])))
         }
     }
 }

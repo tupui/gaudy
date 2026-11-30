@@ -10,17 +10,17 @@ use wasm_bindgen::prelude::*;
 
 use crate::input;
 
-const DEPLOYER: &str = "GAAZI4TCR3TY5OJHCTJC2A4QSY6CJWJH5IAJTGKIN2ER7LBNVKOCCWN7";
-
-/// `fast`, the `G` kernel, or `salt`, the `C` one.
+/// `fast`, the `G` kernel, or the `C` one: `salt`, for an account to deploy,
+/// or `salt-contract`, for a contract, whose salts start elsewhere.
 fn kernel(name: &str) -> Result<(Kind, Box<dyn Walker>), JsValue> {
+    let salts = |deployer| -> (Kind, Box<dyn Walker>) {
+        let walker = SaltWalker::new(site::TESTNET.id, deployer, 1024);
+        (Kind::Contract, Box::new(walker))
+    };
     match name {
         "fast" => Ok((Kind::Account, Box::new(FastWalker::new(vanity_fast::HALF_BATCH)))),
-        "salt" => {
-            let deployer = Deployer::parse(DEPLOYER).ok_or_else(|| input("bad deployer"))?;
-            let walker = SaltWalker::new(site::TESTNET.id, deployer, 1024);
-            Ok((Kind::Contract, Box::new(walker)))
-        }
+        "salt" => Ok(salts(Deployer::Account([1; 32]))),
+        "salt-contract" => Ok(salts(Deployer::Contract([1; 32]))),
         other => Err(input(format!("unknown kernel {other}"))),
     }
 }

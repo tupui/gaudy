@@ -1,6 +1,6 @@
-//! GF(2^255 - 19) on fiat-crypto's verified limbs: five 64-bit limbs by
-//! default, or ten 32-bit limbs with the `field32` feature. WebAssembly has
-//! no 64×64→128 multiply, so the 32-bit form may be faster there.
+//! GF(2^255 - 19) on fiat-crypto's verified limbs: five of 64 bits, or ten of
+//! 32 in the browser. WebAssembly has no 64×64→128 multiply, and the 32-bit
+//! limbs are twice as fast there.
 //!
 //! `Tight` is a reduced element, `Loose` the result of an add or sub that
 //! can feed a multiplication directly, without a carry.
@@ -10,14 +10,14 @@ use fiat::{
     fiat_25519_loose_field_element, fiat_25519_opp, fiat_25519_relax, fiat_25519_sub, fiat_25519_tight_field_element,
     fiat_25519_to_bytes,
 };
-#[cfg(feature = "field32")]
+#[cfg(target_arch = "wasm32")]
 use fiat_crypto::curve25519_32 as fiat;
-#[cfg(not(feature = "field32"))]
+#[cfg(not(target_arch = "wasm32"))]
 use fiat_crypto::curve25519_64 as fiat;
 
-#[cfg(feature = "field32")]
+#[cfg(target_arch = "wasm32")]
 const LIMBS: usize = 10;
-#[cfg(not(feature = "field32"))]
+#[cfg(not(target_arch = "wasm32"))]
 const LIMBS: usize = 5;
 
 pub type Tight = fiat_25519_tight_field_element;
@@ -29,7 +29,7 @@ pub const ONE: Tight = {
     limbs[0] = 1;
     fiat_25519_tight_field_element(limbs)
 };
-pub const LOOSE_ZERO: Loose = fiat_25519_loose_field_element([0; LIMBS]);
+const LOOSE_ZERO: Loose = fiat_25519_loose_field_element([0; LIMBS]);
 
 #[inline(always)]
 pub fn relax(a: &Tight) -> Loose {
@@ -143,18 +143,9 @@ pub fn pow22523(z: &Tight) -> Tight {
 
 /// `sqrt(-1) = 2^((p-1)/4)`.
 pub fn sqrt_m1() -> Tight {
-    // (p-1)/4 = 2^253 - 5 = 250 one bits followed by 011.
+    // (p-1)/4 = 2^253 - 5 = 2·(2^252 - 3) + 1.
     let two = from_u64(2);
-    let mut acc = ONE;
-    let mut bits = vec![true; 250];
-    bits.extend([false, true, true]);
-    for bit in bits {
-        acc = sqr(&acc);
-        if bit {
-            acc = mul_t(&acc, &two);
-        }
-    }
-    acc
+    mul_t(&sqr(&pow22523(&two)), &two)
 }
 
 pub fn is_odd(a: &Tight) -> bool {

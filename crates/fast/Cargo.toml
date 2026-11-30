@@ -11,11 +11,6 @@ curve25519-dalek.workspace = true
 zeroize.workspace = true
 fiat-crypto = "0.3"
 
-[features]
-# Ten 32-bit limbs instead of five 64-bit ones, for targets without a
-# 64×64→128 multiply: the browser module turns it on.
-field32 = []
-
 [dev-dependencies]
 vanity = { workspace = true, features = ["precomputed"] }
 

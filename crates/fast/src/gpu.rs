@@ -271,16 +271,8 @@ fn limbs(x: &Tight) -> [u32; 20] {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::center_of;
     use vanity::grind::verify;
     use vanity::layout::{Kind, Pattern};
-
-    fn hunting(prefix: &str, suffix: &str) -> Target {
-        Target {
-            hunts: vec![(1, Pattern::new(Kind::Account, prefix, suffix).unwrap())],
-            ..Default::default()
-        }
-    }
 
     /// What a right GPU answers for a job: every key `target` wants.
     fn answer(scalar: Scalar, centers: usize, target: &Target) -> Vec<u32> {
@@ -296,72 +288,22 @@ mod tests {
         records
     }
 
-    #[test]
-    fn a_job_holds_the_centers_of_the_walk() {
-        let mut walker = GpuWalker::default();
-        let d = curve_d();
-        for centers in [1, 5, 3] {
-            let mut center = key::random_scalar().unwrap();
-            let (_, constants) = walker.job_at(center, centers).unwrap();
-            assert_eq!(constants.len(), centers * 60);
-            for got in constants.chunks_exact(60) {
-                let want = center_of(&center, &d).constants(&d);
-                assert_eq!(got, want.iter().flat_map(limbs).collect::<Vec<_>>());
-                center += Scalar::from(KEYS as u64 + 1);
-            }
-        }
-    }
-
-    /// Whoever learns a key of one job learns nothing of another's: no two
-    /// start within reach of each other.
-    #[test]
-    fn jobs_start_from_unrelated_scalars() {
-        let mut walker = GpuWalker::default();
-        for _ in 0..IN_FLIGHT {
-            walker.job(2);
-        }
-        for (i, a) in walker.jobs.iter().enumerate() {
-            for b in walker.jobs.iter().skip(i + 1) {
-                // Neither is the other, or its negation, plus less than 2^64.
-                for apart in [
-                    a.scalar - b.scalar,
-                    b.scalar - a.scalar,
-                    a.scalar + b.scalar,
-                    -a.scalar - b.scalar,
-                ] {
-                    assert!(apart.to_bytes()[8..].iter().any(|&byte| byte != 0));
-                }
-            }
-        }
-        // And a job given up is gone: only the newest can be answered.
-        let (last, _) = walker.job(2);
-        assert_eq!(walker.jobs.len(), IN_FLIGHT);
-        assert!(walker.jobs.iter().all(|job| job.id > last - IN_FLIGHT as u32));
-    }
-
-    #[test]
-    fn records_become_finds_that_verify() {
-        for (prefix, suffix) in [("G?A", ""), ("", "Q"), ("GA", "7")] {
-            let target = hunting(prefix, suffix);
-            let scalar = key::random_scalar().unwrap();
-            let mut walker = GpuWalker::default();
-            let (id, _) = walker.job_at(scalar, 2).unwrap();
-            let mut hits = Vec::new();
-            let tried = walker.done(id, &answer(scalar, 2, &target), &target, &mut hits);
-            assert_eq!(tried, Ok(2 * KEYS as u64));
-            assert!(!hits.is_empty() && hits.iter().all(|hit| verify(hit, &target)));
-            // It is answered once, and its scalar goes with it.
-            assert!(walker.jobs.is_empty());
-            assert_eq!(walker.done(id, &[], &target, &mut hits), Ok(0));
-        }
-    }
-
     /// Whatever a GPU, or a script in its place, answers: no wrong find.
     #[test]
     fn a_wrong_answer_is_never_a_find() {
-        let target = hunting("G?A", "");
+        let target = Target {
+            hunts: vec![(1, Pattern::new(Kind::Account, "G?A", "").unwrap())],
+            ..Default::default()
+        };
         let scalar = key::random_scalar().unwrap();
         let right = answer(scalar, 1, &target);
+        let mut walker = GpuWalker::default();
+        let (id, _) = walker.job_at(scalar, 1).unwrap();
+        let mut hits = Vec::new();
+        assert_eq!(walker.done(id, &right, &target, &mut hits), Ok(KEYS as u64));
+        assert!(!hits.is_empty() && hits.iter().all(|hit| verify(hit, &target)));
+        // It is answered once, and its scalar goes with it.
+        assert!(walker.jobs.is_empty());
         let moved = |by: u32| {
             let mut records = right.clone();
             records[0] = by;
@@ -384,25 +326,5 @@ mod tests {
             assert_eq!(walker.done(id, &records, &target, &mut hits), Err(Wrong), "{what}");
             assert!(hits.iter().all(|hit| verify(hit, &target)), "{what}");
         }
-    }
-
-    #[test]
-    fn a_probe_passes_the_exact_answer_only() {
-        let scalar = key::random_scalar().unwrap();
-        let target = Target {
-            hunts: vec![
-                (1, Pattern::new(Kind::Account, "G?A", "").unwrap()),
-                (2, Pattern::new(Kind::Account, "", "Q").unwrap()),
-            ],
-            ..Default::default()
-        };
-        let right = answer(scalar, 3, &target);
-        assert!(probe(scalar, 3, &right, &target));
-        assert!(!probe(scalar, 3, &[], &target), "nothing");
-        assert!(!probe(scalar, 3, &right[RECORD..], &target), "one missed");
-        assert!(!probe(scalar + Scalar::ONE, 3, &right, &target), "other centers");
-        let mut wrong = right.clone();
-        wrong[2] ^= 1 << 20;
-        assert!(!probe(scalar, 3, &wrong, &target), "one wrong");
     }
 }

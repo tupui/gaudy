@@ -5,16 +5,14 @@
 -include .env
 export GAUDY_NETWORK
 
-# The fast kernel twice: 64-bit limbs, and the browser's 32-bit limbs on
-# plain arrays where the module has SIMD128 (crates/fast/src/quad.rs).
 test:
 	cargo test --workspace
-	cargo test -p vanity-fast --features field32
 	cd web && bun test src
 
+# The module again for the browser, whose kernels only compile there.
 lint:
 	cargo clippy --workspace --all-targets -- -D warnings
-	cargo clippy -p vanity-fast --all-targets --features field32 -- -D warnings
+	cargo clippy -p gaudy-web --features bench --target wasm32-unknown-unknown -- -D warnings
 	cargo fmt --all --check
 
 bench:
@@ -50,8 +48,7 @@ wasm-bench:
 # The module as the browser runs it, in V8 (Node) and JavaScriptCore (Bun).
 # First, that its randomness comes from the browser alone, and that a broken
 # generator stops it. Then its kernels: every hit of a few short hunts
-# derived again the slow way, and as many hits as the odds give. The native
-# tests run these lanes on arrays.
+# derived again the slow way, and as many hits as the odds give.
 wasm-check: wasm-bench
 	node web/bench/random.js
 	bun web/bench/random.js

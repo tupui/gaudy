@@ -451,7 +451,7 @@ impl Engine {
         Ok(object(&[
             ("tx", bytes(&offer.built.tx)),
             ("hash", hex(&offer.built.hash).into()),
-            ("unsigned", bytes(&sale::unsigned_envelope(&offer.built))),
+            ("unsigned", bytes(&sale::envelope(&offer.built, &[]))),
             ("vanity", g(&offer.vanity).into()),
             ("vanitySignature", bytes(&offer.vanity_signature)),
             ("price", (offer.price as f64).into()),
@@ -480,7 +480,7 @@ impl Engine {
         Ok(object(&[
             ("tx", bytes(&offer.built.tx)),
             ("hash", hex(&offer.built.hash).into()),
-            ("unsigned", bytes(&sale::unsigned_envelope(&offer.built))),
+            ("unsigned", bytes(&sale::envelope(&offer.built, &[]))),
             ("escrow", bytes(&offer.escrow)),
             ("price", (offer.price as f64).into()),
             ("maxTime", (offer.max_time as f64).into()),
@@ -509,10 +509,7 @@ pub fn finalize_account(
 /// [`release_contract`] would refuse an altered one after it was paid.
 #[wasm_bindgen(js_name = checkSigned)]
 pub fn check_signed(tx: &[u8], wallet: &str, signed: &[u8]) -> Result<(), JsValue> {
-    let built = Built {
-        tx: tx.to_vec(),
-        hash: sale::tx_hash(&site::NETWORK.id, tx),
-    };
+    let built = Built::new(&site::NETWORK.id, tx.to_vec());
     sale::wallet_signature(&built, &account(wallet)?, signed)
         .map(|_| ())
         .map_err(sale_error)

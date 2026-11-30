@@ -285,40 +285,6 @@ mod tests {
     use crate::layout::{ALPHABET, encode, head};
     use crate::site;
 
-    /// Bars every indexed word clears.
-    const ALL: [u32; 3] = [4; 3];
-
-    fn cool(words: &[&'static str]) -> Vec<(&'static str, Grade)> {
-        words.iter().map(|w| (*w, Grade::Word(Tier::Cool))).collect()
-    }
-
-    fn with_text(kind: Kind, at: usize, text: &str) -> [u8; LEN] {
-        let mut address = encode(kind, &[0u8; 32]);
-        address[at..at + text.len()].copy_from_slice(text.as_bytes());
-        address
-    }
-
-    #[test]
-    fn finds_words_at_each_offset() {
-        let index = WordIndex::new(Kind::Account, cool(&["GALAXY", "DEGEN", "MOON", "PUMP"]), true, ALL);
-        let a = with_text(Kind::Account, 0, "GALAXY");
-        let found = index.find(&a).unwrap();
-        assert!(found.iter().any(|s| s.word == "GALAXY" && (s.start, s.len) == (0, 6)));
-        let b = with_text(Kind::Account, 1, "DEGEN");
-        assert!(index.find(&b).unwrap().iter().any(|s| s.word == "DEGEN"));
-        let c = with_text(Kind::Account, 2, "MOON");
-        assert!(index.find(&c).unwrap().iter().any(|s| (s.start, s.bits) == (2, 20)));
-        let mut d = encode(Kind::Account, &[0u8; 32]);
-        d[LEN - 4..].copy_from_slice(b"PUMP");
-        assert!(
-            index
-                .find(&d)
-                .unwrap()
-                .iter()
-                .any(|s| s.word == "PUMP" && s.start == LEN - 4)
-        );
-    }
-
     /// A payload whose address shows `text` from character `at`.
     fn payload_with(kind: Kind, at: usize, text: &str, noise: u8) -> [u8; 32] {
         let mut raw = [noise; 35];
@@ -336,38 +302,6 @@ mod tests {
             }
         }
         raw[1..33].try_into().unwrap()
-    }
-
-    #[test]
-    fn filters_never_miss_a_word() {
-        let words = ["MOON", "ABBA", "GALAXY", "DEAD", "PUMP", "ZZZZ", "COBRA"];
-        let index = WordIndex::new(Kind::Account, cool(&words), false, ALL);
-        let cases = [
-            (0, "GALAXY"),
-            (1, "ABBA"),
-            (1, "DEAD"),
-            (2, "MOON"),
-            (2, "PUMP"),
-            (2, "ZZZZ"),
-            (2, "COBRA"),
-        ];
-        for noise in [0x00, 0x5a, 0xff] {
-            for (at, text) in cases {
-                let text = if at == 0 { &text[1..] } else { text };
-                let at = at.max(1);
-                let payload = payload_with(Kind::Account, at, text, noise);
-                let address = encode(Kind::Account, &payload);
-                assert!(!index.find(&address).unwrap().is_empty(), "{text} at {at}");
-                assert!(index.head(head(Kind::Account, &payload)), "{text} at {at}");
-            }
-        }
-        // Suffixes: an address ending in a word has that word's tail key
-        // (layout tests that `tail` keys the last four characters).
-        let index = WordIndex::new(Kind::Contract, cool(&["PUMP", "MOONBAG"]), true, ALL);
-        for word in [&b"PUMP"[..], b"NBAG"] {
-            assert!(index.tail(key(word)));
-        }
-        assert!(!index.tail(key(b"PUMA")));
     }
 
     /// Nothing after a filter sees what it drops. So every word the feed

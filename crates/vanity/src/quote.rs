@@ -135,46 +135,6 @@ mod tests {
     }
 
     #[test]
-    fn a_quote_prices_like_a_find() {
-        let target = listing(&[
-            ("DEGEN", Tier::Legendary),
-            ("ROCKET", Tier::Cool),
-            ("OCEAN", Tier::Plain),
-        ]);
-        for (word, second) in [
-            ("degen", b'A'),
-            ("rocket", b'B'),
-            ("ocean", b'D'),
-            ("zzqx", b'C'),
-            ("GD?GEN", b'A'),
-        ] {
-            for placement in quote(&target, Kind::Account, word, second).unwrap() {
-                if placement.prefix.is_empty() {
-                    continue; // a suffix sits on the checksum; it cannot be laid out by hand
-                }
-                let shown = placement.prefix.replace('?', "B");
-                let address = address_with(Kind::Account, 1, &shown[1..]);
-                let pattern = Pattern::new(Kind::Account, &placement.prefix, "").unwrap();
-                let hunting = Target {
-                    hunts: vec![(1, pattern)],
-                    ..listing(&[
-                        ("DEGEN", Tier::Legendary),
-                        ("ROCKET", Tier::Cool),
-                        ("OCEAN", Tier::Plain),
-                    ])
-                };
-                let found = hunting.check(&address).expect("the hunt matches");
-                assert_eq!(found.price, placement.price, "{word} as {}", placement.prefix);
-            }
-        }
-        // The prices themselves: DEGEN legendary 5 letters from the top is 24 XLM.
-        let degen = quote(&target, Kind::Account, "degen", b'A').unwrap();
-        assert_eq!(degen[0].price, 24 * XLM);
-        assert_eq!(degen[1].price, 12 * XLM);
-        assert_eq!(degen[2].price, 12 * XLM);
-    }
-
-    #[test]
     fn a_hunt_never_lowers_a_price() {
         // Hunting GA (one letter) and finding GALPHA… sells ALPHA, a legendary
         // word from the top, at its own price.

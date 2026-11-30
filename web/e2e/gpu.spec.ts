@@ -36,6 +36,7 @@ for (const { where, word, at, shape } of [
 
 for (const { what, broken, why } of [
   { what: 'computes wrongly', broken: ['608u', '607u'], why: /failed its probe/ },
+  { what: 'skips keys', broken: ['if (!wanted && !tails)', 'if ((!wanted && !tails) || position % 64u == 5u)'], why: /failed its probe/ },
   { what: 'cannot compile the shader', broken: ['@compute', '@computer'], why: /Grinding without the GPU/ },
 ]) {
   test(`a GPU that ${what} is left out, and the page grinds on`, async ({ page }) => {

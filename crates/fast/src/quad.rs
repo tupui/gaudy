@@ -1,15 +1,13 @@
 //! Four field elements at once, lane by lane: the batch runs the pairs of
 //! four table points side by side.
 //!
-//! With 64-bit limbs a quad is four fiat elements, and the CPU overlaps
-//! their products. With 32-bit limbs (`field32`, the browser) it is limb-
-//! sliced: limb `i` of all four lanes shares one 128-bit vector, and SIMD128
-//! forms the 32×32→64 products two lanes at a time (`u64x2_extmul_*`),
-//! where scalar WebAssembly pays one `i64.mul` each. The product is ref10's,
-//! in fiat's radix 2^25.5 and bounds, so a lane converts to and from fiat's
-//! elements as is; without SIMD128 the vectors are plain arrays, which is
-//! how the native tests check it (`make test` runs the kernel's tests with
-//! `field32`; `make wasm-check` checks the SIMD128 build).
+//! Natively, a quad is four fiat elements, and the CPU overlaps their
+//! products. In the browser it is limb-sliced: limb `i` of all four lanes
+//! shares one 128-bit vector, and SIMD128 forms the 32×32→64 products two
+//! lanes at a time (`u64x2_extmul_*`), where scalar WebAssembly pays one
+//! `i64.mul` each. The product is ref10's, in fiat's radix 2^25.5, so a lane
+//! converts to and from fiat's elements as is. `make wasm-check` checks the
+//! browser's kernels where they run.
 //!
 //! [`low32`] is the part of a product a filter reads. It takes the product
 //! as reduced below `p`, which fails only for a value below 19 that stands
@@ -17,7 +15,7 @@
 
 pub use imp::*;
 
-#[cfg(not(feature = "field32"))]
+#[cfg(not(target_arch = "wasm32"))]
 mod imp {
     use crate::field::{self, Loose, Tight};
 
@@ -75,7 +73,7 @@ mod imp {
     /// The low 32 bits of each lane's `a·b`, canonical, from 15 of its 25
     /// limb products: column 0, whose low 32 bits are enough, and columns 3
     /// and 4, for what comes back into it from the top. The carry column 2
-    /// leaves out changes that once in about 2^42.
+    /// leaves out changes that at most once in about 2^42.
     #[inline(always)]
     pub fn low32(a: &QuadLoose, b: &QuadLoose) -> [u32; 4] {
         lanes!(i => {
@@ -106,7 +104,7 @@ mod imp {
     }
 }
 
-#[cfg(feature = "field32")]
+#[cfg(target_arch = "wasm32")]
 mod imp {
     use super::lanes::{V, W};
 
@@ -122,7 +120,8 @@ mod imp {
     use crate::field::Tight;
     use fiat_crypto::curve25519_32::fiat_25519_tight_field_element;
 
-    /// Limb `i` of the four lanes in vector `i`. Tight: fiat's tight bounds.
+    /// Limb `i` of the four lanes in vector `i`. Tight: fiat's tight bounds,
+    /// but for limb 1 ([`carry`]).
     #[derive(Clone, Copy)]
     pub struct Quad([V; 10]);
 
@@ -203,7 +202,8 @@ mod imp {
     /// limb products: columns 0 and 1, whose low bits are enough and which
     /// four lanes multiply at once, and columns 8 and 9, for what comes back
     /// into column 0 from the top. The carry column 7 leaves out changes that
-    /// once in about 2^18: such a key is missed. Out of line, as [`mul`].
+    /// at most once in about 2^18: such a key is missed. Out of line, as
+    /// [`mul`].
     #[inline(never)]
     pub fn low32(a: &QuadLoose, b: &QuadLoose) -> [u32; 4] {
         let (f, g) = (a.0, b.0);
@@ -237,7 +237,8 @@ mod imp {
 
     /// Limbs 0 to 9 carried into the next, 9 back into 0 times 19, and 0
     /// once more: every limb within its 26 or 25 bits but limb 1, which may
-    /// hold 2^17 more.
+    /// hold up to 1711 more. A product has room for that, and fiat's
+    /// `to_bytes` carries it.
     #[inline(always)]
     fn carry(mut h: [W; 10]) -> [W; 10] {
         let (m26, m25) = (W::splat(M26 as u64), W::splat(M25 as u64));
@@ -261,7 +262,7 @@ mod imp {
 }
 
 /// `V`: four `u32` lanes. `W`: two `u64` lanes.
-#[cfg(all(feature = "field32", target_arch = "wasm32", target_feature = "simd128"))]
+#[cfg(target_arch = "wasm32")]
 mod lanes {
     use core::arch::wasm32::*;
 
@@ -343,82 +344,6 @@ mod lanes {
         #[inline(always)]
         pub fn mul_high(a: V, b: V) -> Self {
             Self(u64x2_extmul_high_u32x4(a.0, b.0))
-        }
-    }
-}
-
-#[cfg(all(feature = "field32", not(all(target_arch = "wasm32", target_feature = "simd128"))))]
-mod lanes {
-    #[derive(Clone, Copy)]
-    pub struct V([u32; 4]);
-
-    #[derive(Clone, Copy)]
-    pub struct W([u64; 2]);
-
-    impl V {
-        #[inline(always)]
-        pub fn splat(x: u32) -> Self {
-            Self([x; 4])
-        }
-        #[inline(always)]
-        pub fn new(x: [u32; 4]) -> Self {
-            Self(x)
-        }
-        #[inline(always)]
-        pub fn to_array(self) -> [u32; 4] {
-            self.0
-        }
-        #[inline(always)]
-        pub fn add(self, o: Self) -> Self {
-            Self(core::array::from_fn(|i| self.0[i].wrapping_add(o.0[i])))
-        }
-        #[inline(always)]
-        pub fn mul(self, o: Self) -> Self {
-            Self(core::array::from_fn(|i| self.0[i].wrapping_mul(o.0[i])))
-        }
-        #[inline(always)]
-        pub fn shl(self, n: u32) -> Self {
-            Self(self.0.map(|x| x << n))
-        }
-        #[inline(always)]
-        pub fn sub(self, o: Self) -> Self {
-            Self(core::array::from_fn(|i| self.0[i].wrapping_sub(o.0[i])))
-        }
-        #[inline(always)]
-        pub fn pack(lo: W, hi: W) -> Self {
-            Self([lo.0[0] as u32, lo.0[1] as u32, hi.0[0] as u32, hi.0[1] as u32])
-        }
-    }
-
-    impl W {
-        pub const ZERO: W = W([0; 2]);
-        #[inline(always)]
-        pub fn splat(x: u64) -> Self {
-            Self([x; 2])
-        }
-        #[inline(always)]
-        pub fn add(self, o: Self) -> Self {
-            Self([self.0[0].wrapping_add(o.0[0]), self.0[1].wrapping_add(o.0[1])])
-        }
-        #[inline(always)]
-        pub fn and(self, o: Self) -> Self {
-            Self([self.0[0] & o.0[0], self.0[1] & o.0[1]])
-        }
-        #[inline(always)]
-        pub fn shr(self, n: u32) -> Self {
-            Self(self.0.map(|x| x >> n))
-        }
-        #[inline(always)]
-        pub fn shl(self, n: u32) -> Self {
-            Self(self.0.map(|x| x << n))
-        }
-        #[inline(always)]
-        pub fn mul_low(a: V, b: V) -> Self {
-            Self([a.0[0] as u64 * b.0[0] as u64, a.0[1] as u64 * b.0[1] as u64])
-        }
-        #[inline(always)]
-        pub fn mul_high(a: V, b: V) -> Self {
-            Self([a.0[2] as u64 * b.0[2] as u64, a.0[3] as u64 * b.0[3] as u64])
         }
     }
 }

@@ -19,7 +19,7 @@ use crate::gate;
 use crate::grind::{Found, Hit, Secret, Target, Walker, verify};
 use crate::key::KeyError;
 use crate::layout::{Kind, Pattern, PatternError};
-use crate::sale::{self, AccountSale, Built, PaymentSale, SaleError};
+use crate::sale::{self, Built, SaleError, Terms};
 use crate::site::{self, NETWORK};
 
 /// The most finds an engine keeps. The page forgets the finds it drops; this
@@ -193,12 +193,23 @@ impl Engine {
         Ok(hit)
     }
 
-    fn checked_price(hit: &Hit, shown: i64) -> Result<i64, EngineError> {
-        let actual = hit.found.price;
-        if actual != shown {
-            return Err(EngineError::Price { shown, actual });
+    /// The terms of a find's sale to `buyer`, at its own price, which has to
+    /// be the one the page showed. [`verify`] checked that the payload is
+    /// what the find's secret makes.
+    fn terms(hit: &Hit, buyer: &Buyer, shown: i64) -> Result<Terms, EngineError> {
+        let price = hit.found.price;
+        if price != shown {
+            return Err(EngineError::Price { shown, actual: price });
         }
-        Ok(actual)
+        Ok(Terms {
+            wallet: buyer.wallet,
+            wallet_seq: buyer.seq,
+            payee: NETWORK.pay_to,
+            item: hit.payload,
+            price,
+            fee_per_op: site::SALE.fee_per_op,
+            max_time: buyer.now + site::SALE.valid_secs,
+        })
     }
 
     /// The `G` sale of a find to `buyer`. `shown_price` is what the page
@@ -215,31 +226,17 @@ impl Engine {
         let Secret::Scalar(key) = &*hit.secret else {
             return Err(EngineError::WrongKind);
         };
-        let price = Self::checked_price(hit, shown_price)?;
+        let terms = Self::terms(hit, buyer, shown_price)?;
         let funding = funding(base_reserve);
-        let max_time = buyer.now + site::SALE.valid_secs;
-        let built = sale::account(
-            &NETWORK.id,
-            &AccountSale {
-                wallet: buyer.wallet,
-                wallet_seq: buyer.seq,
-                payee: NETWORK.pay_to,
-                vanity: key.public(),
-                price,
-                starting_balance: funding,
-                base_reserve,
-                fee_per_op: site::SALE.fee_per_op,
-                max_time,
-            },
-        )?;
+        let built = sale::account(&NETWORK.id, &terms, funding, base_reserve)?;
         let vanity_signature = key.sign(&built.hash)?;
         Ok(AccountOffer {
             built,
             vanity_signature,
             vanity: key.public(),
-            price,
+            price: terms.price,
             funding,
-            max_time,
+            max_time: terms.max_time,
         })
     }
 
@@ -263,26 +260,14 @@ impl Engine {
         if *network_id != NETWORK.id {
             return Err(EngineError::WrongKind);
         }
-        let price = Self::checked_price(hit, shown_price)?;
-        let max_time = buyer.now + site::SALE.valid_secs;
-        let built = sale::payment(
-            &NETWORK.id,
-            &PaymentSale {
-                wallet: buyer.wallet,
-                wallet_seq: buyer.seq,
-                payee: NETWORK.pay_to,
-                item: hit.payload,
-                price,
-                fee_per_op: site::SALE.fee_per_op,
-                max_time,
-            },
-        )?;
+        let terms = Self::terms(hit, buyer, shown_price)?;
+        let built = sale::payment(&NETWORK.id, &terms)?;
         let escrow = gate::seal_contract(&site::ESCROW_KEY, salt, deployer, network_id, &built, &buyer.wallet);
         Ok(ContractOffer {
             built,
             escrow,
-            price,
-            max_time,
+            price: terms.price,
+            max_time: terms.max_time,
         })
     }
 }
@@ -296,145 +281,10 @@ pub fn finalize_account(
     vanity: &[u8; 32],
     vanity_signature: &[u8; 64],
 ) -> Result<Vec<u8>, EngineError> {
-    let built = Built {
-        tx: tx.to_vec(),
-        hash: sale::tx_hash(&NETWORK.id, tx),
-    };
+    let built = Built::new(&NETWORK.id, tx.to_vec());
     let wallet_signature = sale::wallet_signature(&built, wallet, signed_envelope)?;
     Ok(sale::envelope(
         &built,
-        &[
-            (sale::hint(wallet), wallet_signature),
-            (sale::hint(vanity), *vanity_signature),
-        ],
-    )?)
-}
-
-#[cfg(test)]
-mod tests {
-    use ed25519_dalek::{Signer, SigningKey};
-    use stellar_xdr::{Limits, MuxedAccount, OperationBody, ReadXdr, Transaction, Uint256};
-
-    use super::*;
-    use crate::contract::{Deployer, SaltWalker, contract_id_xdr};
-    use crate::g_ref::RefWalker;
-
-    const WALLET_SEED: [u8; 32] = [7; 32];
-
-    fn first_find(engine: &mut Engine) -> Find {
-        loop {
-            if let Some(find) = engine.grind(1).1.into_iter().next() {
-                return find;
-            }
-        }
-    }
-
-    /// A `G` find sells for its own price to `PAY_TO`, and the envelope the
-    /// engine finalizes carries both signatures over that transaction.
-    #[test]
-    fn an_account_sells_at_its_price_to_pay_to() {
-        let wallet = SigningKey::from_bytes(&WALLET_SEED);
-        let public = wallet.verifying_key().to_bytes();
-        let buyer = Buyer {
-            wallet: public,
-            seq: 41,
-            now: 1_000,
-        };
-        let mut engine = Engine::new(Kind::Account, Box::new(RefWalker::new(256)), Target::default());
-        engine.set_hunts(&[(1, "GA", "")]).unwrap();
-        assert_eq!(engine.set_hunts(&[(2, "G?ELON", "")]), Err(EngineError::Denied));
-        let find = first_find(&mut engine);
-        let price = find.found.price;
-        assert_eq!(
-            engine
-                .sell_account(find.handle, &find.address, &buyer, 5_000_000, price + 1)
-                .err(),
-            Some(EngineError::Price {
-                shown: price + 1,
-                actual: price
-            })
-        );
-        let offer = engine
-            .sell_account(find.handle, &find.address, &buyer, 5_000_000, price)
-            .unwrap();
-        let tx = Transaction::from_xdr(&offer.built.tx, Limits::none()).unwrap();
-        let OperationBody::Payment(payment) = &tx.operations[0].body else {
-            panic!("the first operation pays")
-        };
-        assert_eq!(payment.amount, price);
-        assert_eq!(payment.destination, MuxedAccount::Ed25519(Uint256(NETWORK.pay_to)));
-        assert_eq!(offer.funding, funding(5_000_000));
-        assert_eq!(
-            engine
-                .sell_account(find.handle, "GOTHER", &buyer, 5_000_000, price)
-                .err(),
-            Some(EngineError::Mismatch)
-        );
-
-        let mut signed = sale::unsigned_envelope(&offer.built);
-        signed.truncate(signed.len() - 4);
-        signed.extend_from_slice(&1u32.to_be_bytes());
-        signed.extend_from_slice(&sale::hint(&public));
-        signed.extend_from_slice(&64u32.to_be_bytes());
-        signed.extend_from_slice(&wallet.sign(&offer.built.hash).to_bytes());
-        let envelope = finalize_account(
-            &offer.built.tx,
-            &public,
-            &signed,
-            &offer.vanity,
-            &offer.vanity_signature,
-        )
-        .unwrap();
-        assert!(envelope.len() > signed.len());
-        engine.forget(find.handle);
-        assert_eq!(
-            engine
-                .sell_account(find.handle, &find.address, &buyer, 5_000_000, price)
-                .err(),
-            Some(EngineError::Gone)
-        );
-    }
-
-    /// A `C` find sells as a payment to `PAY_TO` naming the contract, and its
-    /// escrow holds the salt of that contract.
-    #[test]
-    fn a_contract_sells_with_its_escrow() {
-        let wallet = SigningKey::from_bytes(&WALLET_SEED).verifying_key().to_bytes();
-        let deployer = Deployer::Account(wallet);
-        let walker = SaltWalker::new(NETWORK.id, deployer, 256);
-        let target = Target {
-            scope: Some((deployer, NETWORK.id)),
-            ..Default::default()
-        };
-        let mut engine = Engine::new(Kind::Contract, Box::new(walker), target);
-        engine.set_hunts(&[(1, "CA", "")]).unwrap();
-        let find = first_find(&mut engine);
-        let offer = engine
-            .sell_contract(
-                find.handle,
-                &find.address,
-                &Buyer {
-                    wallet,
-                    seq: 9,
-                    now: 1_000,
-                },
-                find.found.price,
-            )
-            .unwrap();
-        assert_eq!(
-            sale::memo(&offer.built.tx),
-            Some(crate::layout::decode(&find.address).unwrap().1)
-        );
-        let Secret::Salt { salt, .. } = &*engine.hit(find.handle, &find.address).unwrap().secret else {
-            unreachable!()
-        };
-        assert_eq!(
-            contract_id_xdr(&NETWORK.id, &deployer, salt),
-            crate::layout::decode(&find.address).unwrap().1
-        );
-        assert!(
-            !offer.escrow.windows(32).any(|w| w == salt),
-            "the escrow never shows the salt"
-        );
-    }
+        &[(wallet, &wallet_signature), (vanity, vanity_signature)],
+    ))
 }

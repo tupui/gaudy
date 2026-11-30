@@ -18,6 +18,3 @@ vanity.workspace = true
 vanity-fast.workspace = true
 wasm-bindgen = "=0.2.130"
 js-sys = "0.3"
-
-[target.'cfg(target_arch = "wasm32")'.dependencies]
-vanity-fast = { workspace = true, features = ["field32"] }

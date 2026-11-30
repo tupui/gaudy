@@ -2,7 +2,7 @@
 // salts come from, and what it does when the generator is broken. Part of
 // `make wasm-check`, in Node and in Bun. Each case runs in a process of its
 // own, since a module that stops stays stopped:
-// - `real`, twice: no address in common;
+// - `real`, twice: no address in common, and each GPU job draws its own start;
 // - `replay`, twice: a stream that never changes gives the same addresses, so
 //   nothing but `crypto.getRandomValues` goes into them;
 // - the generators that fail or are broken: the module stops. Those that only
@@ -56,7 +56,11 @@ async function run(mode) {
   try {
     const g = new glue.Engine('G');
     hunt(g, 'G?QZ', 40);
-    for (let job = 0; job < 4; job++) found.push(hash(g.gpuJob(1).centers).toString('hex'));
+    for (let job = 0; job < 4; job++) {
+      const before = draws;
+      found.push(hash(g.gpuJob(1).centers).toString('hex'));
+      if (draws === before) throw new Error('a GPU job without randomness of its own');
+    }
     hunt(new glue.Engine('C', 'GAAZI4TCR3TY5OJHCTJC2A4QSY6CJWJH5IAJTGKIN2ER7LBNVKOCCWN7'), 'C?QZ', 10);
   } catch (error) {
     stopped = String(error?.message ?? error);

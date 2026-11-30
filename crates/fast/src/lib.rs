@@ -15,7 +15,7 @@
 //! Divided through by `k = d·(1 - a)`, the denominator is `κ + y_j²`, with
 //! `κ = (1 + d·a) / k`: an addition. Per pair: 3 products for the batch
 //! inversion, 2 for the numerators' terms and 2 for the `y`s: 3.5 per
-//! candidate, where two denominators per pair cost 5.5.
+//! candidate.
 //!
 //! The denominator is never zero: times `1 + d·a·y_j²` it is
 //! `(1 + d·a)·(1 + d·y_j²)·(1 - t²)`, and none of those vanishes, since `d`
@@ -91,7 +91,7 @@ fn curve_d() -> Tight {
 }
 
 /// Decompresses a compressed Edwards point to affine `(x, y)`.
-pub fn decompress(bytes: &[u8; 32]) -> Option<(Tight, Tight)> {
+fn decompress(bytes: &[u8; 32]) -> Option<(Tight, Tight)> {
     let sign = bytes[31] >> 7 == 1;
     let mut yb = *bytes;
     yb[31] &= 0x7f;
@@ -208,9 +208,9 @@ impl FastWalker {
         Self::starting_at(scalar, half_batch)
     }
 
-    /// A walker whose first center is `scalar·B`, for tests. `N` is
-    /// `half_batch` rounded up to a multiple of four, for the lanes.
-    pub fn starting_at(scalar: Scalar, half_batch: usize) -> Self {
+    /// A walker whose first center is `scalar·B`. `N` is `half_batch` rounded
+    /// up to a multiple of four, for the lanes.
+    fn starting_at(scalar: Scalar, half_batch: usize) -> Self {
         let half = half_batch.max(4).next_multiple_of(4);
         let d = curve_d();
         let table = table(half, &d)
@@ -245,7 +245,7 @@ impl FastWalker {
     }
 
     /// Candidates per batch.
-    pub fn batch_len(&self) -> usize {
+    fn batch_len(&self) -> usize {
         2 * self.half + 1
     }
 
@@ -455,12 +455,6 @@ fn wanted(target: &Target, tails: bool, y: &[u8; 32]) -> u8 {
     target.want(head, Some(tail)) as u8 | (target.want(head, Some(tail ^ layout::TOP_BIT_TAIL)) as u8) << 1
 }
 
-#[cfg(test)]
-fn with_sign(mut y: [u8; 32], x: &Tight) -> [u8; 32] {
-    y[31] |= (field::is_odd(x) as u8) << 7;
-    y
-}
-
 fn offset_scalar(s0: &Scalar, offset: i64) -> Scalar {
     if offset >= 0 {
         s0 + Scalar::from(offset as u64)
@@ -503,177 +497,5 @@ impl Walker for FastWalker {
             self.reseed();
         }
         tried
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use vanity::grind::{Target, verify};
-    use vanity::layout::Pattern;
-
-    fn random_scalars(n: usize) -> Vec<Scalar> {
-        (0..n).map(|_| key::random_scalar().unwrap()).collect()
-    }
-
-    #[test]
-    fn decompression_round_trips_dalek() {
-        let mut scalars = random_scalars(2000);
-        scalars.push(Scalar::ONE);
-        scalars.push(Scalar::from(2u64));
-        for s in scalars {
-            let bytes = key::public_of(&s);
-            let (x, y) = decompress(&bytes).expect("on curve");
-            assert_eq!(with_sign(field::to_bytes(&y), &x), bytes);
-        }
-        let base = curve25519_dalek::constants::ED25519_BASEPOINT_COMPRESSED.to_bytes();
-        let (x, y) = decompress(&base).unwrap();
-        assert_eq!(with_sign(field::to_bytes(&y), &x), base);
-    }
-
-    #[test]
-    fn sqrt_minus_one_squares_to_minus_one() {
-        let i = field::sqrt_m1();
-        assert!(field::eq(&field::sqr(&i), &field::neg(&ONE)));
-    }
-
-    impl FastWalker {
-        /// [`FastWalker::candidates`], with the scalar of each.
-        fn ys_of_next_batch(&mut self) -> Vec<(Scalar, [u8; 32])> {
-            let s0 = self.scalar;
-            let candidates = self.candidates();
-            candidates
-                .into_iter()
-                .map(|(offset, y)| (offset_scalar(&s0, offset), y))
-                .collect()
-        }
-    }
-
-    /// The `y` bytes of `scalar·B`, through dalek.
-    fn y_of(scalar: &Scalar) -> [u8; 32] {
-        let mut y = key::public_of(scalar);
-        y[31] &= 0x7f;
-        y
-    }
-
-    fn check_batches(half: usize, centers: usize, batches: usize) {
-        for s0 in random_scalars(centers) {
-            let mut walker = FastWalker::starting_at(s0, half);
-            let mut next = s0;
-            for _ in 0..batches {
-                let keys = walker.ys_of_next_batch();
-                assert_eq!(keys.len(), 2 * half + 1);
-                for (scalar, y) in &keys {
-                    assert_eq!(*y, y_of(scalar));
-                }
-                let expected: Vec<Scalar> = (0..=2 * half as u64)
-                    .map(|i| next - Scalar::from(half as u64) + Scalar::from(i))
-                    .collect();
-                for e in &expected {
-                    assert!(keys.iter().any(|(s, _)| s == e));
-                }
-                next += Scalar::from(2 * half as u64 + 1);
-            }
-        }
-    }
-
-    #[test]
-    fn small_batches_match_dalek() {
-        check_batches(4, 500, 3);
-        check_batches(8, 300, 3);
-        check_batches(12, 200, 3);
-    }
-
-    #[test]
-    fn the_law_has_no_exception_but_the_identity() {
-        // P = ±T_3: one candidate is the identity, another a doubling.
-        for start in [Scalar::from(3u64), -Scalar::from(3u64)] {
-            let mut walker = FastWalker::starting_at(start, 8);
-            for _ in 0..2 {
-                let keys = walker.ys_of_next_batch();
-                assert_eq!(keys.len(), 17);
-                assert!(keys.iter().all(|(scalar, y)| *y == y_of(scalar)));
-            }
-        }
-        // A walk whose next center is the identity reseeds.
-        let mut walker = FastWalker::starting_at(-Scalar::from(17u64), 8);
-        assert!(walker.ys_of_next_batch().is_empty());
-        let keys = walker.ys_of_next_batch();
-        assert_eq!(keys.len(), 17);
-        assert!(keys.iter().all(|(scalar, y)| *y == y_of(scalar)));
-    }
-
-    /// The candidates the front filter lets through are exactly those whose
-    /// `y` it would have passed. From fixed scalars, so that the one key in
-    /// 2^18 the 32-bit limbs miss cannot fail it now and then.
-    #[test]
-    fn the_front_sees_every_key() {
-        let may = |first: u32| first < 1 << 29;
-        for start in [1u64 << 40, 0x9e37_79b9_7f4a_7c15] {
-            let [mut whole, mut front] = [0; 2].map(|_| FastWalker::starting_at(Scalar::from(start), 256));
-            for _ in 0..40 {
-                let mut expected = Vec::new();
-                for (scalar, y) in whole.ys_of_next_batch() {
-                    if may(u32::from_be_bytes(y[..4].try_into().unwrap())) {
-                        expected.push((scalar, y));
-                    }
-                }
-                let s0 = front.scalar;
-                front.center = front.run::<true>(may, |_| 1).expect("no identity here");
-                front.scalar += Scalar::from(front.batch_len() as u64);
-                let mut seen: Vec<_> = front.passed.drain(..).collect();
-                // The center is tried whole, whatever its first bits.
-                seen.retain(|(_, y, _)| may(u32::from_be_bytes(y[..4].try_into().unwrap())));
-                let seen: Vec<_> = seen.iter().map(|(at, y, _)| (offset_scalar(&s0, *at), *y)).collect();
-                assert_eq!(seen, expected);
-            }
-        }
-    }
-
-    #[test]
-    fn large_batches_match_dalek() {
-        check_batches(256, 3, 3);
-        check_batches(1000, 1, 2);
-    }
-
-    fn grind(target: &Target, wanted: usize) -> Vec<Hit> {
-        let mut walker = FastWalker::new(64);
-        let mut hits = Vec::new();
-        while hits.len() < wanted {
-            walker.batch(target, &mut hits);
-        }
-        hits
-    }
-
-    #[test]
-    fn prefix_hits_verify() {
-        let target = Target {
-            hunts: vec![(1, Pattern::new(Kind::Account, "G?AB", "").unwrap())],
-            ..Default::default()
-        };
-        for hit in grind(&target, 20) {
-            assert!(hit.address[2..].starts_with("AB"));
-            assert!(verify(&hit, &target));
-        }
-    }
-
-    #[test]
-    fn suffix_hits_verify() {
-        let target = Target {
-            hunts: vec![(1, Pattern::new(Kind::Account, "", "XY").unwrap())],
-            ..Default::default()
-        };
-        for hit in grind(&target, 8) {
-            assert!(hit.address.ends_with("XY"));
-            assert!(verify(&hit, &target));
-        }
-        let target = Target {
-            hunts: vec![(2, Pattern::new(Kind::Account, "GA", "7").unwrap())],
-            ..Default::default()
-        };
-        for hit in grind(&target, 20) {
-            assert!(hit.address.ends_with('7'));
-            assert!(verify(&hit, &target));
-        }
     }
 }

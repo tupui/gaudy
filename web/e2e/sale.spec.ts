@@ -38,6 +38,7 @@ test('buy a G account', async ({ page }) => {
   await expect(page.locator('#stage-wallet')).toHaveText(`WALLET ${short(buyer.address)}`);
 
   // The price shown: the XLM amount, the EUR beside it once its rate is in.
+  await expect(page.locator('#price .eur')).toHaveText(/^≈ €\d+\.\d{2}$/, { timeout: 15_000 });
   const shown = await page.locator('#price .amount').textContent();
   const price = stroops(shown!.match(/^([\d.]+)\s*XLM/)![1]);
 
@@ -152,4 +153,6 @@ test('BOUGHT lists the sales and RECEIPT prints in EUR', async ({ page }) => {
   await expect(line(page, '#rc-lines', 'Account')).toHaveText(bought.g);
   await expect(line(page, '#rc-lines', 'Price')).toHaveText(/ XLM.*\d\.\d{2} EUR$/);
   await expect(line(page, '#rc-lines', 'VAT included')).toHaveText(/ XLM.*\d\.\d{2} EUR$/);
+  // Kraken would cover for a broken oracle: a sale this fresh is Reflector's.
+  await expect(line(page, '#rc-lines', 'Rate source')).toHaveText(/^Reflector/);
 });

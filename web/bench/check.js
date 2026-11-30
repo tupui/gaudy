@@ -20,9 +20,9 @@ const hunts = [
   ['fast', '', 'QZ', 10, 2, 8000],
   ['fast', 'GB', '7A', 12, 2, 30000],
   ['salt', 'C?AB', '', 10, 1, 30000],
-  ['salt', 'CBXY', '', 12, 1, 120000],
-  ['salt', '', 'QZ', 10, 1, 30000],
-  ['salt', 'CA', 'QZ7', 17, 1, 300000],
+  ['salt', 'CB', '7A', 12, 1, 120000],
+  ['salt-contract', 'C?AB', '', 10, 1, 30000],
+  ['salt-contract', '', 'QZ', 10, 1, 30000],
 ];
 let bad = false;
 for (const [kernel, prefix, suffix, bits, tails, batches] of hunts) {

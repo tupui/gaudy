@@ -231,3 +231,71 @@ pub fn verify(hit: &Hit, target: &Target) -> bool {
         && hit.address.as_bytes() == encoded
         && target.check(&encoded).as_ref() == Some(&hit.found)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::key::random_scalar;
+    use crate::site::{MAINNET, TESTNET};
+
+    fn key() -> VanityKey {
+        VanityKey::new(random_scalar().unwrap()).unwrap()
+    }
+
+    /// The hit a right kernel reports for `payload`, and a target it matches.
+    fn report(kind: Kind, payload: [u8; 32], secret: Secret, scope: Option<(Deployer, [u8; 32])>) -> (Hit, Target) {
+        let address = layout::encode_string(kind, &payload);
+        let target = Target {
+            hunts: vec![(1, Pattern::new(kind, &address[..4], "").unwrap())],
+            scope,
+            ..Default::default()
+        };
+        let found = target.check(address.as_bytes().try_into().unwrap()).unwrap();
+        let hit = Hit {
+            kind,
+            payload,
+            address,
+            secret: Box::new(secret),
+            found,
+        };
+        (hit, target)
+    }
+
+    /// Whatever a kernel reports, only what its secret makes can be sold, and
+    /// at its own price.
+    #[test]
+    fn only_what_a_secret_makes_is_sold() {
+        let account = |change: &dyn Fn(&mut Hit)| {
+            let key = key();
+            let (mut hit, target) = report(Kind::Account, key.public(), Secret::Scalar(key), None);
+            change(&mut hit);
+            verify(&hit, &target)
+        };
+        assert!(account(&|_| {}));
+        assert!(!account(&|hit| *hit.secret = Secret::Scalar(key())), "another key");
+        assert!(!account(
+            &|hit| hit.address = layout::encode_string(Kind::Account, &key().public())
+        ));
+        assert!(!account(&|hit| hit.found.price -= 1), "a lower price");
+        assert!(!account(&|hit| hit.kind = Kind::Contract), "another kind");
+
+        let (mine, other) = (Deployer::Account([1; 32]), Deployer::Contract([1; 32]));
+        let contract = |scope, change: &dyn Fn(&mut [u8; 32], &mut Deployer)| {
+            let (mut salt, mut deployer, network_id) = ([7; 32], mine, TESTNET.id);
+            let payload = contract::contract_id(&network_id, &deployer, &salt);
+            change(&mut salt, &mut deployer);
+            let secret = Secret::Salt {
+                salt,
+                deployer,
+                network_id,
+            };
+            let (hit, target) = report(Kind::Contract, payload, secret, Some(scope));
+            verify(&hit, &target)
+        };
+        assert!(contract((mine, TESTNET.id), &|_, _| {}));
+        assert!(!contract((mine, TESTNET.id), &|salt, _| salt[31] ^= 1), "another salt");
+        assert!(!contract((other, TESTNET.id), &|_, deployer| *deployer = other));
+        assert!(!contract((other, TESTNET.id), &|_, _| {}), "another deployer's salt");
+        assert!(!contract((mine, MAINNET.id), &|_, _| {}), "another network's salt");
+    }
+}

@@ -66,15 +66,23 @@ export async function enter(page: Page, query = '') {
 /** The placements of a word the page offers, in order. */
 export const AT = { top: 0, second: 1, end: 2 };
 
-/** Hunts `word` at a placement and opens the first find's card. Returns the find's address. */
+/**
+ * Hunts `word` at a placement and opens the first find's card. The find costs
+ * at least what its chip said, as it may show a pricier word too, and its
+ * card says what it costs. Returns the find's address.
+ */
 export async function huntAndGrab(page: Page, word: string, at = AT.top) {
   await page.locator('#word').fill(word);
-  await page.locator('#chips .chip').nth(at).click();
+  const chip = page.locator('#chips .chip').nth(at);
+  const quoted = (await chip.locator('b').textContent())!;
+  await chip.click();
   const found = page.locator('#found-addr');
   await expect(found).toHaveAttribute('data-address', /.{56}/, { timeout: 30_000 });
   const address = (await found.getAttribute('data-address'))!;
+  const price = (await page.locator('#found-price').textContent())!;
+  expect(stroops(price)).toBeGreaterThanOrEqual(stroops(quoted));
   await page.locator('#found-grab').click();
-  await expect(page.locator('#stage')).toBeVisible();
+  await expect(page.locator('#price .amount')).toHaveText(`${price}XLM`);
   return address;
 }
 

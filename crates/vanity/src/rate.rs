@@ -11,7 +11,7 @@ use crate::amount::XLM;
 /// Reflector rate is a quotient of two prices; it is rounded half up to 7
 /// decimals and stored at this scale, so a sale can be re-checked by hand
 /// from the seven decimals printed on it.
-pub const SCALE: i128 = 100_000_000_000_000;
+const SCALE: i128 = 100_000_000_000_000;
 /// Decimals of the rate a Reflector quotient is rounded to.
 const REFLECTOR_DECIMALS: u32 = 7;
 /// Rates above 1000 EUR per XLM are refused, which keeps `eur_cents` inside i128.
@@ -84,11 +84,6 @@ impl Rate {
         let (whole, frac) = (self.units / SCALE, self.units % SCALE);
         let text = format!("{whole}.{frac:014}");
         text.trim_end_matches('0').trim_end_matches('.').to_string()
-    }
-
-    /// EUR per XLM in units of 10^-14.
-    pub fn units(&self) -> i128 {
-        self.units
     }
 
     /// Unix seconds the rate was read at.
