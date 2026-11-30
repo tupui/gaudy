@@ -13,18 +13,18 @@ const YEAR_MS = 365 * 24 * 3600 * 1000;
 const TIMEOUT_MS = 10_000;
 const PAGE = 200;
 
-export function createHorizon(baseUrl, { fetch = globalThis.fetch, cache = createCache(), now = () => Date.now(), timeout = TIMEOUT_MS } = {}) {
+export function createHorizon(baseUrl, cache = createCache()) {
   const base = baseUrl.replace(/\/+$/, '');
 
   async function page(url) {
-    const response = await fetch(url, { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(timeout) });
+    const response = await fetch(url, { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(TIMEOUT_MS) });
     if (response.status === 404) return null;
     if (!response.ok) throw new Error(`${url}: HTTP ${response.status}`);
     return response.json();
   }
 
   async function walk(wallet) {
-    const oldest = now() - YEAR_MS;
+    const oldest = Date.now() - YEAR_MS;
     const records = [];
     let url = `${base}/accounts/${wallet}/payments?join=transactions&order=desc&limit=${PAGE}`;
     while (url) {

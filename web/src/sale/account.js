@@ -19,12 +19,12 @@ import { lost } from './answer.js';
  */
 export async function buyAccount({ gaudy, chain, engine, find, wallet, sign, now = () => Date.now(), onStep = () => {} }) {
   onStep('check');
-  const [ledger, seq, taken] = await Promise.all([chain.ledger(), chain.account(wallet), chain.exists(find.address)]);
+  const [baseReserve, seq, taken] = await Promise.all([chain.baseReserve(), chain.account(wallet), chain.exists(find.address)]);
   if (taken) return { status: 'taken' };
   if (seq === null) return { status: 'noaccount' };
 
   const from = Math.floor(now() / 1000);
-  const offer = await engine.sellAccount(find.handle, find.address, wallet, seq, ledger.baseReserve, from, find.price);
+  const offer = await engine.sellAccount(find.handle, find.address, wallet, seq, baseReserve, from, find.price);
   onStep('sign');
   const signed = fromBase64(await sign(toBase64(offer.unsigned)));
   onStep('submit');

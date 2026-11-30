@@ -30,7 +30,7 @@
 <link rel="stylesheet" href="./theme.css">
 <script type="module" src="./app.js"></script>
 </head>
-<body data-mode="G">
+<body>
 
 <svg width="0" height="0" class="sr" aria-hidden="true">
   <symbol id="i-x" viewBox="0 0 20 20"><path d="M4 2.6l6 6 6-6L17.4 4l-6 6 6 6-1.4 1.4-6-6-6 6L2.6 16l6-6-6-6z"/></symbol>
@@ -41,7 +41,7 @@
 <header class="chrome">
   <div class="bar">
     <a class="mark" href="./"><img src="./assets/gaudy.svg" alt="GAUDY" width="116" height="40"></a>
-    <p id="rate" class="rate"><b id="kps">–</b>/s</p>
+    <p class="rate"><b id="kps">–</b>/s</p>
     <div class="acts">
       <button id="pause" class="btn btn-pause" type="button" aria-pressed="false" aria-label="Pause feed" aria-keyshortcuts="Space">
         <svg class="icon" viewBox="0 0 20 20" aria-hidden="true">
@@ -118,7 +118,7 @@
 
   <div class="hero-wrap">
     <svg id="drips" class="drips" aria-hidden="true"></svg>
-    <h1 id="hero" class="hero" tabindex="-1"></h1>
+    <h1 id="hero" class="hero"></h1>
     <p id="stamp" class="stamp" hidden></p>
   </div>
 
@@ -129,14 +129,14 @@
     </div>
     <label id="consent" class="consent"><input id="consent-box" type="checkbox"><span>I agree to immediate delivery and acknowledge that I lose my right of withdrawal once the transaction confirms.</span></label>
     <button id="act" class="btn btn-acid btn-big" type="button">BUY NOW</button>
-    <p class="deal-status"><span id="status" aria-live="polite"></span></p>
+    <p id="status" class="deal-status" aria-live="polite"></p>
   </div>
 
   <div id="lost" class="lost" hidden>
     <p id="lost-why" class="lost-why"></p>
     <p id="lost-detail" class="lost-detail"></p>
     <div class="lost-act">
-      <button id="lost-retry" class="btn btn-acid" type="button" hidden>GRAB AGAIN</button>
+      <button id="lost-retry" class="btn btn-acid" type="button" hidden></button>
       <button id="lost-back" class="btn" type="button">FEED</button>
     </div>
   </div>

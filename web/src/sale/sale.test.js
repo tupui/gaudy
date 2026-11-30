@@ -75,7 +75,7 @@ function world(script, { horizon = null } = {}) {
     t += ms;
   };
   const stellar = createStellar({ gaudy, rpc, horizon: { transaction: async () => horizon }, now, sleep });
-  const chain = { ...stellar, ledger: async () => ({ baseReserve: 5_000_000 }), account: async () => 41n, exists: async () => false };
+  const chain = { ...stellar, baseReserve: async () => 5_000_000, account: async () => 41n, exists: async () => false };
   return { chain, calls, now };
 }
 

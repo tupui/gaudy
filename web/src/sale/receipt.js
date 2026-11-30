@@ -25,30 +25,18 @@ async function cached(key, load) {
 }
 
 /** The rate for a sale closed at `t` (Unix seconds), or undefined. */
-async function rateAt({ gaudy, rpc, fetch, t, now }) {
-  if (now - t < FRESH_SECS) {
+async function rateAt({ gaudy, rpc, t }) {
+  if (Date.now() / 1000 - t < FRESH_SECS) {
     const prices = createReflector({ gaudy, rpc });
     const quote = await cached(`reflector:${Math.floor(t / STEP_SECS)}`, () => prices(t));
     if (quote) return gaudy.Rate.reflector(quote.xlm, quote.fx, quote.timestamp);
   }
-  const trade = await cached(`kraken:${t}`, () => krakenTrade(t, { fetch }));
+  const trade = await cached(`kraken:${t}`, () => krakenTrade(t));
   return trade ? gaudy.Rate.kraken(trade.price, trade.timestamp) : undefined;
 }
 
-/** The receipt of `sale`: the numbers from the module plus the sale's facts. `now` is in Unix seconds. */
-export async function receiptFor({ gaudy, rpc, sale, now = Math.floor(Date.now() / 1000), fetch = globalThis.fetch }) {
+/** The numbers of `sale`'s receipt, from the module. */
+export async function receiptFor({ gaudy, rpc, sale }) {
   const t = Math.floor(Date.parse(sale.time) / 1000);
-  const rate = await rateAt({ gaudy, rpc, fetch, t, now });
-  const site = gaudy.site();
-  return {
-    ...gaudy.receipt(sale.price, rate),
-    hash: sale.hash,
-    time: sale.time,
-    kind: sale.kind,
-    address: sale.address,
-    wallet: sale.wallet,
-    network: site.network,
-    payTo: site.payTo,
-    seller: site.seller,
-  };
+  return gaudy.receipt(sale.price, await rateAt({ gaudy, rpc, t }));
 }

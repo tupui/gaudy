@@ -10,6 +10,7 @@ import init, * as gaudy from './pkg/gaudy.js';
 import { ALPHABET, LEN, kindOf, litMask } from './strkey.js';
 import { createSplash } from './splash.js';
 import { painterArt } from './art-painter.js';
+import { createDrips } from './drips.js';
 import { reloadIfPending, startReload } from './reload.js';
 import { createGrinder } from './src/grind/grinder.js';
 import { createCache } from './src/net/cache.js';
@@ -39,7 +40,7 @@ const el = {
   feedDown: $('feed-down'), feed: $('feed'),
   empty: $('feed-empty'), emptyBig: $('empty-big'),
   stage: $('stage'), back: $('stage-back'), stageWallet: $('stage-wallet'),
-  hero: $('hero'), drips: $('drips'), stamp: $('stamp'),
+  hero: $('hero'), stamp: $('stamp'),
   deal: $('deal'), price: $('price'), funding: $('funding'), act: $('act'), status: $('status'),
   consent: $('consent'), consentBox: $('consent-box'),
   lost: $('lost'), lostWhy: $('lost-why'), lostDetail: $('lost-detail'), lostRetry: $('lost-retry'), lostBack: $('lost-back'),
@@ -48,6 +49,8 @@ const el = {
   shelfWallet: $('shelf-wallet'), disconnect: $('disconnect'),
   receipt: $('receipt'), rcSeller: $('rc-seller'), rcLines: $('rc-lines'),
 };
+
+const drips = createDrips(el.hero, $('drips'));
 
 const MAX_ROWS = 48;
 /** Finds after which a hunt ends: it has shown enough to pick from. */
@@ -68,13 +71,12 @@ const state = {
   missed: 0,
   queue: [],
   hits: new Map(),
-  /** How many feed rows carry each word: a word shows once at a time. */
-  words: new Map(),
+  /** The words on the rows still for sale: each shows once at a time. */
+  words: new Set(),
   /** When each word last went on a row, for its cool-down. */
   shownAt: new Map(),
   /** This window's best feed find so far: it goes on a row when the window closes. */
   best: null,
-  gone: new Set(),
   wallet: null,
   kit: null,
   kps: 0,
@@ -84,15 +86,16 @@ const state = {
   /** Stroops a G buyer also puts into the new account, from the ledger. */
   funding: null,
   places: [],
-  /** The live hunt: its placement, `id`, `found` so far and `max`. */
+  /** The live hunt: its placement, when it started, and its ETA. */
   hunt: null,
-  huntSeq: 0,
-  /** The hunt that just ended: its stragglers still count as finds. */
-  last: null,
+  /**
+   * The id of the last hunt. Only its finds count, the stragglers of one
+   * that just ended too; counting on drops them all.
+   */
+  huntId: 0,
   finds: [],
   shown: 0,
   stage: null,
-  gen: 0,
   /** This session's sales: they show in BOUGHT before Horizon has them. */
   sales: [],
   /** Salts of sales closed tabs left, waiting for their card. */
@@ -103,7 +106,6 @@ const state = {
 
 const short = (a) => `${a.slice(0, 4)}…${a.slice(-4)}`;
 const nf = new Intl.NumberFormat('en-US');
-const NS = 'http://www.w3.org/2000/svg';
 const xlm = (stroops) => gaudy.formatXlm(stroops);
 
 function si(n) {
@@ -214,30 +216,20 @@ function row(hit) {
   b.type = 'button';
   b.dataset.id = hit.id;
   b.dataset.tier = Object.keys(TIERS)[tierOf(hit)];
-  const words = hit.words.map((w) => w.word).filter(Boolean).join(' ');
-  b.setAttribute('aria-label', `${words}, ${hit.address}`);
+  b.setAttribute('aria-label', `${wordsOf(hit).join(' ')}, ${hit.address}`);
   const addr = node('span', 'addr');
   paintAddress(addr, hit);
   // The cost column stays empty until the row is SOLD.
   b.append(addr, node('span', 'cost'));
-  if (state.gone.has(hit.address)) markGone(b);
   li.append(b);
   return li;
 }
 
-function markGone(button) {
-  button.classList.add('is-gone');
-  button.disabled = true;
-}
+const wordsOf = (hit) => hit.words.map((w) => w.word);
 
-const wordsOf = (hit) => hit.words.map((w) => w.word).filter((w) => typeof w === 'string' && w);
-
-function count(hit, by) {
-  for (const w of wordsOf(hit)) {
-    const n = (state.words.get(w) ?? 0) + by;
-    if (n > 0) state.words.set(w, n);
-    else state.words.delete(w);
-  }
+/** Its words may go on another row. */
+function freeWords(hit) {
+  for (const w of wordsOf(hit)) state.words.delete(w);
 }
 
 function place(hit) {
@@ -254,13 +246,13 @@ function place(hit) {
     }
   }
   state.hits.set(hit.id, hit);
-  count(hit, 1);
+  for (const w of words) state.words.add(w);
   el.feed.prepend(row(hit));
   if (hit.kind === 'G') splash.offer(hit);
   while (el.feed.children.length > MAX_ROWS) {
     const last = el.feed.lastElementChild;
     const old = state.hits.get(last.firstElementChild?.dataset.id);
-    if (old && !old.sold) count(old, -1);
+    if (old && !old.sold) freeWords(old);
     state.hits.delete(old?.id);
     last.remove();
     drop(old);
@@ -294,18 +286,16 @@ function onHit(hit) {
   schedule();
 }
 
-/** Sold, here or by this visitor: strike it everywhere. */
-function goneEverywhere(address) {
-  state.gone.add(address);
-  for (const b of el.feed.querySelectorAll('.hit')) {
-    const hit = state.hits.get(b.dataset.id);
-    if (hit?.address !== address) continue;
-    markGone(b);
-    // Sold, its word is free for the next hit of it.
-    if (!hit.sold) {
-      hit.sold = true;
-      count(hit, -1);
-    }
+/** Sold to this visitor, or already taken: strike the address everywhere. */
+function markSold(address) {
+  for (const hit of [...state.hits.values(), ...state.finds]) {
+    if (hit.address !== address || hit.sold) continue;
+    hit.sold = true;
+    const button = el.feed.querySelector(`[data-id="${hit.id}"]`);
+    if (!button) continue;
+    button.classList.add('is-gone');
+    button.disabled = true;
+    freeWords(hit);
   }
   paintFound();
 }
@@ -438,7 +428,6 @@ function stopSkeleton() {
 
 function setPaused(paused) {
   state.paused = paused;
-  el.body.classList.toggle('is-paused', paused);
   el.pause.setAttribute('aria-pressed', String(paused));
   el.pause.setAttribute('aria-label', paused ? 'Resume feed' : 'Pause feed');
   el.frozen.hidden = !paused;
@@ -483,7 +472,6 @@ document.addEventListener('keydown', (e) => {
 function setMode(mode) {
   if (mode === state.mode) return;
   state.mode = mode;
-  el.body.dataset.mode = mode;
   for (const b of el.modes) b.setAttribute('aria-pressed', String(b.dataset.mode === mode));
   el.deployer.hidden = mode !== 'C';
   resetHunt();
@@ -618,16 +606,13 @@ function paintChips() {
 /** A new hunt replaces the last one: its chips give way to the hunting line and the old word's finds go. */
 function startHunt(p) {
   clearFinds();
-  const hunt = { ...p, id: ++state.huntSeq, t0: performance.now(), found: 0, max: MAX_FINDS };
-  hunt.eta = state.kps ? 2 ** p.bits / state.kps : NaN;
-  state.hunt = hunt;
-  state.last = null;
+  state.hunt = { ...p, t0: performance.now(), eta: state.kps ? 2 ** p.bits / state.kps : NaN };
   state.places = [];
   tell('');
   paintChips();
   paintFound();
   paintHunting();
-  app.grinder.hunts([{ id: hunt.id, prefix: p.prefix, suffix: p.suffix }]);
+  app.grinder.hunts([{ id: ++state.huntId, prefix: p.prefix, suffix: p.suffix }]);
 }
 
 function clearFinds() {
@@ -657,15 +642,16 @@ function tickHunting() {
   const h = state.hunt;
   if (!h) return;
   if (!Number.isFinite(h.eta) && state.kps) h.eta = 2 ** h.bits / state.kps;
-  const finding = h.found > 0;
+  const found = state.finds.length;
+  const finding = found > 0;
   const spent = (performance.now() - h.t0) / 1000;
   const left = h.eta - spent;
   const late = !finding && !(left > 0);
   el.hunting.classList.toggle('is-finding', finding);
   el.hunting.classList.toggle('is-late', late);
   if (finding) {
-    el.huntingBar.style.width = `${Math.min(h.found / h.max, 1) * 100}%`;
-    el.huntingEta.replaceChildren(node('b', null, String(h.found)), `/${h.max} FOUND`);
+    el.huntingBar.style.width = `${(found / MAX_FINDS) * 100}%`;
+    el.huntingEta.replaceChildren(node('b', null, String(found)), `/${MAX_FINDS} FOUND`);
     return;
   }
   el.huntingBar.style.width = Number.isFinite(h.eta) ? `${Math.min(spent / h.eta, 1) * 100}%` : '0%';
@@ -674,10 +660,8 @@ function tickHunting() {
 
 /** The hunt is over (its ✕, or enough finds): the grinders stop hunting, the finds stay. */
 function endHunt() {
-  const h = state.hunt;
-  if (!h) return;
+  if (!state.hunt) return;
   state.hunt = null;
-  state.last = h;
   app.grinder.hunts([]);
   paintHunting();
   reloadIfPending();
@@ -692,24 +676,16 @@ function cancelHunt() {
 }
 
 /**
- * A hunt find. It must answer the running hunt, or the one that just ended
- * (a straggler from a slice already on its way). It lands in the card under
- * the input, paused feed or not. The first find opens the card; later ones
- * only bump its count, so the find being read stays put.
+ * A find of the last hunt: it lands in the card under the input, paused feed
+ * or not. The first one opens the card; later ones only bump its count, so
+ * the find being read stays put.
  */
 function onFind(hit) {
-  const of = state.hunt ?? state.last;
-  if (hit.kind !== state.mode || hit.hunt !== of?.id || state.finds.some((f) => f.address === hit.address)) {
-    return app.grinder.forget(hit.find);
-  }
-  if (state.finds.length >= MAX_FINDS) return app.grinder.forget(hit.find);
+  const stale = hit.kind !== state.mode || hit.hunt !== state.huntId;
+  if (stale || state.finds.length === MAX_FINDS || state.finds.some((f) => f.address === hit.address)) return drop(hit);
   state.finds.push(hit);
-  const h = state.hunt;
-  if (h) {
-    h.found++;
-    if (h.found >= h.max) endHunt();
-    else tickHunting();
-  }
+  if (state.finds.length === MAX_FINDS) endHunt();
+  else tickHunting();
   needRate();
   paintFound();
   if (narrow.matches && state.finds.length === 1) {
@@ -732,13 +708,11 @@ function paintFound() {
   el.foundPrice.textContent = xlm(hit.price);
   el.foundEur.replaceChildren(eurTag(hit.price));
   paintFunding(el.foundFunding, hit.kind === 'G' ? state.funding : null);
-  const gone = state.gone.has(hit.address);
-  el.found.classList.toggle('is-gone', gone);
-  el.foundGrab.disabled = gone;
-  el.foundGrab.textContent = gone ? 'SOLD' : 'GRAB';
+  el.found.classList.toggle('is-gone', !!hit.sold);
+  el.foundGrab.disabled = !!hit.sold;
+  el.foundGrab.textContent = hit.sold ? 'SOLD' : 'GRAB';
   const last = n - 1;
   el.pager.hidden = n < 2;
-  el.found.classList.toggle('has-pager', n > 1);
   el.foundCount.replaceChildren(node('b', null, String(state.shown + 1)), `/${n}`);
   el.foundCount.setAttribute('aria-label', `Find ${state.shown + 1} of ${n}`);
   // aria-disabled, not disabled: the button keeps focus at either end.
@@ -755,8 +729,8 @@ function showFind(i) {
 /** The card's ✕: done with this word. A hunt still running stops with it. */
 function dismissFound() {
   endHunt();
+  state.huntId++;
   clearFinds();
-  state.last = null;
   paintFound();
   onWord();
   el.word.focus();
@@ -766,7 +740,7 @@ function dismissFound() {
 /** A new mode or deployer: nothing of the old hunt carries over. */
 function resetHunt() {
   state.hunt = null;
-  state.last = null;
+  state.huntId++;
   clearFinds();
   app.grinder?.hunts([]);
   paintHunting();
@@ -793,26 +767,26 @@ async function connectWallet() {
     // Closing the picker rejects too: that is a cancel, not an error worth shouting.
     const down = !state.kit;
     if (down) say("Wallet kit didn't load. Reload.");
-    el.connect.disabled = false;
-    paintWallet();
-    if (down && !state.stage) flashConnect('NO WALLETS');
-    return false;
+    if (down && !state.stage) {
+      el.connect.disabled = false;
+      el.connect.textContent = 'NO WALLETS';
+      el.connect.classList.add('is-bad');
+      setTimeout(() => { el.connect.classList.remove('is-bad'); paintWallet(); }, 1800);
+      return;
+    }
   }
   el.connect.disabled = false;
   paintWallet();
-  return true;
-}
-
-function flashConnect(text) {
-  el.connect.textContent = text;
-  el.connect.classList.add('is-bad');
-  setTimeout(() => { el.connect.classList.remove('is-bad'); paintWallet(); }, 1800);
 }
 
 async function disconnectWallet() {
   state.wallet = null;
   paintWallet();
-  try { (await kit()).disconnect(); } catch {}
+  try {
+    await (await kit()).disconnect();
+  } catch {
+    // The page has forgotten the wallet either way.
+  }
 }
 
 function paintWallet() {
@@ -850,7 +824,7 @@ function paintPrice(hit) {
 }
 
 function openStage(hit, from) {
-  state.stage = { hit, phase: 'ready', gen: ++state.gen, from };
+  state.stage = { hit, phase: 'ready', from };
   el.hero.replaceChildren();
   el.hero.className = 'hero';
   el.hero.setAttribute('aria-label', hit.address);
@@ -861,8 +835,8 @@ function openStage(hit, from) {
   // The funding a G buyer adds comes from the ledger's base reserve: read on
   // the first card, cached a minute.
   if (hit.kind === 'G') {
-    app.chain.ledger().then((ledger) => {
-      state.funding = gaudy.funding(ledger.baseReserve);
+    app.chain.baseReserve().then((reserve) => {
+      state.funding = gaudy.funding(reserve);
       if (state.stage?.hit === hit) paintFunding(el.funding, state.funding);
     }).catch(() => {});
   }
@@ -884,7 +858,7 @@ function openStage(hit, from) {
   // Focused now: a frame later it would take the focus back from a buyer who
   // has already pressed something.
   el.act.focus({ preventScroll: true });
-  requestAnimationFrame(() => drip(true));
+  requestAnimationFrame(() => { if (state.stage?.hit === hit) drips.draw(hit.address); });
 }
 
 /** The page under the stage takes no focus and no clicks while the stage is up. */
@@ -898,9 +872,9 @@ const CLOSABLE = new Set(['ready', 'connecting', 'lost', 'won']);
 function closeStage() {
   const s = state.stage;
   if (!s || !CLOSABLE.has(s.phase)) return;
-  state.gen++;
   state.stage = null;
   el.stage.hidden = true;
+  drips.clear();
   el.body.classList.remove('is-staged');
   setBehind(false);
   // The buyer has seen the salt.
@@ -965,8 +939,7 @@ async function onAct() {
 
 /** One sale, start to end: the module builds it, the wallet signs, the chain decides. */
 async function buy(s) {
-  const gen = s.gen;
-  const hit = s.hit;
+  const { hit } = s;
   say('');
   let result;
   try {
@@ -981,11 +954,11 @@ async function buy(s) {
       sign: signWith,
       escrows: app.escrows,
       onStep: (step) => {
-        if (gen === state.gen) setPhase(step);
+        if (state.stage === s) setPhase(step);
       },
     });
   } catch (error) {
-    if (gen !== state.gen) return;
+    if (state.stage !== s) return;
     if (error.name === 'cancelled') {
       setPhase('ready');
       say('Cancelled.');
@@ -999,7 +972,7 @@ async function buy(s) {
     }
     return lose(error.name, error.message);
   }
-  if (gen !== state.gen) return;
+  if (state.stage !== s) return;
   if (result.status === 'bought') win(result);
   // The payment that got no answer may be the one that took the address.
   else if (result.status === 'taken' && hit.unanswered) lose('unknown');
@@ -1038,7 +1011,7 @@ function lose(kind, detail) {
   else el.lostDetail.textContent = kind === 'error' && typeof detail === 'string' ? detail : '';
   el.lostRetry.hidden = !retry;
   el.lostRetry.textContent = retry ?? '';
-  if (kind === 'taken') goneEverywhere(s.hit.address);
+  if (kind === 'taken') markSold(s.hit.address);
   (retry ? el.lostRetry : el.lostBack).focus({ preventScroll: true });
 }
 
@@ -1069,7 +1042,7 @@ function line(term, value, { href, copy, wide } = {}) {
   dd.append(v);
   d.append(dd);
   if (copy) {
-    const b = node('button', 'btn btn-line btn-copy', 'COPY');
+    const b = node('button', 'btn btn-copy', 'COPY');
     b.type = 'button';
     b.addEventListener('click', () => copyText(copy, b));
     d.append(b);
@@ -1093,7 +1066,6 @@ function win(result) {
   s.phase = 'won';
   const hit = s.hit;
   slam('YOURS', 'is-yours');
-  el.hero.classList.add('is-won');
   el.deal.hidden = true;
   el.yours.replaceChildren();
   line('TX', short(result.hash), { href: explorer(`tx/${result.hash}`), copy: result.hash });
@@ -1124,7 +1096,7 @@ function win(result) {
   el.yoursAct.hidden = false;
   state.sales.unshift(s.sale);
   app.horizon.forget(result.wallet);
-  goneEverywhere(hit.address);
+  markSold(hit.address);
   el.yours.querySelector('a, button')?.focus({ preventScroll: true });
 }
 
@@ -1159,10 +1131,10 @@ async function openShelf() {
     li.append(
       node('span', 'shelf-kind', sale.kind),
       node('code', 'shelf-addr', sale.address),
-      node('span', 'shelf-when', sale.time.slice(0, 10)),
+      node('span', null, sale.time.slice(0, 10)),
       node('span', 'shelf-price', `${xlm(sale.price)} XLM`),
     );
-    const b = node('button', 'btn btn-line', 'RECEIPT');
+    const b = node('button', 'btn', 'RECEIPT');
     b.type = 'button';
     b.addEventListener('click', () => printReceipt(sale, b));
     li.append(b);
@@ -1250,192 +1222,6 @@ window.addEventListener('afterprint', () => {
   el.body.classList.remove('has-receipt');
 });
 
-// ── goo: the lit word melts when the address goes huge ───────────────────
-//
-// The lit letters are redrawn in an SVG layer under the address with two or
-// three drips, and one filter (blur, then a hard alpha threshold) melts the
-// letters' feet and the drips into one outline: each drip leaves its letter
-// with a wide shoulder, thins, and ends in a drop barely wider than the
-// stream. The goo runs behind the bone letters below. Drips hang only from a
-// letter's feet, found by rasterising the glyph once.
-
-const feetCache = new Map();
-
-/** Runs of ink sitting on the baseline, as [x0, x1] from the glyph's origin. */
-function feetOf(ch, size) {
-  const key = `${ch}@${Math.round(size)}`;
-  if (feetCache.has(key)) return feetCache.get(key);
-  const pad = Math.ceil(size * 0.1);
-  const w = Math.ceil(size) + pad * 2;
-  const base = Math.ceil(size * 1.05);
-  const canvas = document.createElement('canvas');
-  canvas.width = w;
-  canvas.height = base + 2;
-  const g = canvas.getContext('2d', { willReadFrequently: true });
-  g.font = `${size}px 'Rubik Mono One'`;
-  g.textBaseline = 'alphabetic';
-  g.fillText(ch, pad, base);
-  const band = Math.max(3, Math.round(size * 0.07));
-  const rows = g.getImageData(0, base - band, w, band).data;
-  const inked = (x, y) => rows[(y * w + x) * 4 + 3] > 160;
-  const runs = [];
-  let from = -1;
-  for (let x = 0; x <= w; x++) {
-    const foot = x < w && inked(x, band - 1) && inked(x, 0);
-    if (foot && from < 0) from = x;
-    if (!foot && from >= 0) { runs.push([from - pad, x - pad]); from = -1; }
-  }
-  feetCache.set(key, runs);
-  return runs;
-}
-
-/**
- * One drip, part of its letter's outline: a wide shoulder where the goo pools
- * off the foot, a stream that thins as it runs, a drop barely wider than it.
- */
-function dripShape(x, base, foot, stream, length, size) {
-  const top = base - size * 0.06;
-  const half = foot / 2;
-  const n = stream / 2;
-  const shoulder = Math.min(size * 0.3, length * 0.55);
-  const t = n * (length > size * 0.6 ? 0.78 : 0.92);
-  const r = t * 1.22;
-  const end = base + length - r;
-  const join = end - Math.sqrt(Math.max(r * r - t * t, 0));
-  const neck = Math.min(base + shoulder, join - 0.5);
-  return [
-    `M${x - half} ${top}`,
-    `C${x - half} ${base + shoulder * 0.3} ${x - n} ${base + shoulder * 0.35} ${x - n} ${neck}`,
-    `L${x - t} ${join}`,
-    `A${r} ${r} 0 1 0 ${x + t} ${join}`,
-    `L${x + n} ${neck}`,
-    `C${x + n} ${base + shoulder * 0.35} ${x + half} ${base + shoulder * 0.3} ${x + half} ${top}`,
-    'Z',
-  ].join(' ');
-}
-
-/** The address's size when its drips were last drawn. */
-let dripped = '';
-const heroSize = () => {
-  const r = el.hero.getBoundingClientRect();
-  return `${r.width}x${r.height}`;
-};
-
-async function drip(animate) {
-  const s = state.stage;
-  const svg = el.drips;
-  svg.replaceChildren();
-  el.hero.classList.remove('is-goo');
-  if (!s) return;
-  dripped = heroSize();
-  await document.fonts.ready;
-  if (state.stage !== s) return;
-  const wrap = svg.parentElement.getBoundingClientRect();
-  const lit = [...el.hero.querySelectorAll('.w')];
-  if (!wrap.width || !lit.length) return;
-  svg.setAttribute('viewBox', `0 0 ${wrap.width} ${wrap.height}`);
-  svg.setAttribute('width', wrap.width);
-  svg.setAttribute('height', wrap.height);
-  const size = parseFloat(getComputedStyle(el.hero).fontSize);
-  // The baseline, from a zero-height box sitting on it.
-  const probe = node('span', 'probe');
-  lit[0].before(probe);
-  const baseline = probe.getBoundingClientRect().top - lit[0].getBoundingClientRect().top;
-  probe.remove();
-
-  const blur = Math.max(1.5, size * 0.03);
-  const m = size * 2;
-  // Numbers only: no text from a find or the network goes into this markup.
-  svg.innerHTML = `<defs><filter id="goo" filterUnits="userSpaceOnUse" x="${-m}" y="${-m}" width="${wrap.width + 2 * m}" height="${wrap.height + 2 * m}" color-interpolation-filters="sRGB">
-    <feGaussianBlur in="SourceGraphic" stdDeviation="${blur}" result="soft"/>
-    <feColorMatrix in="soft" type="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 20 -8" result="goo"/>
-    <feComposite in="SourceGraphic" in2="goo" operator="over"/>
-  </filter><clipPath id="feet"></clipPath></defs>`;
-  // Only the feet go through the goo with the drips; the crisp letters sit on top,
-  // so counters and corners stay sharp and the joins melt.
-  const goo = document.createElementNS(NS, 'g');
-  goo.setAttribute('class', 'goo');
-  goo.setAttribute('filter', 'url(#goo)');
-  const feet = document.createElementNS(NS, 'g');
-  feet.setAttribute('clip-path', 'url(#feet)');
-  const crisp = document.createElementNS(NS, 'g');
-  crisp.setAttribute('class', 'goo');
-  const band = svg.querySelector('#feet');
-  const rows = new Set();
-  goo.append(feet);
-
-  const seed = [...s.hit.address].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
-  let r = seed;
-  const rand = () => ((r = (r * 1664525 + 1013904223) >>> 0) / 2 ** 32);
-  const spots = [];
-  for (const ch of lit) {
-    const box = ch.getBoundingClientRect();
-    const x0 = box.left - wrap.left;
-    const y = box.top - wrap.top + baseline;
-    const t = document.createElementNS(NS, 'text');
-    t.setAttribute('x', x0);
-    t.setAttribute('y', y);
-    t.setAttribute('font-size', size);
-    t.textContent = ch.textContent;
-    feet.append(t.cloneNode(true));
-    crisp.append(t);
-    if (!rows.has(y)) {
-      rows.add(y);
-      const cut = document.createElementNS(NS, 'rect');
-      cut.setAttribute('x', -m);
-      cut.setAttribute('y', y - size * 0.24);
-      cut.setAttribute('width', wrap.width + 2 * m);
-      cut.setAttribute('height', size * 0.24 + 1);
-      band.append(cut);
-    }
-    for (const [a, b] of feetOf(ch.textContent, size)) {
-      if (b - a >= size * 0.12) spots.push({ x0, y, a, b });
-    }
-  }
-
-  // Two or three drips, from the widest feet, never side by side: one long run, the rest short.
-  const want = lit.length >= 5 ? 3 : 2;
-  const ranked = spots.map((f) => [(f.b - f.a) / size + rand() * 0.35, f]).sort((p, q) => q[0] - p[0]).map(([, f]) => f);
-  const chosen = [];
-  for (const f of ranked) {
-    const x = f.x0 + (f.a + f.b) / 2;
-    if (chosen.every((c) => Math.abs(c.x0 + (c.a + c.b) / 2 - x) > size * 1.2)) chosen.push(f);
-    if (chosen.length === want) break;
-  }
-  const lengths = [0.95 + rand() * 0.45, 0.38 + rand() * 0.22, 0.2 + rand() * 0.12].slice(0, chosen.length);
-  for (let i = lengths.length - 1; i > 0; i--) {
-    const j = Math.floor(rand() * (i + 1));
-    [lengths[i], lengths[j]] = [lengths[j], lengths[i]];
-  }
-  const room = wrap.height + size * 0.24;
-  chosen.forEach((f, i) => {
-    const footW = f.b - f.a;
-    const foot = Math.min(footW, size * 0.42);
-    const x = f.x0 + (f.a + f.b) / 2;
-    const stream = Math.max(size * 0.13, Math.min(foot * 0.6, size * 0.2));
-    const length = Math.min(size * lengths[i], room - f.y);
-    if (length < size * 0.16) return;
-    const d = document.createElementNS(NS, 'g');
-    d.setAttribute('class', 'drop');
-    d.style.setProperty('--delay', `${i * 220 + ((rand() * 200) | 0)}ms`);
-    const p = document.createElementNS(NS, 'path');
-    p.setAttribute('d', dripShape(x, f.y, foot, stream, length, size));
-    d.append(p);
-    goo.append(d);
-  });
-  svg.append(goo, crisp);
-  el.hero.classList.add('is-goo');
-  svg.classList.toggle('is-still', !animate || reduced.matches);
-}
-
-// The address resizes with the window and with the deal under it: its drips
-// are drawn again once it settles at a size they were not drawn for.
-let resizing = 0;
-new ResizeObserver(() => {
-  clearTimeout(resizing);
-  resizing = setTimeout(() => { if (state.stage && heroSize() !== dripped) drip(false); }, 120);
-}).observe(el.hero);
-
 // ── wiring ─────────────────────────────────────────────────────────────────
 
 function pick(e) {
@@ -1460,7 +1246,7 @@ function wire() {
   el.huntStop.addEventListener('click', cancelHunt);
   el.foundGrab.addEventListener('click', () => {
     const hit = state.finds[state.shown];
-    if (hit && !state.gone.has(hit.address)) openStage(hit, el.foundGrab);
+    if (hit) openStage(hit, el.foundGrab);
   });
   el.foundPrev.addEventListener('click', () => showFind(state.shown - 1));
   el.foundNext.addEventListener('click', () => showFind(state.shown + 1));
@@ -1516,7 +1302,7 @@ async function boot() {
     app.site = gaudy.site();
     app.rpc = createRpc(app.site.rpc);
     const cache = createCache();
-    app.horizon = createHorizon(app.site.horizon, { cache });
+    app.horizon = createHorizon(app.site.horizon, cache);
     app.chain = createStellar({ gaudy, rpc: app.rpc, horizon: app.horizon, cache });
     app.rate = createLiveRate({ gaudy, rpc: app.rpc, cache });
     app.escrows = createEscrows();

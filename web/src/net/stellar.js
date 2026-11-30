@@ -1,6 +1,6 @@
 // What the page reads from and sends to the chain. Calls happen only for a
 // grab or a sale, never while the feed runs:
-// - ledger(): the base reserve, cached 60 s;
+// - baseReserve(): the latest ledger's, cached 60 s;
 // - account(), exists(): once per grab;
 // - send(): once per sale, then `wait` until the chain answers;
 // - lookup(): one read of a pending sale, on the visit after a tab closed.
@@ -83,14 +83,11 @@ export function createStellar({ gaudy, rpc, horizon, cache = createCache(), now 
     lookup,
     wait,
 
-    /** `{sequence, baseReserve}` of the latest ledger. */
-    ledger() {
+    /** The base reserve, in stroops. */
+    baseReserve() {
       return cache.get(
-        'ledger',
-        async () => {
-          const latest = await rpc.call('getLatestLedger');
-          return { sequence: latest.sequence, baseReserve: gaudy.baseReserve(fromBase64(latest.headerXdr)) };
-        },
+        'baseReserve',
+        async () => gaudy.baseReserve(fromBase64((await rpc.call('getLatestLedger')).headerXdr)),
         { ttl: LEDGER_TTL },
       );
     },
