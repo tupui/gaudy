@@ -1,9 +1,11 @@
-// A buyer on testnet with one friendbot wallet: a G account and a C salt
-// bought through the page, then both on the BOUGHT shelf with a receipt.
+// A buyer on testnet with one friendbot wallet: a G account and a C salt, each
+// found by its start and then by its end, bought through the page, then all
+// four on the BOUGHT shelf, and a receipt. No GPU here: Playwright's headless
+// shell has none, so the CPU workers find everything (gpu.spec.ts has one).
 // The tests run in order: each sale moves the wallet's sequence number.
 
 import { expect, test } from '@playwright/test';
-import { Wallet, consentAndBuy, contractId, enter, horizon, huntAndGrab, line, short, site, stroops, stubKit } from './helpers';
+import { AT, Wallet, consentAndBuy, contractId, enter, expectOwned, horizon, huntAndGrab, line, short, site, stroops, stubKit } from './helpers';
 
 test.describe.configure({ mode: 'serial' });
 
@@ -43,11 +45,7 @@ test('buy a G account', async ({ page }) => {
   await consentAndBuy(page);
   await expect(page.locator('#stamp')).toHaveText('YOURS', { timeout: 30_000 });
 
-  // On chain: the wallet is the only signer, with weight 1; the master key weighs 0, below every threshold.
-  const account = await horizon(`/accounts/${address}`);
-  expect(account.signers.filter((s: any) => s.weight > 0)).toEqual([expect.objectContaining({ key: buyer.address, weight: 1 })]);
-  expect(account.signers.find((s: any) => s.key === address)?.weight).toBe(0);
-  expect(account.thresholds).toEqual({ low_threshold: 1, med_threshold: 1, high_threshold: 1 });
+  await expectOwned(address, buyer);
 
   // PAY_TO was paid the price shown, in the transaction YOURS links to.
   const tx = (await page.locator('#yours a[href*="/tx/"]').getAttribute('href'))!.split('/tx/')[1];
@@ -56,6 +54,35 @@ test('buy a G account', async ({ page }) => {
   expect(paid.map((op: any) => stroops(op.amount))).toEqual([price]);
 
   bought.g = address;
+});
+
+test('buy a G account by its end', async ({ page }) => {
+  await enter(page);
+  await page.locator('#connect').click();
+  await expect(page.locator('#connect')).toHaveText(short(buyer.address));
+  const address = await huntAndGrab(page, 'QZ7A', AT.end);
+  expect(address).toMatch(/^G.*QZ7A$/);
+  await funded;
+  await consentAndBuy(page);
+  await expect(page.locator('#stamp')).toHaveText('YOURS', { timeout: 30_000 });
+  await expectOwned(address, buyer);
+});
+
+test('buy a C address by its end', async ({ page }) => {
+  await enter(page);
+  await page.locator('#connect').click();
+  await expect(page.locator('#connect')).toHaveText(short(buyer.address));
+  await page.locator('.mode [data-mode="C"]').click();
+  await page.locator('#use-wallet').click();
+  const address = await huntAndGrab(page, 'QZ7A', AT.end);
+  expect(address).toMatch(/^C.*QZ7A$/);
+  await funded;
+  await consentAndBuy(page);
+  await expect(page.locator('#stamp')).toHaveText('YOURS', { timeout: 30_000 });
+  const salt = (await line(page, '#yours', 'SALT').textContent())!;
+  expect(contractId(buyer.address, salt)).toBe(address);
+  // Its record goes with its card, or the next page would open on it.
+  await page.locator('#stage-back').click();
 });
 
 test('buy a C address', async ({ page }) => {
@@ -94,9 +121,9 @@ test('buy a C address', async ({ page }) => {
   bought.c = address;
 });
 
-test('BOUGHT lists both sales and RECEIPT prints in EUR', async ({ page }) => {
+test('BOUGHT lists the sales and RECEIPT prints in EUR', async ({ page }) => {
   // The shelf reads Horizon, which lags the RPC the sales went through:
-  // wait until Horizon holds both payments to PAY_TO.
+  // wait until Horizon holds the four payments to PAY_TO.
   await expect
     .poll(
       async () => {
@@ -105,7 +132,7 @@ test('BOUGHT lists both sales and RECEIPT prints in EUR', async ({ page }) => {
       },
       { timeout: 30_000 },
     )
-    .toBe(2);
+    .toBe(4);
 
   await enter(page);
   // Connected, the wallet chip opens BOUGHT.
@@ -114,7 +141,7 @@ test('BOUGHT lists both sales and RECEIPT prints in EUR', async ({ page }) => {
   await page.locator('#connect').click();
 
   const rows = page.locator('#shelf-list .shelf-row');
-  await expect(rows).toHaveCount(2);
+  await expect(rows).toHaveCount(4);
   const g = rows.filter({ hasText: bought.g });
   await expect(g.locator('.shelf-kind')).toHaveText('G');
   await expect(rows.filter({ hasText: bought.c }).locator('.shelf-kind')).toHaveText('C');

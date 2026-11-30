@@ -7,6 +7,8 @@
 //   address (checked with stellar-sdk, not our code);
 // - a C sale whose tab closed right after sending: a second try pays nothing
 //   more, and the next visit opens the salt from the browser's record alone;
+// - a G and a C found by their end, which take other paths through the
+//   kernels: the checksum, and for a G either sign of its point;
 // - purchases list the sales, and a receipt prices one in EUR.
 //
 //   make smoke      (builds web/pkg first)
@@ -63,6 +65,22 @@ function huntFind(engine: gaudy.Engine) {
   }
 }
 
+/** The contract the wallet deploys with `salt`, by stellar-sdk. */
+function deploysAt(salt: string) {
+  const preimage = xdr.HashIdPreimage.envelopeTypeContractId(
+    new xdr.HashIdPreimageContractId({
+      networkId: hash(Buffer.from(Networks.TESTNET)),
+      contractIdPreimage: xdr.ContractIdPreimage.contractIdPreimageFromAddress(
+        new xdr.ContractIdPreimageFromAddress({
+          address: Address.fromString(wallet).toScAddress(),
+          salt: Buffer.from(salt, 'hex'),
+        }),
+      ),
+    }),
+  );
+  return StrKey.encodeContract(hash(preimage.toXDR()));
+}
+
 async function paidTo(txHash: string, amount: number) {
   const ops = await horizon.operations().forTransaction(txHash).call();
   const payment = ops.records.find((op: any) => op.type === 'payment' && op.to === site.payTo);
@@ -103,18 +121,7 @@ const escrows = memoryEscrows();
 const c = huntFind(contracts);
 const sold = await buyContract({ gaudy, chain, engine: contracts, find: c, wallet, deployer: wallet, sign: signer(keys), escrows });
 check(sold.status === 'bought' && sold.salt, `C ${c.address} bought, salt ${sold.salt}`);
-const preimage = xdr.HashIdPreimage.envelopeTypeContractId(
-  new xdr.HashIdPreimageContractId({
-    networkId: hash(Buffer.from(Networks.TESTNET)),
-    contractIdPreimage: xdr.ContractIdPreimage.contractIdPreimageFromAddress(
-      new xdr.ContractIdPreimageFromAddress({
-        address: Address.fromString(wallet).toScAddress(),
-        salt: Buffer.from(sold.salt!, 'hex'),
-      }),
-    ),
-  }),
-);
-check(StrKey.encodeContract(hash(preimage.toXDR())) === c.address, 'the salt deploys at the bought address (stellar-sdk)');
+check(deploysAt(sold.salt!) === c.address, 'the salt deploys at the bought address (stellar-sdk)');
 check(await paidTo(sold.hash!, c.price), 'PAY_TO received the price');
 check((await escrows.all()).length === 1, 'the escrow stays until the buyer is done with the salt');
 await escrows.delete(sold.hash!);
@@ -139,9 +146,26 @@ const [reopened] = await settlePending({ gaudy, chain, escrows });
 check(reopened?.salt === retried.salt, 'the next visit opens the same salt from the record alone');
 await escrows.delete(retried.hash);
 
+// Found by their end.
+accounts.setHunts([{ id: 1, prefix: '', suffix: 'QZ7' }]);
+const gEnd = huntFind(accounts);
+const boughtEnd = await buyAccount({ gaudy, chain, engine: accounts, find: gEnd, wallet, sign: signer(keys) });
+check(boughtEnd.status === 'bought' && gEnd.address.endsWith('QZ7'), `G ${gEnd.address} bought by its end`);
+const endAccount = await horizon.loadAccount(gEnd.address);
+check(endAccount.signers.find((s) => s.key === gEnd.address)?.weight === 0, 'master weight 0');
+check(endAccount.signers.find((s) => s.key === wallet)?.weight === 1, 'the wallet signs with weight 1');
+check(await paidTo(boughtEnd.hash!, gEnd.price), 'PAY_TO received the price');
+contracts.setHunts([{ id: 1, prefix: '', suffix: 'QZ7' }]);
+const cEnd = huntFind(contracts);
+const soldEnd = await buyContract({ gaudy, chain, engine: contracts, find: cEnd, wallet, deployer: wallet, sign: signer(keys), escrows });
+check(soldEnd.status === 'bought' && cEnd.address.endsWith('QZ7'), `C ${cEnd.address} bought by its end`);
+check(deploysAt(soldEnd.salt!) === cEnd.address, 'the salt deploys at the bought address (stellar-sdk)');
+check(await paidTo(soldEnd.hash!, cEnd.price), 'PAY_TO received the price');
+await escrows.delete(soldEnd.hash!);
+
 // Purchases and a receipt.
 const list = await purchases({ horizon: createHorizon(site.horizon), payTo: site.payTo, wallet });
-check(list.length === 3 && list.some((p) => p.address === g.address) && list.some((p) => p.address === c.address), 'purchases list the three sales');
+check(list.length === 5 && [g, c, d, gEnd, cEnd].every((f) => list.some((p) => p.address === f.address)), 'purchases list the five sales');
 const receipt = await receiptFor({ gaudy, rpc, sale: list.find((p) => p.address === g.address) });
 check(receipt.eur && receipt.price + 0 === g.price, `receipt: ${gaudy.formatXlm(receipt.price)} XLM, €${(receipt.eur.price / 100).toFixed(2)} at ${receipt.eur.rate} (${receipt.eur.source})`);
 
