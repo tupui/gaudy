@@ -872,7 +872,10 @@ function openStage(hit, from) {
   say('');
   paintAct();
   paintWallet();
-  requestAnimationFrame(() => { drip(true); el.act.focus({ preventScroll: true }); });
+  // Focused now: a frame later it would take the focus back from a buyer who
+  // has already pressed something.
+  el.act.focus({ preventScroll: true });
+  requestAnimationFrame(() => drip(true));
 }
 
 /** The page under the stage takes no focus and no clicks while the stage is up. */
