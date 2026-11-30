@@ -985,11 +985,18 @@ async function buy(s) {
       say('Cancelled.');
       return;
     }
-    // A C payment without an answer stays in its escrow: trying again waits for it.
-    return lose(error.name === 'unknown' && hit.kind === 'C' ? 'pending' : error.name, error.message);
+    if (error.name === 'unknown') {
+      app.horizon.forget(state.wallet);
+      hit.unanswered = true;
+      // A C payment without an answer stays in its escrow: trying again waits for it.
+      return lose(hit.kind === 'C' ? 'pending' : 'unknown');
+    }
+    return lose(error.name, error.message);
   }
   if (gen !== state.gen) return;
   if (result.status === 'bought') win(result);
+  // The payment that got no answer may be the one that took the address.
+  else if (result.status === 'taken' && hit.unanswered) lose('unknown');
   else lose(result.status);
 }
 
@@ -1006,6 +1013,7 @@ const LOSSES = {
   offline: ['NO SIGNAL', 'The network did not answer. Nothing moved.', 'TRY AGAIN'],
   unknown: ['NO SIGNAL', 'No answer from the network yet. Your wallet shows whether it went through.', null],
   pending: ['NO SIGNAL', 'No answer from the network yet. The salt shows once the payment lands.', 'TRY AGAIN'],
+  sealed: ['PAID', 'The payment went through, but the salt did not open. Keep this browser\'s data and write to us with the transaction.', null],
   error: ['BLOCKED', 'Refused.', 'TRY AGAIN'],
 };
 
@@ -1020,7 +1028,8 @@ function lose(kind, detail) {
   el.deal.hidden = true;
   el.lost.hidden = false;
   el.lostWhy.textContent = why;
-  el.lostDetail.textContent = kind === 'error' && typeof detail === 'string' ? detail : '';
+  if (kind === 'sealed') el.lostDetail.textContent = `${app.site.seller.email} · ${detail}`;
+  else el.lostDetail.textContent = kind === 'error' && typeof detail === 'string' ? detail : '';
   el.lostRetry.hidden = !retry;
   el.lostRetry.textContent = retry ?? '';
   if (kind === 'taken') goneEverywhere(s.hit.address);

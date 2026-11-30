@@ -23,6 +23,7 @@ precomputed = ["curve25519-dalek/precomputed-tables"]
 [dev-dependencies]
 # The reference the byte-level XDR is tested against; never shipped.
 stellar-xdr.workspace = true
+hex.workspace = true
 
 # build.rs compiles config/gaudy.toml and the word lists into `vanity::site`.
 [build-dependencies]

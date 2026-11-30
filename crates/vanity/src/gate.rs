@@ -491,4 +491,31 @@ mod tests {
             assert_eq!(release(&key, &escrow, &envelope, &result), Err(error), "{name}");
         }
     }
+
+    /// Buyers' browsers keep escrows across releases: one sealed by the
+    /// release of November 2026 (bcdeca2, on testnet) still opens.
+    #[test]
+    fn opens_a_salt_sealed_by_an_earlier_release() {
+        const ESCROW: &str = "\
+            640440f938bcd7a8a0b2c694a6503ac8d5f275cf9d0a634cdb180a5a766959e688f7a41df5d24405cd8984fe8e22513be470\
+            401450858316dcce6dcd3b8bc528e06ee7eb6d8672ec0e5fe3531eaa9e8e7bc8a6a0a2996c13b5802df916406752fe52674e\
+            5ba61ca1d3d77b0c03b6fce8d7659ec796038e86b5886b3b611f1f74f353c1fd1d7d6752f6355dfade5a113f10542214cb61\
+            8f90070176581d79467352efca67abc7ac21a90e6cc4463511eb5e8bd58a58897608b697abefd7b6ad5245a5d28c03857ce6\
+            1a186accdabb702878bd0b8ee08657c00f5168b9b4b5793ef2071593f1374b218838462e18f2274db5d1b756e678b738a1bf\
+            fc44e388d327cba4f1cab0aad5de3165f964165820d5dc49d90c973dc9fa163a5107d2af3e43e9f99ce0f99b7d9817f9799d\
+            c99a41b5f64779598a9a9fe646a7eecb54c48a028e18c8438301460dadcb6df3afd0c4f90066e94a74476785";
+        const SIGNED: &str = "\
+            0000000200000000c6458c7b71b53511f2ab706403cae8f07b6e3eae2da466d17f324ba913a8e48b00002710005bad190000\
+            0001000000010000000000000000000000006b0dc48c00000003083f8b8d8fbdc8ea1fa500f195840f2a4de6dec151e396ac\
+            9e4041e140ff1b28000000010000000000000001000000008ab4dc045c8b18f80bf89f525d7f80529d52f629be71d9b70286\
+            0efb78ce1707000000000000000002625a00000000000000000113a8e48b00000040cdcc83cdd293a9e84b2805d9a1284d7b\
+            4fb6f231a18310d319a0418891e4f1bbedf787ff81c5f012297054de0d86372d79c5b62fa6516a1b68eadb20856e200d";
+        const PAID: &str = "\
+            0000000000000064000000000000000100000000000000010000000000000000";
+        const SALT: &str = "\
+            921af0b122cce674e30ecedf0a9f5dd70d83b834417d8cdfa28062a600000002";
+        let bytes = |text: &str| hex::decode(text).unwrap();
+        let salt = release(&crate::site::ESCROW_KEY, &bytes(ESCROW), &bytes(SIGNED), &bytes(PAID));
+        assert_eq!(salt.unwrap().to_vec(), bytes(SALT));
+    }
 }

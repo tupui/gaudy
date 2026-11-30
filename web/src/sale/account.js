@@ -13,9 +13,9 @@ import { lost } from './answer.js';
 
 /**
  * `{status: 'bought', hash, wallet, price, funding, time}`, or
- * `{status: 'taken'|'expired'|'failed'|'noaccount', hash?, code?}`. Anything
- * else throws an error whose `name` says what (the module's, `cancelled`,
- * `offline`, `unknown`).
+ * `{status: 'taken'|'expired'|'failed'|'noaccount', hash?}`. Anything else
+ * throws an error whose `name` says what (the module's, `cancelled`,
+ * `offline`, `unknown`). Only `unknown` comes after the sale was sent.
  */
 export async function buyAccount({ gaudy, chain, engine, find, wallet, sign, now = () => Date.now(), onStep = () => {} }) {
   onStep('check');

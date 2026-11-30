@@ -86,12 +86,18 @@ is sent.
 
 The page sends the transaction and asks for it until the network answers
 (`web/src/net/stellar.js`). Only a definitive answer settles a sale. A failed
-call says nothing about whether money moved, since through failover another
-endpoint may have sent the transaction already. A refused send is final only
-once the transaction is nowhere to be found a ledger later. A transaction not
-found is final only once a ledger has closed after its time limit, on a node
-that still holds every ledger of its window; past that node's history,
-Horizon decides.
+call says nothing about whether money moved, so once a sale is sent, an error
+of any kind only makes the page ask again. A refused send is final only if no
+other endpoint may have sent the transaction, and once a later ledger does not
+have it. A transaction not found is final only once a ledger has closed after
+its time limit, on a node that still holds every ledger of its window; past
+that node's history, Horizon decides.
+
+Anyone who sees a signed sale can wrap it in a fee bump and send it first.
+The sale then lands as it is, and the network still answers for its hash, but
+with the fee bump's envelope and with the sale's result inside the fee bump's.
+The module reads both kinds of results, and a contract's salt opens with the
+envelope the wallet signed.
 
 | Answer | Shown | What happens |
 |---|---|---|
@@ -99,11 +105,12 @@ Horizon decides.
 | The account already exists | TAKEN | Nothing moved. |
 | Another failure, such as an underfunded wallet | REKT | Nothing moved; the escrow is deleted. |
 | Not in any ledger of its window | TOO SLOW | Nothing moved; the escrow is deleted. |
-| No answer two minutes past the time limit | NO SIGNAL | The outcome is unknown. A contract's escrow stays: TRY AGAIN waits for its payment, and its salt shows on a later visit once it lands. |
+| No answer two minutes past the time limit | NO SIGNAL | The outcome is unknown. A contract's escrow stays: TRY AGAIN waits for its payment, and its salt shows on a later visit once it lands. An account that then shows as taken still reads NO SIGNAL, since that payment may have created it. |
+| Success, but the salt does not open | PAID | The escrow stays, and the buyer is asked to write to us. |
 
 The escrow of a contract sale goes to the browser's IndexedDB before the
-payment is sent. Once the payment lands, the record keeps the network's
-answer, so the salt opens again from the record alone. The record is deleted
+payment is sent. Once the payment lands, the record also keeps the network's
+result, so the salt opens again from the record alone. The record is deleted
 when the buyer closes the card that shows the salt, or on a definitive
 answer that the payment never lands. Nothing else removes it.
 

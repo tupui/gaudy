@@ -7,7 +7,7 @@
 const DB = 'gaudy';
 const STORE = 'escrows';
 
-function open(indexedDB) {
+function open() {
   return new Promise((resolve, reject) => {
     const request = indexedDB.open(DB, 1);
     request.onupgradeneeded = () => request.result.createObjectStore(STORE, { keyPath: 'hash' });
@@ -16,28 +16,27 @@ function open(indexedDB) {
   });
 }
 
-function run(db, mode, act) {
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction(STORE, mode);
-    const request = act(tx.objectStore(STORE));
-    tx.oncomplete = () => resolve(request?.result);
-    tx.onerror = () => reject(tx.error);
-  });
+/** Each call opens the database anew: a browser may drop a connection, and a kept one never comes back. */
+async function run(mode, act) {
+  const db = await open();
+  try {
+    return await new Promise((resolve, reject) => {
+      const tx = db.transaction(STORE, mode);
+      const request = act(tx.objectStore(STORE));
+      tx.oncomplete = () => resolve(request.result);
+      // A failed request aborts too; only an abort always fires, and has the error.
+      tx.onabort = () => reject(tx.error ?? new Error('the browser could not save the sale'));
+    });
+  } finally {
+    db.close();
+  }
 }
 
-export function createEscrows({ indexedDB = globalThis.indexedDB } = {}) {
-  let db;
-  const ready = () => (db ??= open(indexedDB));
+export function createEscrows() {
   return {
-    async put(record) {
-      await run(await ready(), 'readwrite', (store) => store.put(record));
-    },
-    async delete(hash) {
-      await run(await ready(), 'readwrite', (store) => store.delete(hash));
-    },
-    async all() {
-      return (await run(await ready(), 'readonly', (store) => store.getAll())) ?? [];
-    },
+    put: (record) => run('readwrite', (store) => store.put(record)),
+    delete: (hash) => run('readwrite', (store) => store.delete(hash)),
+    all: () => run('readonly', (store) => store.getAll()),
   };
 }
 

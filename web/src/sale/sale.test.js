@@ -7,7 +7,7 @@
 
 import { expect, test } from 'bun:test';
 
-import { RpcError } from '../net/rpc.js';
+import { offline } from '../net/rpc.js';
 import { createStellar } from '../net/stellar.js';
 import { buyAccount } from './account.js';
 import { buyContract, settlePending } from './contract.js';
@@ -18,22 +18,37 @@ const HASH = 'ab'.repeat(32);
 const ADDRESS = 'CVANITY';
 const SALT = new Uint8Array(32).fill(7);
 const B64 = { ok: 'AQ==', failed: 'AA==', taken: 'AAE=' };
+/** The envelope the wallet signed, and the one the chain reports: the same inside a fee bump. */
+const SIGNED = [3];
+const BUMPED = 'RQ==';
 
-const offline = () => new RpcError('timeout', { retryable: true });
-const sent = (status, errorResultXdr) => ({ status, hash: HASH, errorResultXdr });
-const found = (status = 'SUCCESS') => ({ status, envelopeXdr: 'RQ==', resultXdr: status === 'SUCCESS' ? B64.ok : B64.failed, createdAt: String(T0 + 5) });
+const sent = (status, errorResultXdr) => ({ status, hash: HASH, errorResultXdr, latestLedger: 100 });
+/** A send that fails on one endpoint, which may have sent it, and gets `answer` from the next. */
+const failover = (answer) => ({ failover: true, answer });
+const found = (status = 'SUCCESS') => ({ status, envelopeXdr: BUMPED, resultXdr: status === 'SUCCESS' ? B64.ok : B64.failed, createdAt: String(T0 + 5) });
 /** NOT_FOUND from a node whose latest ledger closed at `latest` and whose history starts at `oldest`. */
-const missing = (latest, oldest = T0 - 86_400) => ({ status: 'NOT_FOUND', latestLedgerCloseTime: String(latest), oldestLedgerCloseTime: String(oldest) });
+const missing = (latest, oldest = T0 - 86_400) => ({
+  status: 'NOT_FOUND',
+  latestLedger: 100 + Math.floor((latest - T0) / 5),
+  latestLedgerCloseTime: String(latest),
+  oldestLedgerCloseTime: String(oldest),
+});
+/** The ledger of the send: nothing is settled yet. */
+const same = missing(T0);
 const before = missing(T0 + 10);
 const after = missing(T0 + 400);
 
 /** The module, reduced to what the flows ask of it. A byte 1 is a success. */
 const gaudy = {
-  outcome: (bytes) => ({ ok: bytes[0] === 1, taken: bytes[1] === 1, code: bytes[0] === 1 ? 0 : -1 }),
+  outcome(bytes) {
+    if (!bytes.length) throw Object.assign(new Error('unreadable'), { name: 'xdr' });
+    return { taken: bytes[1] === 1 };
+  },
   checkSigned() {},
   finalizeAccount: (tx) => tx,
-  releaseContract(escrow) {
+  releaseContract(escrow, envelope) {
     if (escrow[0] !== 1) throw Object.assign(new Error('the escrow does not open'), { name: 'escrow' });
+    if (envelope[0] !== SIGNED[0]) throw Object.assign(new Error('not the transaction offered'), { name: 'badsig' });
     return SALT;
   },
 };
@@ -43,10 +58,14 @@ function world(script, { horizon = null } = {}) {
   let t = T0 * 1000;
   const calls = {};
   const rpc = {
-    async call(method) {
+    async call(method, _params, onFailover) {
       const list = script[method] ?? [];
       const k = (calls[method] = (calls[method] ?? 0) + 1) - 1;
-      const answer = list[Math.min(k, list.length - 1)];
+      let answer = list[Math.min(k, list.length - 1)];
+      if (answer.failover) {
+        onFailover();
+        answer = answer.answer;
+      }
       if (answer instanceof Error) throw answer;
       return answer;
     },
@@ -61,7 +80,7 @@ function world(script, { horizon = null } = {}) {
 }
 
 function engine(escrowByte = 1) {
-  const offer = { tx: new Uint8Array([2]), hash: HASH, unsigned: new Uint8Array([3]), price: 50_000_000, maxTime: T0 + 300 };
+  const offer = { tx: new Uint8Array([2]), hash: HASH, unsigned: new Uint8Array(SIGNED), price: 50_000_000, maxTime: T0 + 300 };
   return {
     forgotten: 0,
     sellContract: () => ({ ...offer, escrow: new Uint8Array([escrowByte]) }),
@@ -86,16 +105,20 @@ async function buyC({ script, escrows = memoryEscrows(), escrowByte, horizon }) 
 const rows = [
   { name: 'it lands', script: { sendTransaction: [sent('PENDING')], getTransaction: [before, found()] }, status: 'bought', escrow: 'landed' },
   { name: 'the send fails, but it landed', script: { sendTransaction: [offline()], getTransaction: [found()] }, status: 'bought', escrow: 'landed' },
-  { name: 'refused, but another endpoint sent it', script: { sendTransaction: [sent('ERROR', B64.failed)], getTransaction: [found()] }, status: 'bought', escrow: 'landed' },
-  { name: 'refused and nowhere', script: { sendTransaction: [sent('ERROR', B64.failed)], getTransaction: [before] }, status: 'failed', escrow: 'gone' },
+  { name: 'refused, but the wallet sent it too', script: { sendTransaction: [sent('ERROR', B64.failed)], getTransaction: [same, found()] }, status: 'bought', escrow: 'landed' },
+  { name: 'refused, and a later ledger does not have it', script: { sendTransaction: [sent('ERROR', B64.failed)], getTransaction: [same, before] }, status: 'failed', escrow: 'gone' },
+  { name: 'refused without a reason', script: { sendTransaction: [sent('ERROR')], getTransaction: [before] }, status: 'failed', escrow: 'gone' },
+  { name: 'refused too late', script: { sendTransaction: [sent('ERROR', B64.failed)], getTransaction: [after] }, status: 'expired', escrow: 'gone' },
+  { name: 'refused after a failover, and another endpoint sent it', script: { sendTransaction: [failover(sent('ERROR', B64.failed))], getTransaction: [before, before, found()] }, status: 'bought', escrow: 'landed' },
   { name: 'a busy node, then accepted', script: { sendTransaction: [sent('TRY_AGAIN_LATER'), sent('PENDING')], getTransaction: [found()] }, status: 'bought', escrow: 'landed' },
   { name: 'RPC down mid-wait', script: { sendTransaction: [sent('PENDING')], getTransaction: [before, offline(), offline(), found()] }, status: 'bought', escrow: 'landed' },
   { name: 'failed on chain', script: { sendTransaction: [sent('PENDING')], getTransaction: [found('FAILED')] }, status: 'failed', escrow: 'gone' },
   { name: 'past its max time, nowhere', script: { sendTransaction: [sent('PENDING')], getTransaction: [before, after] }, status: 'expired', escrow: 'gone' },
   { name: 'past its max time, older than the node, unknown to Horizon', script: { sendTransaction: [sent('PENDING')], getTransaction: [missing(T0 + 400, T0 + 100)] }, status: 'expired', escrow: 'gone' },
+  { name: 'a broken answer, then a good one', script: { sendTransaction: [sent('PENDING')], getTransaction: [{ status: 'SUCCESS' }, found()] }, status: 'bought', escrow: 'landed' },
   { name: 'no answer at all', script: { sendTransaction: [offline()], getTransaction: [offline()] }, thrown: 'unknown', escrow: 'pending' },
   { name: 'a close time missing', script: { sendTransaction: [sent('PENDING')], getTransaction: [{ status: 'NOT_FOUND' }] }, thrown: 'unknown', escrow: 'pending' },
-  { name: 'the escrow does not open', escrowByte: 0, script: { sendTransaction: [sent('PENDING')], getTransaction: [found()] }, thrown: 'escrow', escrow: 'gone' },
+  { name: 'the escrow does not open', escrowByte: 0, script: { sendTransaction: [sent('PENDING')], getTransaction: [found()] }, thrown: 'sealed', escrow: 'pending' },
 ];
 
 for (const row of rows) {
@@ -111,7 +134,7 @@ for (const row of rows) {
 
 test('C: a second try waits for the first payment, and pays nothing', async () => {
   const escrows = memoryEscrows();
-  await escrows.put({ hash: HASH, escrow: new Uint8Array([1]), from: T0, until: T0 + 300, address: ADDRESS, price: 50_000_000, wallet: 'GBUYER', deployer: 'GBUYER' });
+  await escrows.put({ hash: HASH, escrow: new Uint8Array([1]), signed: new Uint8Array(SIGNED), from: T0, until: T0 + 300, address: ADDRESS, price: 50_000_000, wallet: 'GBUYER', deployer: 'GBUYER' });
   const { result, signs, sends } = await buyC({ escrows, script: { getTransaction: [before, found()] } });
   expect([result.status, result.hash, signs, sends]).toEqual(['bought', HASH, 0, 0]);
 });
@@ -119,7 +142,7 @@ test('C: a second try waits for the first payment, and pays nothing', async () =
 test('C: the next visit opens landed salts without the network, and keeps the unanswered', async () => {
   const escrows = memoryEscrows();
   const base = { escrow: new Uint8Array([1]), from: T0, until: T0 + 300, price: 50_000_000, wallet: 'GBUYER', deployer: 'GBUYER' };
-  await escrows.put({ ...base, hash: 'landed', address: 'C1', landed: { envelope: new Uint8Array([9]), result: new Uint8Array([1]), time: T0 + 5 } });
+  await escrows.put({ ...base, hash: 'landed', address: 'C1', landed: { envelope: new Uint8Array(SIGNED), result: new Uint8Array([1]), time: T0 + 5 } });
   await escrows.put({ ...base, hash: 'unanswered', address: 'C2' });
   const { chain, calls } = world({ getTransaction: [offline()] });
   const salts = await settlePending({ gaudy, chain, escrows });
@@ -130,7 +153,7 @@ test('C: the next visit opens landed salts without the network, and keeps the un
 
 test('C: a sale older than RPC history is read from Horizon', async () => {
   const escrows = memoryEscrows();
-  await escrows.put({ hash: HASH, escrow: new Uint8Array([1]), from: T0, until: T0 + 300, address: ADDRESS, price: 50_000_000, wallet: 'GBUYER', deployer: 'GBUYER' });
+  await escrows.put({ hash: HASH, escrow: new Uint8Array([1]), signed: new Uint8Array(SIGNED), from: T0, until: T0 + 300, address: ADDRESS, price: 50_000_000, wallet: 'GBUYER', deployer: 'GBUYER' });
   const horizon = { successful: true, envelope: 'RQ==', result: B64.ok, time: T0 + 5 };
   const { chain } = world({ getTransaction: [missing(T0 + 900_000, T0 + 800_000)] }, { horizon });
   const [sale] = await settlePending({ gaudy, chain, escrows });

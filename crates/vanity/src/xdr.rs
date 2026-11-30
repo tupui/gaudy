@@ -546,12 +546,27 @@ impl Outcome {
 }
 
 /// A sale's `TransactionResult` (`getTransaction` `resultXdr`): one payment,
-/// or payment, `CreateAccount` and `SetOptions`. Other shapes, fee bumps
-/// included, are refused: we never submit them.
+/// or payment, `CreateAccount` and `SetOptions`. Other shapes are refused.
+///
+/// We never submit a fee bump, but anyone who sees a signed sale can wrap it
+/// in one, and the network then reports the sale's own result inside it.
 pub fn outcome(result: &[u8]) -> Result<Outcome, XdrError> {
     let mut r = Reader::new(result);
-    let fee_charged = r.i64()?;
-    let code = r.i32()?;
+    let mut fee_charged = r.i64()?;
+    let mut code = r.i32()?;
+    let bumped = match code {
+        TX_FEE_BUMP_INNER_SUCCESS => Some(true),
+        TX_FEE_BUMP_INNER_FAILED => Some(false),
+        _ => None,
+    };
+    if let Some(success) = bumped {
+        r.array::<32>()?; // the sale's hash
+        fee_charged = r.i64()?;
+        code = r.i32()?;
+        if success != (code == TX_SUCCESS) {
+            return Err(XdrError::Unexpected("a fee bump unlike its transaction"));
+        }
+    }
     let ops = match code {
         TX_SUCCESS | TX_FAILED => {
             let count = r.u32()?;
@@ -575,13 +590,14 @@ pub fn outcome(result: &[u8]) -> Result<Outcome, XdrError> {
             }
             ops
         }
-        TX_FEE_BUMP_INNER_SUCCESS | TX_FEE_BUMP_INNER_FAILED => {
-            return Err(XdrError::Unexpected("a fee bump result"));
-        }
+        TX_FEE_BUMP_INNER_FAILED => return Err(XdrError::Unexpected("a fee bump in a fee bump")),
         TX_LOWEST..TX_FAILED => Vec::new(),
         _ => return Err(XdrError::Unexpected("transaction result code")),
     };
     r.void_ext("transaction result extension")?;
+    if bumped.is_some() {
+        r.void_ext("fee bump result extension")?;
+    }
     r.finish()?;
     let all_ran = ops.iter().all(|op| matches!(op, OpResult::Ran { code: 0, .. }));
     Ok(if code == TX_SUCCESS && all_ran {
@@ -952,15 +968,23 @@ mod tests {
             assert_eq!(got, want);
             refuses_cut_and_padded(outcome, &xdr);
         }
-        // We never submit a fee bump.
-        let inner = InnerTransactionResultPair {
+        // Wrapped by someone else in a fee bump: the sale's own result.
+        let inner = |result| InnerTransactionResultPair {
             transaction_hash: Hash([0; 32]),
             result: InnerTransactionResult {
-                fee_charged: 100,
-                result: InnerTransactionResultResult::TxSuccess(ops(vec![pay(PaymentResult::Success)])),
+                fee_charged: 300,
+                result,
                 ext: InnerTransactionResultExt::V0,
             },
         };
-        assert!(outcome(&result(TransactionResultResult::TxFeeBumpInnerSuccess(inner))).is_err());
+        let paid = || InnerTransactionResultResult::TxSuccess(ops(vec![pay(PaymentResult::Success)]));
+        let bumped = result(TransactionResultResult::TxFeeBumpInnerSuccess(inner(paid())));
+        assert_eq!(outcome(&bumped), Ok(Outcome::Success { fee_charged: 300 }));
+        refuses_cut_and_padded(outcome, &bumped);
+        let late = inner(InnerTransactionResultResult::TxTooLate);
+        let late = result(TransactionResultResult::TxFeeBumpInnerFailed(late));
+        assert_eq!(outcome(&late), Ok(failed(-3, vec![])));
+        let contradicts = result(TransactionResultResult::TxFeeBumpInnerFailed(inner(paid())));
+        assert!(outcome(&contradicts).is_err());
     }
 }

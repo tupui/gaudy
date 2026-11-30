@@ -2,10 +2,12 @@
 // for the buyer's own deployer once that payment succeeds.
 //
 // The salt stays sealed in an escrow (`escrows`) from the moment the wallet
-// signs. Once the payment lands, the record keeps the chain's answer, so the
-// salt opens again without the network. It goes when the buyer closes the
-// salt's card, or when the chain says the payment never lands; an error
-// never removes it. A tab closed mid-sale finds it on the next visit
+// signs. Once the payment lands, the record keeps what opens it, so the salt
+// opens again without the network: the envelope as the wallet signed it, not
+// as the network reports it (anyone who sees it can wrap it in a fee bump),
+// and the chain's result. The record goes when the buyer closes the salt's
+// card, or when the chain says the payment never lands; an error never
+// removes it. A tab closed mid-sale finds it on the next visit
 // (`settlePending`), and a second try on the same address waits for the
 // first payment instead of making another.
 //
@@ -20,8 +22,9 @@ const hex = (bytes) => [...bytes].map((b) => b.toString(16).padStart(2, '0')).jo
 
 /**
  * `{status: 'bought', hash, address, salt, price, wallet, deployer, time}`,
- * or `{status: 'taken'|'expired'|'failed'|'noaccount', hash?, code?}`.
- * Anything else throws an error whose `name` says what.
+ * or `{status: 'taken'|'expired'|'failed'|'noaccount', hash?}`.
+ * Anything else throws an error whose `name` says what; `sealed` means paid,
+ * and the salt did not open.
  */
 export async function buyContract({ gaudy, chain, engine, find, wallet, deployer, sign, escrows, now = () => Date.now(), onStep = () => {} }) {
   onStep('check');
@@ -29,7 +32,7 @@ export async function buyContract({ gaudy, chain, engine, find, wallet, deployer
   if (pending) {
     onStep('submit');
     const result = pending.landed
-      ? await open(gaudy, escrows, pending)
+      ? open(gaudy, pending)
       : await settle(gaudy, escrows, pending, await chain.wait(pending.hash, windowOf(pending)));
     if (result.status === 'bought') await engine.forget(find.handle);
     return result;
@@ -46,7 +49,7 @@ export async function buyContract({ gaudy, chain, engine, find, wallet, deployer
   // The payment goes out as the wallet signed it: the module refuses it here
   // if the wallet changed anything, before money moves.
   gaudy.checkSigned(offer.tx, wallet, signed);
-  const record = { hash: offer.hash, escrow: offer.escrow, from, until: offer.maxTime, address: find.address, price: offer.price, wallet, deployer };
+  const record = { hash: offer.hash, escrow: offer.escrow, signed, from, until: offer.maxTime, address: find.address, price: offer.price, wallet, deployer };
   await escrows.put(record);
   const result = await settle(gaudy, escrows, record, await chain.send(signed, offer.hash, windowOf(record)));
   if (result.status === 'bought') await engine.forget(find.handle);
@@ -58,7 +61,7 @@ export async function settlePending({ gaudy, chain, escrows }) {
   const records = await escrows.all();
   const results = await Promise.allSettled(
     records.map(async (record) =>
-      record.landed ? open(gaudy, escrows, record) : settle(gaudy, escrows, record, await chain.lookup(record.hash, windowOf(record))),
+      record.landed ? open(gaudy, record) : settle(gaudy, escrows, record, await chain.lookup(record.hash, windowOf(record))),
     ),
   );
   return results.filter((r) => r.status === 'fulfilled' && r.value.status === 'bought').map((r) => r.value);
@@ -71,21 +74,23 @@ async function settle(gaudy, escrows, record, answer) {
     await escrows.delete(record.hash);
     return { ...lost(gaudy, answer), hash: record.hash };
   }
-  const landed = { ...record, landed: { envelope: answer.envelope, result: answer.result, time: answer.time } };
-  await escrows.put(landed);
-  return open(gaudy, escrows, landed);
+  // A record of an older release has no `signed`.
+  const landed = { ...record, landed: { envelope: record.signed ?? answer.envelope, result: answer.result, time: answer.time } };
+  const sold = open(gaudy, landed);
+  // Without it the next visit asks the chain again.
+  await escrows.put(landed).catch(() => {});
+  return sold;
 }
 
 /** The salt of a landed sale, from its record alone. */
-async function open(gaudy, escrows, record) {
+function open(gaudy, record) {
   const { envelope, result, time } = record.landed;
   let salt;
   try {
     salt = gaudy.releaseContract(record.escrow, envelope, result);
   } catch (error) {
-    // This escrow never opens for this payment: nothing is left to keep.
-    await escrows.delete(record.hash);
-    throw error;
+    // Paid: the record stays, since only it can still give the salt.
+    throw Object.assign(new Error(record.hash, { cause: error }), { name: 'sealed' });
   }
   const { hash, address, price, wallet, deployer } = record;
   return { status: 'bought', hash, address, salt: hex(salt), price, wallet, deployer, time };
