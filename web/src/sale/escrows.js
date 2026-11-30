@@ -7,29 +7,39 @@
 const DB = 'gaudy';
 const STORE = 'escrows';
 
+/** The open database. Kept, so that a delete starts at once, as the buyer leaves. */
+let connection = null;
+
 function open() {
-  return new Promise((resolve, reject) => {
+  connection ??= new Promise((resolve, reject) => {
     const request = indexedDB.open(DB, 1);
     request.onupgradeneeded = () => request.result.createObjectStore(STORE, { keyPath: 'hash' });
     request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
+    request.onerror = () => {
+      connection = null;
+      reject(request.error);
+    };
   });
+  return connection;
 }
 
-/** Each call opens the database anew: a browser may drop a connection, and a kept one never comes back. */
 async function run(mode, act) {
-  const db = await open();
+  let tx;
   try {
-    return await new Promise((resolve, reject) => {
-      const tx = db.transaction(STORE, mode);
-      const request = act(tx.objectStore(STORE));
-      tx.oncomplete = () => resolve(request.result);
-      // A failed request aborts too; only an abort always fires, and has the error.
-      tx.onabort = () => reject(tx.error ?? new Error('the browser could not save the sale'));
-    });
-  } finally {
-    db.close();
+    tx = (await open()).transaction(STORE, mode);
+  } catch {
+    // A browser may drop a connection, and it never comes back: a new one.
+    connection = null;
+    tx = (await open()).transaction(STORE, mode);
   }
+  return new Promise((resolve, reject) => {
+    const request = act(tx.objectStore(STORE));
+    // Without waiting for this page's answer to the request: it may be leaving.
+    tx.commit();
+    tx.oncomplete = () => resolve(request.result);
+    // A failed request aborts too; only an abort always fires, and has the error.
+    tx.onabort = () => reject(tx.error ?? new Error('the browser could not save the sale'));
+  });
 }
 
 export function createEscrows() {
