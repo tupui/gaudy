@@ -1,12 +1,16 @@
-"""Outlines and the small amount of geometry the marks need.
+#!/usr/bin/env python3
+"""Writes the logo: brand/gaudy-1-wordmark.svg and brand/gaudy-1-symbol.svg.
 
-Letterforms are Rubik Mono One outlines (SIL OFL 1.1, licence in ../fonts),
-read from the woff2 and converted to paths, so no SVG depends on a font.
+Both are plain paths on the void ground. The letters are Rubik Mono One
+outlines (web/assets/fonts, SIL OFL 1.1), and each drip is part of its
+letter's outline.
+
 Coordinates are SVG-like: y grows down, a glyph's baseline sits at y = 700
-and its cap height at y = 0 (1000 units per em).
+and its cap height at y = 0 (1000 units per em). A contour is a list of
+segments: ('L', p0, p1) or ('C', p0, c1, c2, p1), with points as (x, y).
 
-A contour is a list of segments. A segment is ('L', p0, p1) or
-('C', p0, c1, c2, p1), with points as (x, y) tuples.
+Run with a Python that has fontTools (here Homebrew 3.14) and the brotli CLI on PATH:
+    /opt/homebrew/opt/python@3.14/bin/python3.14 -I brand/logo.py
 """
 
 import math
@@ -15,18 +19,14 @@ import sys
 import types
 from pathlib import Path
 
-BRAND = Path(__file__).resolve().parent.parent
-FONT = BRAND / 'fonts' / 'rubik-mono-one-400.woff2'
+BRAND = Path(__file__).resolve().parent
+FONT = BRAND.parent / 'web' / 'assets' / 'fonts' / 'rubik-mono-one-400.woff2'
 
 CAP = 700.0
+PAD = 150.0
 
 VOID = '#050604'
-SLUDGE = '#10140B'
-ROT = '#2A3320'
-ASH = '#7C886F'
-BONE = '#EEF3E2'
 ACID = '#C6FF1A'
-
 
 def _install_brotli():
     """fontTools needs brotli to read woff2; borrow the brotli CLI if the module is missing."""
@@ -41,12 +41,10 @@ def _install_brotli():
         mod.decompress = decompress
         sys.modules['brotli'] = mod
 
-
 _install_brotli()
 
 from fontTools.pens.basePen import BasePen  # noqa: E402
 from fontTools.ttLib import TTFont  # noqa: E402
-
 
 class _SegPen(BasePen):
     def __init__(self, glyphset):
@@ -89,52 +87,25 @@ class _SegPen(BasePen):
 
     _endPath = _closePath
 
-
-_FONT = None
-
+_FONT = TTFont(str(FONT))
 
 def glyph(ch):
-    global _FONT
-    if _FONT is None:
-        _FONT = TTFont(str(FONT))
-    gs = _FONT.getGlyphSet()
-    name = _FONT.getBestCmap()[ord(ch)]
-    pen = _SegPen(gs)
-    gs[name].draw(pen)
+    glyphs = _FONT.getGlyphSet()
+    pen = _SegPen(glyphs)
+    glyphs[_FONT.getBestCmap()[ord(ch)]].draw(pen)
     return pen.contours
-
-
-# ── transforms ──────────────────────────────────────────────────────────────
 
 def map_pts(contours, fn):
     return [[(s[0],) + tuple(fn(p) for p in s[1:]) for s in con] for con in contours]
 
-
 def move(contours, dx, dy=0.0):
     return map_pts(contours, lambda p: (p[0] + dx, p[1] + dy))
 
-
-def scale(contours, k, ox=0.0, oy=0.0):
-    return map_pts(contours, lambda p: (ox + (p[0] - ox) * k, oy + (p[1] - oy) * k))
-
-
-def skew_x(contours, k, oy=CAP):
-    """Shear horizontally around the line y = oy (positive k leans right)."""
-    return map_pts(contours, lambda p: (p[0] + (oy - p[1]) * k, p[1]))
-
-
-def rotate(contours, deg, ox, oy):
-    a = math.radians(deg)
-    ca, sa = math.cos(a), math.sin(a)
-    return map_pts(contours, lambda p: (ox + (p[0] - ox) * ca - (p[1] - oy) * sa,
-                                        oy + (p[0] - ox) * sa + (p[1] - oy) * ca))
-
-
-# ── segments ────────────────────────────────────────────────────────────────
+def scale(contours, k):
+    return map_pts(contours, lambda p: (p[0] * k, p[1] * k))
 
 def _lerp(a, b, t):
     return (a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t)
-
 
 def seg_point(s, t):
     if s[0] == 'L':
@@ -143,7 +114,6 @@ def seg_point(s, t):
     u = 1 - t
     return (u ** 3 * p0[0] + 3 * u * u * t * p1[0] + 3 * u * t * t * p2[0] + t ** 3 * p3[0],
             u ** 3 * p0[1] + 3 * u * u * t * p1[1] + 3 * u * t * t * p2[1] + t ** 3 * p3[1])
-
 
 def seg_tangent(s, t):
     if s[0] == 'L':
@@ -155,7 +125,6 @@ def seg_tangent(s, t):
         d = (b[0] - a[0], b[1] - a[1])
     m = math.hypot(*d) or 1.0
     return (d[0] / m, d[1] / m)
-
 
 def seg_split(s, t):
     if s[0] == 'L':
@@ -170,11 +139,9 @@ def seg_split(s, t):
     m = _lerp(d, e, t)
     return ('C', p0, a, d, m), ('C', m, e, c, p3)
 
-
 def seg_len(s, n=24):
     pts = [seg_point(s, i / n) for i in range(n + 1)]
     return sum(math.dist(pts[i], pts[i + 1]) for i in range(n))
-
 
 def seg_x_hits(s, x):
     """Parameters t where the segment crosses the vertical line at x."""
@@ -203,7 +170,6 @@ def seg_x_hits(s, x):
         prev_t, prev_v = t, v
     return out
 
-
 def bbox(contours):
     xs, ys = [], []
     for con in contours:
@@ -214,16 +180,11 @@ def bbox(contours):
                 ys.append(p[1])
     return min(xs), min(ys), max(xs), max(ys)
 
-
 def rev_seg(s):
     return (s[0],) + tuple(reversed(s[1:]))
 
-
 def reverse(con):
     return [rev_seg(s) for s in reversed(con)]
-
-
-# ── drips ───────────────────────────────────────────────────────────────────
 
 def _bottom_hit(con, x):
     best = None
@@ -233,7 +194,6 @@ def _bottom_hit(con, x):
             if best is None or p[1] > best[0]:
                 best = (p[1], si, t, p)
     return best
-
 
 def _drip_lr(pl, tl, pr, tr, cx, y0, w, length, r, lean=0.0, thin_at=0.55):
     """Cubic segments of one drip from pl to pr (left to right), hanging below y0.
@@ -266,7 +226,6 @@ def _drip_lr(pl, tl, pr, tr, cx, y0, w, length, r, lean=0.0, thin_at=0.55):
     c((bx + r, yc - 0.5 * (yc - yt)), (cx + h, yt + 0.5 * (yc - yt)), (cx + h, yt))
     c((cx + h, yt - 0.62 * (yt - y0)), (pr[0] - tr[0] * 0.8 * dr, pr[1] - tr[1] * 0.8 * dr), pr)
     return segs
-
 
 def add_drip(contours, cx, s, w, length, r, lean=0.0, thin_at=0.55):
     """Replace a stretch of the lowest edge under x = cx by a drip of goo.
@@ -331,69 +290,9 @@ def add_drip(contours, cx, s, w, length, r, lean=0.0, thin_at=0.55):
     new[ci] = out
     return new
 
-
-# ── text ────────────────────────────────────────────────────────────────────
-
-def word(text, gap=50.0, x=0.0, mods=None):
-    """Glyphs of `text` set side by side, `gap` units between their ink boxes.
-
-    `mods` maps a letter index to a function applied to that glyph (in its own
-    coordinates) before it is placed. Returns (per-letter contours, right edge).
-    """
-    mods = mods or {}
-    letters = []
-    pen = x
-    for i, ch in enumerate(text):
-        g = glyph(ch)
-        x0, _, x1, _ = bbox(g)
-        if i in mods:
-            g = mods[i](g)
-        letters.append(move(g, pen - x0))
-        pen += (x1 - x0) + gap
-    return letters, pen - gap
-
-
-def flat(letters):
-    return [con for g in letters for con in g]
-
-
-# ── shapes ──────────────────────────────────────────────────────────────────
-
-def poly(pts):
-    pts = list(pts)
-    return [('L', pts[i], pts[(i + 1) % len(pts)]) for i in range(len(pts))]
-
-
-def rect(x, y, w, h):
-    return poly([(x, y), (x + w, y), (x + w, y + h), (x, y + h)])
-
-
-def circle(cx, cy, r, ccw=False):
-    K = 0.5523 * r
-    segs = [
-        ('C', (cx + r, cy), (cx + r, cy + K), (cx + K, cy + r), (cx, cy + r)),
-        ('C', (cx, cy + r), (cx - K, cy + r), (cx - r, cy + K), (cx - r, cy)),
-        ('C', (cx - r, cy), (cx - r, cy - K), (cx - K, cy - r), (cx, cy - r)),
-        ('C', (cx, cy - r), (cx + K, cy - r), (cx + r, cy - K), (cx + r, cy)),
-    ]
-    return reverse(segs) if ccw else segs
-
-
-def signed_area(con):
-    pts = []
-    for s in con:
-        for i in range(8):
-            pts.append(seg_point(s, i / 8))
-    return 0.5 * sum(pts[i][0] * pts[(i + 1) % len(pts)][1] - pts[(i + 1) % len(pts)][0] * pts[i][1]
-                     for i in range(len(pts)))
-
-
-# ── output ──────────────────────────────────────────────────────────────────
-
 def _f(v):
     s = f'{v:.2f}'.rstrip('0').rstrip('.')
     return '0' if s in ('-0', '') else s
-
 
 def d(contours):
     out = []
@@ -411,88 +310,45 @@ def d(contours):
         out.append(''.join(parts))
     return ''.join(out)
 
+def svg(w, h, body, size):
+    """The contours on the void ground; `size` sets the width and height attributes."""
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {_f(w)} {_f(h)}" width="{size[0]}" height="{size[1]}">'
+            f'<title>GAUDY, melt</title><rect width="{_f(w)}" height="{_f(h)}" fill="{VOID}"/>{body}</svg>\n')
 
-def path(contours, fill, extra=''):
-    return f'<path fill="{fill}"{extra} d="{d(contours)}"/>'
-
-
-def svg(w, h, body, title, bg=VOID, size=None):
-    """A standalone SVG on the void ground; `size` sets the width/height attributes."""
-    sw, sh = size or (w, h)
-    bg_el = f'<rect width="{_f(w)}" height="{_f(h)}" fill="{bg}"/>' if bg else ''
-    return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {_f(w)} {_f(h)}" width="{_f(sw)}" height="{_f(sh)}">'
-            f'<title>{title}</title>{bg_el}{body}</svg>\n')
-
-
-# ── more shapes ─────────────────────────────────────────────────────────────
-
-def chamfer_rect(x, y, w, h, c):
-    return poly([(x + c, y), (x + w - c, y), (x + w, y + c), (x + w, y + h - c),
-                 (x + w - c, y + h), (x + c, y + h), (x, y + h - c), (x, y + c)])
-
-
-def round_rect(x, y, w, h, r):
-    K = 0.5523 * r
-    return [
-        ('L', (x + r, y), (x + w - r, y)),
-        ('C', (x + w - r, y), (x + w - r + K, y), (x + w, y + r - K), (x + w, y + r)),
-        ('L', (x + w, y + r), (x + w, y + h - r)),
-        ('C', (x + w, y + h - r), (x + w, y + h - r + K), (x + w - r + K, y + h), (x + w - r, y + h)),
-        ('L', (x + w - r, y + h), (x + r, y + h)),
-        ('C', (x + r, y + h), (x + r - K, y + h), (x, y + h - r + K), (x, y + h - r)),
-        ('L', (x, y + h - r), (x, y + r)),
-        ('C', (x, y + r), (x, y + r - K), (x + r - K, y), (x + r, y)),
-    ]
-
-
-def lens(cx, cy, w, h):
-    """A vertical slit (two arcs meeting in points top and bottom)."""
-    k = 0.62
-    top, bot = (cx, cy - h / 2), (cx, cy + h / 2)
-    return [
-        ('C', top, (cx + w / 2 * 1.33, cy - h / 2 * k), (cx + w / 2 * 1.33, cy + h / 2 * k), bot),
-        ('C', bot, (cx - w / 2 * 1.33, cy + h / 2 * k), (cx - w / 2 * 1.33, cy - h / 2 * k), top),
-    ]
-
-
-def smooth(pts, closed=False, tension=1.0):
-    """Catmull-Rom through pts, as cubic segments."""
-    n = len(pts)
-    segs = []
-    rng = range(n) if closed else range(n - 1)
-    for i in rng:
-        p0 = pts[(i - 1) % n] if (closed or i > 0) else pts[i]
-        p1 = pts[i]
-        p2 = pts[(i + 1) % n]
-        p3 = pts[(i + 2) % n] if (closed or i + 2 < n) else p2
-        c1 = (p1[0] + (p2[0] - p0[0]) / 6 * tension, p1[1] + (p2[1] - p0[1]) / 6 * tension)
-        c2 = (p2[0] - (p3[0] - p1[0]) / 6 * tension, p2[1] - (p3[1] - p1[1]) / 6 * tension)
-        segs.append(('C', p1, c1, c2, p2))
-    return segs
-
-
-def clip_def(cid, contours):
-    return f'<clipPath id="{cid}"><path d="{d(contours)}"/></clipPath>'
-
-
-def seg_y_hits(s, y):
-    swapped = (s[0],) + tuple((p[1], p[0]) for p in s[1:])
-    return seg_x_hits(swapped, y)
-
-
-def x_extent_at(contours, y):
-    """Leftmost and rightmost crossing of the horizontal line at y."""
-    xs = [seg_point(s, t)[0] for con in contours for s in con for t in seg_y_hits(s, y)]
-    return (min(xs), max(xs)) if xs else None
-
-
-def fit(contours, box, align='center'):
-    """Scale and move contours into box = (x, y, w, h), keeping proportions."""
+def fit(contours, box):
+    """Scale and move contours to the top of box = (x, y, w, h), keeping proportions."""
     x0, y0, x1, y1 = bbox(contours)
     bx, by, bw, bh = box
     k = min(bw / (x1 - x0), bh / (y1 - y0))
-    c = scale(move(contours, -x0, -y0), k)
-    w, h = (x1 - x0) * k, (y1 - y0) * k
-    dx = bx + (bw - w) / 2
-    dy = by + (bh - h) / 2 if align == 'center' else by
-    return move(c, dx, dy)
+    return move(scale(move(contours, -x0, -y0), k), bx + (bw - (x1 - x0) * k) / 2, by)
+
+
+def wordmark():
+    """The word is its own address (G·A·UDY). Goo leaves the letters where it
+    would pool: the low points of the bowls and the flat of the D."""
+    drips = {
+        0: lambda g: add_drip(g, 470, 175, 108, 180, 60, thin_at=0.4),
+        2: lambda g: add_drip(g, 410, 215, 86, 640, 50, lean=-2),
+        3: lambda g: add_drip(g, 335, 140, 82, 330, 48),
+    }
+    contours, pen = [], 0.0
+    for i, ch in enumerate('GAUDY'):
+        g = glyph(ch)
+        x0, _, x1, _ = bbox(g)
+        contours += move(drips[i](g) if i in drips else g, pen - x0)
+        pen += x1 - x0 + 46
+    x0, y0, x1, y1 = bbox(contours)
+    w, h = x1 - x0 + 2 * PAD, y1 - y0 + 2 * PAD
+    body = f'<g transform="translate({_f(PAD - x0)} {_f(PAD - y0)})"><path fill="{ACID}" d="{d(contours)}"/></g>'
+    return svg(w, h, body, (round(w / 4), round(h / 4)))
+
+
+def symbol():
+    g = add_drip(glyph('G'), 330, 200, 136, 380, 80)
+    g = add_drip(g, 600, 135, 124, 170, 70, thin_at=0.4)
+    return svg(32, 32, f'<path fill="{ACID}" d="{d(fit(g, (5, 2.5, 22, 27.5)))}"/>', (32, 32))
+
+
+if __name__ == '__main__':
+    (BRAND / 'gaudy-1-wordmark.svg').write_text(wordmark())
+    (BRAND / 'gaudy-1-symbol.svg').write_text(symbol())

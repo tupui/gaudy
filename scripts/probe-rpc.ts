@@ -3,7 +3,7 @@
 // sendTransaction is a deliberately invalid envelope. Exits 1 if any check fails.
 
 import config from "../config/gaudy.toml";
-import { Account, Asset, Contract, Keypair, TransactionBuilder, scValToNative, xdr } from "@stellar/stellar-sdk";
+import { Account, Contract, Keypair, TransactionBuilder, scValToNative, xdr } from "@stellar/stellar-sdk";
 
 const ORIGIN = "https://example.com"; // not our domain: CORS must be open to any origin
 const TIMEOUT_MS = 10_000;
@@ -54,12 +54,6 @@ async function cors(url: string) {
   must(has(res.headers.get("access-control-allow-headers"), "content-type"), "preflight does not allow content-type");
   return "preflight ok";
 }
-async function health(url: string) {
-  const h = await result(url, "getHealth");
-  must(h.status === "healthy", `status ${h.status}`);
-  const window = h.ledgerRetentionWindow ? `, retention ${h.ledgerRetentionWindow} ledgers` : "";
-  return `ledger ${h.latestLedger}${window}`;
-}
 async function ledgerEntries(url: string, payTo: string) {
   const key = xdr.LedgerKey.account(new xdr.LedgerKeyAccount({ accountId: Keypair.fromPublicKey(payTo).xdrPublicKey() }));
   const r = await result(url, "getLedgerEntries", { keys: [key.toXDR("base64")] });
@@ -67,9 +61,8 @@ async function ledgerEntries(url: string, payTo: string) {
   return payTo.slice(0, 6) + "…";
 }
 async function price(url: string, net: Net, contract: string, symbol: string) {
-  const source = net.pay_to;
   const asset = xdr.ScVal.scvVec([xdr.ScVal.scvSymbol("Other"), xdr.ScVal.scvSymbol(symbol)]);
-  const tx = new TransactionBuilder(new Account(source, "0"), { fee: "100", networkPassphrase: net.passphrase })
+  const tx = new TransactionBuilder(new Account(net.pay_to, "0"), { fee: "100", networkPassphrase: net.passphrase })
     .addOperation(new Contract(contract).call("lastprice", asset))
     .setTimeout(30)
     .build();
@@ -82,17 +75,6 @@ async function price(url: string, net: Net, contract: string, symbol: string) {
   const age = Math.round(Date.now() / 1000 - ts);
   must(age < MAX_PRICE_AGE_S, `${symbol} price is ${age}s old`);
   return `${symbol} ${v.price} (${age}s old)`;
-}
-async function nativeTransfers(url: string, net: Net) {
-  const { sequence } = await result(url, "getLatestLedger");
-  const transfer = xdr.ScVal.scvSymbol("transfer").toXDR("base64");
-  const r = await result(url, "getEvents", {
-    startLedger: sequence - 1000,
-    filters: [{ type: "contract", contractIds: [Asset.native().contractId(net.passphrase)], topics: [[transfer, "**"]] }],
-    pagination: { limit: 1 },
-  });
-  must(r.events?.length > 0, "no native transfer events in the last 1000 ledgers");
-  return `ledger ${r.events[0].ledger}`;
 }
 async function notFound(url: string) {
   const hash = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("hex");
@@ -113,12 +95,18 @@ async function invalidSend(url: string) {
   must(body.result?.status === "ERROR", `status ${body.result?.status}`);
   return "status ERROR";
 }
-async function horizon(net: Net) {
-  const account = net.pay_to;
-  const res = await get(`${net.horizon}/accounts/${account}/payments?join=transactions&limit=1&order=desc`);
+async function payments(net: Net) {
+  const res = await get(`${net.horizon}/accounts/${net.pay_to}/payments?join=transactions&limit=1&order=desc`);
   const body = await json(res);
   must(res.ok && Array.isArray(body._embedded?.records), `HTTP ${res.status}`);
-  return `${body._embedded.records.length} payment${net.pay_to ? "" : " (SDF account, no pay_to)"}`;
+  return `${body._embedded.records.length} payment`;
+}
+/** The page settles an old C sale as never paid on this 404. */
+async function unknownTransaction(net: Net) {
+  const hash = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("hex");
+  const res = await get(`${net.horizon}/transactions/${hash}`);
+  needCors(res);
+  must(res.status === 404, `HTTP ${res.status}`);
 }
 async function kraken() {
   const since = (BigInt(Date.now() - 86_400_000) * 1_000_000n).toString();
@@ -132,7 +120,6 @@ async function kraken() {
 function rpcChecks(url: string, net: Net): Check[] {
   return [
     ["cors", () => cors(url)],
-    ["getHealth", () => health(url)],
     ["getNetwork", async () => {
       const r = await result(url, "getNetwork");
       must(r.passphrase === net.passphrase, `passphrase is "${r.passphrase}"`);
@@ -142,10 +129,9 @@ function rpcChecks(url: string, net: Net): Check[] {
       must(r.headerXdr, "no headerXdr");
       return `sequence ${r.sequence}`;
     }],
-    ["getLedgerEntries", async () => (net.pay_to ? ledgerEntries(url, net.pay_to) : "skipped, pay_to is empty")],
+    ["getLedgerEntries", () => ledgerEntries(url, net.pay_to)],
     ["lastprice XLM", () => price(url, net, net.oracle_xlm, "XLM")],
     ["lastprice EUR", () => price(url, net, net.oracle_fx, "EUR")],
-    ["getEvents transfer", () => nativeTransfers(url, net)],
     ["getTransaction", () => notFound(url)],
     ["sendTransaction invalid", () => invalidSend(url)],
   ];
@@ -177,7 +163,10 @@ for (const name of wanted) {
   if (!net) throw new Error(`unknown network "${name}", use testnet or mainnet`);
   console.log(`== ${name}`);
   for (const url of net.rpc) await run(url, rpcChecks(url, net));
-  await run(net.horizon, [["payments", () => horizon(net)]]);
+  await run(net.horizon, [
+    ["payments", () => payments(net)],
+    ["unknown transaction", () => unknownTransaction(net)],
+  ]);
 }
 console.log("== kraken");
 await run("https://api.kraken.com", [["trades", kraken]]);

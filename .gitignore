@@ -1,4 +1,5 @@
-/target
+target/
+.idea/
 .env
 /ledger/synced
 /ledger/cursor.json.new
