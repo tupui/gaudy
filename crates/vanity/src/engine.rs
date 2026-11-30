@@ -231,7 +231,7 @@ impl Engine {
         shown_price: i64,
     ) -> Result<AccountOffer, EngineError> {
         let hit = self.hit(handle, address)?;
-        let Secret::Scalar(key) = &hit.secret else {
+        let Secret::Scalar(key) = &*hit.secret else {
             return Err(EngineError::WrongKind);
         };
         let price = Self::checked_price(hit, shown_price)?;
@@ -275,7 +275,7 @@ impl Engine {
             salt,
             deployer,
             network_id,
-        } = &hit.secret
+        } = &*hit.secret
         else {
             return Err(EngineError::WrongKind);
         };
@@ -455,7 +455,7 @@ mod tests {
             sale::memo(&offer.built.tx),
             Some(crate::layout::decode(&find.address).unwrap().1)
         );
-        let Secret::Salt { salt, .. } = &engine.hit(find.handle, &find.address).unwrap().secret else {
+        let Secret::Salt { salt, .. } = &*engine.hit(find.handle, &find.address).unwrap().secret else {
             unreachable!()
         };
         assert_eq!(

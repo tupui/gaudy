@@ -77,7 +77,8 @@ The GPU only gets public data: the centers, a table of multiples of the base poi
 
 It can only add to the workers, and they grind without it:
 - Phones and tablets never use it, for heat and battery. iPads, which call themselves Macs, count as tablets.
-- Software GPUs, and GPUs slower than 10 M keys a second, are left out.
+- Software GPUs, and GPUs slower than 10 M keys a second in their first 3 seconds, are left out.
+- The GPU tests a hunt on characters 1 to 7 and on the last four. A hunt that fixes under 10 bits there, such as `MOON????` at the end, would pass more keys than a job can report. The other workers hunt it alone, though its expected time still counts the GPU's keys, and `?grind=gpu` does not hunt it at all.
 - **The probe.** A GPU can calculate wrongly and still look fast, since wrong finds are dropped. Before it grinds, it has to answer a test job exactly as the module's own kernel does: 131,072 keys, with a start, an end and the words to look for. One record missing, wrong or extra fails it.
 - Every step has a time limit. A lost or stalled GPU is opened and probed again, at most 3 times. Any other error, a wrong answer above all, is final until the page is reloaded.
 - Jobs are sized to take 7 to 16 ms. On the M1, frames stayed 17 ms apart with it grinding, and the first frame of a card came within 26 ms, as without it (headless Chromium).

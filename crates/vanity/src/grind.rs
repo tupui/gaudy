@@ -228,7 +228,8 @@ pub struct Hit {
     pub kind: Kind,
     pub payload: [u8; 32],
     pub address: String,
-    pub secret: Secret,
+    /// Boxed, so that moving a hit leaves no copy of its secret behind.
+    pub secret: Box<Secret>,
     pub found: Found,
 }
 
@@ -241,7 +242,7 @@ pub trait Walker: Send {
 /// checks it is what the kernel says it is: same kind, same match, and for
 /// a salt the matcher's own deployer and network.
 pub fn verify(hit: &Hit, matcher: &dyn Matcher) -> bool {
-    let address = match (&hit.secret, hit.kind) {
+    let address = match (&*hit.secret, hit.kind) {
         (Secret::Scalar(key), Kind::Account) => {
             if key.public() != hit.payload || key.sign(b"vanity self-check").is_err() {
                 return false;

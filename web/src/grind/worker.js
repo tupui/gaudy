@@ -120,26 +120,29 @@ function gpuLoop() {
   const mine = ++generation;
   running = true;
   const going = () => running && mine === generation;
-  gpuIdle = gpuIdle.then(() => gpuGrind(going));
+  gpuIdle = gpuIdle.then(() => gpuGrind(going)).catch(fault);
 }
 
 async function gpuGrind(going) {
+  // This start's own: a later start frees it.
+  const mine = engine;
+  const report = reporter();
   while (going() && gpuFailures <= GPU_RETRIES) {
     try {
       gpu ??= await openGpu(glue);
       if (!going()) return;
       self.postMessage({ type: 'gpu', on: true });
-      await grindOn(gpu, engine, going, reporter());
+      await grindOn(gpu, mine, going, report);
     } catch (error) {
       gpu?.close();
       gpu = null;
-      // The jobs it never answered hold the scalars of keys: wiped now. Once
-      // superseded, this engine is freed, and they went with it.
-      if (going()) engine.gpuStop();
       // Anything but a lost or stalled GPU, a wrong answer above all, is final.
       gpuFailures += error?.final === false ? 1 : GPU_RETRIES + 1;
       self.postMessage({ type: 'gpu', on: false, why: String(error?.message ?? error) });
-      if (gpuFailures <= GPU_RETRIES) await new Promise((resolve) => setTimeout(resolve, GPU_RETRY_MS));
     }
+    // Stopped or failed, the jobs it never answered hold the scalars of keys:
+    // wiped now, unless this engine is freed, and they went with it.
+    if (engine === mine) mine.gpuStop();
+    if (going() && gpuFailures <= GPU_RETRIES) await new Promise((resolve) => setTimeout(resolve, GPU_RETRY_MS));
   }
 }

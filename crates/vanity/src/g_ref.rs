@@ -76,7 +76,7 @@ impl Walker for RefWalker {
                     kind: Kind::Account,
                     payload,
                     address: String::from_utf8(address.to_vec()).expect("ASCII"),
-                    secret: Secret::Scalar(key),
+                    secret: Box::new(Secret::Scalar(key)),
                     found,
                 });
                 reseed = true;

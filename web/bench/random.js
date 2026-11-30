@@ -56,7 +56,6 @@ async function run(mode) {
   try {
     const g = new glue.Engine('G');
     hunt(g, 'G?QZ', 40);
-    g.gpuStart();
     for (let job = 0; job < 4; job++) found.push(hash(g.gpuJob(1).centers).toString('hex'));
     hunt(new glue.Engine('C', 'GAAZI4TCR3TY5OJHCTJC2A4QSY6CJWJH5IAJTGKIN2ER7LBNVKOCCWN7'), 'C?QZ', 10);
   } catch (error) {

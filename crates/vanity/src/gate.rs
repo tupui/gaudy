@@ -12,11 +12,10 @@
 //! accepted and stated in docs/security.md. Nor can it release only once: the
 //! page deletes the escrow after a release.
 
-use sha2::{Digest, Sha256};
 use thiserror::Error;
 use zeroize::Zeroizing;
 
-use crate::contract::{Deployer, preimage};
+use crate::contract::{Deployer, contract_id};
 use crate::escrow;
 use crate::sale::{self, Built, SaleError};
 use crate::xdr::{self, Outcome, Reader, Writer, XdrError};
@@ -108,9 +107,8 @@ pub fn release(key: &[u8; 32], escrow: &[u8], envelope: &[u8], result: &[u8]) ->
     let plaintext = Zeroizing::new(escrow::open(key, escrow).map_err(|_| GateError::Escrow)?);
     let sealed = Sealed::read(&plaintext).map_err(|_| GateError::Escrow)?;
     sale::wallet_signature(&sealed.built, &sealed.wallet, envelope)?;
-    let pre = Zeroizing::new(preimage(&sealed.network_id, &sealed.deployer, &sealed.salt));
-    let contract_id: [u8; 32] = Sha256::digest(pre.as_slice()).into();
-    if sale::memo(&sealed.built.tx) != Some(contract_id) {
+    let id = contract_id(&sealed.network_id, &sealed.deployer, &sealed.salt);
+    if sale::memo(&sealed.built.tx) != Some(id) {
         return Err(GateError::Mismatch);
     }
     match xdr::outcome(result).map_err(GateError::Result)? {

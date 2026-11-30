@@ -12,6 +12,7 @@ mod lanes;
 
 use lanes::LANES;
 use sha2::{Digest, Sha256, block_api::compress256};
+use zeroize::Zeroizing;
 
 use crate::grind::{Hit, Matcher, Secret, Walker};
 use crate::layout::{self, Kind};
@@ -69,7 +70,7 @@ pub fn preimage(network_id: &[u8; 32], deployer: &Deployer, salt: &[u8; 32]) -> 
 /// The contract id: SHA-256 of the whole [`preimage`], without the kernel's
 /// midstate. [`crate::grind::verify`] re-derives every salt with it.
 pub fn contract_id(network_id: &[u8; 32], deployer: &Deployer, salt: &[u8; 32]) -> [u8; 32] {
-    Sha256::digest(preimage(network_id, deployer, salt)).into()
+    Sha256::digest(Zeroizing::new(preimage(network_id, deployer, salt)).as_slice()).into()
 }
 
 /// The contract id built with `stellar-xdr`, for tests: the reference.
@@ -180,11 +181,11 @@ impl SaltWalker {
             kind: Kind::Contract,
             payload,
             address: String::from_utf8(address.to_vec()).expect("ASCII"),
-            secret: Secret::Salt {
+            secret: Box::new(Secret::Salt {
                 salt: self.salt(counter),
                 deployer: self.deployer,
                 network_id: self.network_id,
-            },
+            }),
             found,
         });
         true
@@ -202,9 +203,10 @@ impl Walker for SaltWalker {
     fn batch(&mut self, matcher: &dyn Matcher, hits: &mut Vec<Hit>) -> u64 {
         let counter_at = self.salt_at + 28;
         let tails = matcher.tails();
-        let mut reseed = false;
         let mut done = 0;
         while done < self.batch {
+            // After a hit, so that a buyer's salt says nothing of the next.
+            let mut reseed = false;
             if let Some(plan) = &self.plan {
                 let states = plan.run(self.counter);
                 let (first, last) = (states.word(0), states.word(7));
@@ -226,12 +228,9 @@ impl Walker for SaltWalker {
                 self.counter = self.counter.wrapping_add(1);
                 done += 1;
             }
-            if self.counter == 0 {
+            if reseed || self.counter == 0 {
                 self.reseed();
             }
-        }
-        if reseed {
-            self.reseed();
         }
         self.batch as u64
     }

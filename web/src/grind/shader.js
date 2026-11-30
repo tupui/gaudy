@@ -15,7 +15,10 @@
 // to be a struct: Safari 27 turns an array built from its values into Metal
 // that its own compiler refuses.
 
-const LIMBS = 20;
+/** A field element takes this many words, in every buffer. */
+export const LIMBS = 20;
+/** A record: a position, then the eight words of `y`. */
+export const RECORD = 9;
 /** The most hunts a job can carry. */
 export const HUNTS = 4;
 /** Where the checksum's table starts in the module's filters, past the words' bitmaps. */
@@ -87,7 +90,7 @@ function pack() {
  * The kernel over `half` table points: each invocation looks at the
  * `2 × half` keys around its center, the center itself left out.
  */
-export function shader({ half, workgroup = 64 }) {
+export function shader({ half, workgroup }) {
   return /* wgsl */ `
 struct F { ${limbs.map((i) => `l${i}: u32`).join(', ')} };
 
@@ -100,7 +103,7 @@ struct Params {
 };
 struct Found {
   count: atomic<u32>,
-  record: array<u32>,  // position, then the eight words of y
+  record: array<u32>,
 };
 
 @group(0) @binding(0) var<storage, read> table: array<u32>;
@@ -225,8 +228,8 @@ fn look(position: u32, y: F) {
   }
   let at = atomicAdd(&found.count, 1u);
   if (at >= params.capacity) { return; }
-  found.record[9u * at] = position;
-${Array.from({ length: 8 }, (_, w) => `  found.record[9u * at + ${w + 1}u] = whole[${w}];`).join('\n')}
+  found.record[${RECORD}u * at] = position;
+${Array.from({ length: 8 }, (_, w) => `  found.record[${RECORD}u * at + ${w + 1}u] = whole[${w}];`).join('\n')}
 }
 
 // The eight words of \`y\`, canonical; \`e\` is its first limb with what is above

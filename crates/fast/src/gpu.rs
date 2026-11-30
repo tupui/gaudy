@@ -230,8 +230,9 @@ fn probe(scalar: Scalar, centers: usize, records: &[u32], target: &Target) -> bo
         }
     }
     parse(records, centers).is_ok_and(|found| {
-        let found: BTreeSet<_> = found.into_iter().filter(|(_, y)| wants(y)).collect();
-        !expected.is_empty() && found == expected
+        let count = found.len();
+        // Compared as a set: the GPU reports in no particular order.
+        !expected.is_empty() && count == expected.len() && BTreeSet::from_iter(found) == expected
     })
 }
 

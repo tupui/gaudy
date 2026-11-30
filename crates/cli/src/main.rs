@@ -212,7 +212,7 @@ fn grind(
                 return false;
             }
             let price = format_xlm(hit.found.price);
-            match &hit.secret {
+            match &*hit.secret {
                 Secret::Salt { salt, deployer, .. } => println!(
                     "{}  {price} XLM  salt={} deployer={}",
                     hit.address,

@@ -395,15 +395,14 @@ impl Pattern {
     }
 
     /// The pattern as the GPU's kernel tests it: a mask and a value for the
-    /// payload's first 32 bits, and for its [`tail`].
-    pub fn gpu(&self) -> [u32; 4] {
+    /// payload's first 32 bits, and for its [`tail`]. `None` when they test
+    /// under 10 of its bits, unless it has no more: so many keys would pass
+    /// that a job could not report them all. The other workers hunt it.
+    pub fn gpu(&self) -> Option<[u32; 4]> {
         let front = |head: u64| (head >> FRONT.trailing_zeros()) as u32;
-        [
-            front(self.head_mask),
-            front(self.head_value),
-            self.tail_mask,
-            self.tail_value,
-        ]
+        let mask = front(self.head_mask);
+        let told = mask.count_ones() + self.tail_mask.count_ones();
+        (told >= self.bits.min(10)).then_some([mask, front(self.head_value), self.tail_mask, self.tail_value])
     }
 
     pub fn has_suffix(&self) -> bool {
