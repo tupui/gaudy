@@ -37,8 +37,8 @@ reasons are given in the [README](../README.md#pricing).
 
 ## The word index
 
-The feed looks for the words of the four lists in `words/`, of 4 letters or
-more: legendary, cool, plain, and denied. A word listed twice keeps one
+The feed looks for the words of the four lists in `words/`, of 4 to 20
+letters: legendary, cool, plain, and denied. A word listed twice keeps one
 place, denied first, then the higher tier. A word can sit at three places in
 a prefix:
 
@@ -69,38 +69,31 @@ reported.
 The usual way to make a Stellar key is to hash a random seed into a scalar.
 The grinder works on the scalar directly. It starts from a random scalar and
 adds 1 at each step, which adds the base point to the public key. A batch of
-points shares a single field inversion. The fast kernel (`crates/fast`) does
-this in affine coordinates. It takes the keys in pairs `P + T` and `P - T`
+points shares a single field inversion. The kernel (`crates/fast`) does this
+in affine coordinates. It takes the keys in pairs `P + T` and `P - T`
 around a center `P`. Multiplying each by the other's denominator, then using
 the curve equation, leaves one denominator for both. A key then costs 3.5
-field multiplications instead of 5.5. The last of them is only computed in
+field multiplications. The last of them is only computed in
 full for a key whose first 32 bits pass the filter. Until then, 40 of its 100
 limb products give those bits. `P` and `-P` share everything but a sign, so a
-word at the end gets two tries per key. The reference kernel (`g_ref`) uses
-dalek's public API and serves as the oracle in the tests.
+word at the end gets two tries per key.
 
 On a desktop with WebGPU, the same batch also runs on the GPU
 (`web/src/grind/shader.js`), for thousands of centers at a time
 ([browser.md](browser.md#the-gpu)).
 
 A walked scalar cannot be exported as an `S…` secret. This is not needed,
-since the key signs the sale transaction once and is then dropped.
+since the key only signs sales of its own account, until one lands.
 
 A contract address is `sha256` of the network id, the deployer and a 32-byte
 salt. The first 64-byte block of the hash holds no salt byte, so the kernel
 computes it once. Each candidate then costs one SHA-256 compression. In the
 browser, four salts are hashed at once, from the round that reads their
-counter.
+counter. After a find, the next salts start from fresh random bytes, so a
+salt that is sold says nothing of another.
 
-| Kernel | Keys per second, one M1 core | With the word index |
-|---|---:|---:|
-| Account, reference | 3.5 M | 3.6 M |
-| Account, fast | 25.7 M | 25.2 M |
-| Contract salt | 45.9 M | 40.5 M |
-
-These numbers come from `make bench`. In the browser the module runs one
-worker per core but one, 8 at most and 4 on a phone, and one more for the
-GPU on a desktop ([browser.md](browser.md)).
+On one M1 core, `make bench` gives 26 million account keys per second and 46
+million salts. The page's speed is in [browser.md](browser.md#speed).
 
 Every hit is derived again the slow way before it leaves the grinder
 (`grind::verify`). An account hit is checked by computing its public key and
@@ -118,9 +111,9 @@ time. Finds the page drops are forgotten by their worker, secrets included.
 
 A find is reported when one of its words has at least as many letters as its
 tier's bar in `[feed]`: 5 for legendary words, 6 for cool ones, 7 for plain
-ones. `gaudy rates` gives what each bar lets through. At 180 million account
-keys per second, these bars report about 359 finds a second, of which
-the window keeps one.
+ones. `gaudy rates` gives what each bar lets through. The window keeps its
+best find as they come and drops the others at once, since a worker holds only
+so many, a hunt's included.
 
 A contract address depends on the deployer. Hence contract mode grinds only
 once the buyer gives a deployer, for that deployer and network alone.
@@ -130,11 +123,13 @@ once the buyer gives a deployer, for that deployer and network alone.
 A buyer types a word, with `?` for any character. The module quotes every
 placement of it, with its bits, its price and its expected time, without
 grinding anything. Picking a placement sends the pattern to every worker,
-where it joins the matcher of the running grinder, so a hunt costs no extra
-work. A pattern holding a denied word is refused.
+where it joins what the running grinder looks for. A word holding a denied one
+is refused. A placement whose letters in front would spell one is left out, or
+goes behind the next of A–D that doesn't: `QUANTUM` is offered as `GBQUANTUM…`,
+since `GAQUANTUM` shows `AQUA`.
 
 One hunt runs at a time. It keeps going after its first find, and stops after
 20 finds or when the buyer stops it. A worker's engine returns at most 16 finds
 per grind call, about every 20 ms, so a hunt of a letter or two cannot flood
-the page. A hunt has no time
-limit: it runs on the visitor's machine, as long as they like.
+the page. A hunt has no time limit: it runs on the visitor's machine, as long
+as they like.

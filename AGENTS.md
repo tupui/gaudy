@@ -7,33 +7,34 @@ GAUDY sells vanity Stellar addresses as a live drop. The site is static: the vis
 
 ## Layout
 
-- `config/gaudy.toml`: the one configuration: prices, word lists, feed bars, sale, seller, escrow key, networks. `crates/vanity/build.rs` checks it and compiles it into `vanity::site`. `GAUDY_NETWORK` (from `.env`, testnet unless set) picks the network of a build; a build for a network without `pay_to` fails.
+- `config/gaudy.toml`: the one configuration: prices, word lists, feed bars, sale, seller, escrow key, networks. `crates/vanity/build.rs` checks it and compiles it into `vanity::site`. `GAUDY_NETWORK` (from `.env`, testnet unless set) picks the network of a build.
 - `words/`: `legendary.txt`, `cool.txt`, `plain.txt` (EFF) and `deny.txt`; see `words/README.md`.
 - `crates/vanity`: the core. No I/O, no clock, no threads (`crates/vanity/clippy.toml`): it runs the same in the browser's workers and in the CLI.
   - `site`: the compiled config.
   - `layout`: strkey bits, patterns, and the head and tail keys the kernels filter on.
-  - `words`: the word index, with a `Grade` per word: a `Tier` (plain, cool, legendary) or denied. Its maps hold every word, for prices; its filters only those long enough to show in the feed.
-  - `grind`: the `Matcher`/`Walker` traits (a kernel asks `may` on a payload's first 32 and last 14 bits, and finishes only what passes; nothing downstream sees what a filter drops), `Target` (words plus hunts, and `appraise`, which prices an address), and `verify`, which re-derives every hit the slow way before it leaves.
+  - `words`: the word index, with a `Grade` per word: a `Tier` (plain, cool, legendary) or denied. Its map holds every word, for prices; its filters only those long enough to show in the feed.
+  - `grind`: `Target`, the words and hunts a kernel (`Walker`) looks for. A kernel asks `may` on a payload's first 32 and last 14 bits, then `want`, and only what passes is checked: nothing downstream sees what a filter drops. `appraise` prices an address, and `verify` re-derives every hit the slow way before it leaves.
   - `pricing`: the one place a price is computed. `quote`: where a typed word can go and what each placement costs, through `appraise`, so a quote and a find agree.
   - `engine`: a worker's grinder. Its finds sit behind handles; it sells them from its own data (price, `PAY_TO`, network) and only checks the price the page showed.
-  - `xdr`, `sale`: raw XDR for exactly the shapes the module writes and reads, and the sale transactions. The tests check them byte for byte against the same transactions built with `stellar-xdr` (`handover.rs`, test-only), which never ships.
+  - `xdr`, `sale`: raw XDR for exactly the shapes the module writes and reads, and the sale transactions. `make smoke` decodes what the wallet signs with stellar-sdk.
   - `escrow`, `gate`: a `C` salt sealed with its payment transaction, released once that payment succeeds.
   - `amount`, `vat`, `rate`, `receipt`: XLM text, the VAT inside a price, the XLM/EUR rate (Reflector or Kraken) and a receipt's numbers.
-  - `g_ref`: the reference `G` kernel on dalek's public API, the oracle of `crates/fast`. `contract`: contract ids and the salt kernel; `contract/lanes`, four SHA-256 second blocks at once (SIMD128 in the browser), starting at the counter's word. `random`: the one source of randomness, which refuses a broken generator. `key`: `VanityKey`, a walked scalar that signs through `ed25519_dalek::hazmat::raw_sign` only after checking `scalar·B`.
-- `crates/fast`: the fast `G` kernel, a batched affine walk on fiat-crypto field ops: `y` only, `P + T` and `P - T` over one shared denominator, both signs of `x` from one `y`, four lanes (`quad`) per step; a key whose first 32 bits fail the filter costs 40 of its last product's 100 limb products. 64-bit limbs natively; with `field32`, the WebAssembly build, 32-bit limbs whose products SIMD128 forms two lanes at a time. `gpu`: the module's side of the GPU's kernel. It hands out jobs of public points, makes each key from its own scalar and the position the GPU answers with, and checks a GPU with a probe.
+  - `contract`: contract ids and the salt kernel, which starts each hash at its counter's word: four at once on SIMD128 in the browser (`contract/lanes`), one at a time natively (`contract/native`). `random`: the one source of randomness, which refuses a broken generator. `key`: `VanityKey`, a walked scalar that signs through `ed25519_dalek::hazmat::raw_sign` only after checking `scalar·B`.
+- `crates/fast`: the fast `G` kernel, a batched affine walk on fiat-crypto field ops: `y` only, `P + T` and `P - T` over one shared denominator, both signs of `x` from one `y`, four lanes (`quad`) per step; a key whose first 32 bits fail the filter costs 40 of its last product's 100 limb products. 64-bit limbs natively; in the browser, 32-bit limbs whose products SIMD128 forms two lanes at a time. `gpu`: the module's side of the GPU's kernel. It hands out jobs of public points, makes each key from its own scalar and the position the GPU answers with, and checks a GPU with a probe.
 - `crates/web`: the browser module, wasm-bindgen wrappers over the core. Its exports are the attack surface: none returns a key, and a salt only from `releaseContract`.
 - `crates/cli`: `gaudy`, the operator's command line: `grind`, `quote`, `rates`, and `ledger` (the books, `docs/bookkeeping.md`).
 - `ledger/`: the mainnet books, written by `gaudy ledger sync` and committed and pushed by its 6-hourly job (`scripts/launchd/`). Sales are never edited: `void` takes one out of the totals.
 - `web/`: the page, vanilla JS and one CSS.
   - `app.js`: the drop. It sets classes and text; every visual decision lives in `theme.css`.
-  - `pkg/`: the module (`make wasm`, not committed): 32-bit limbs and SIMD128, about 192 KB gzipped.
+  - `drips.js`: the goo under an address on its card.
+  - `pkg/`: the module (`make wasm`, not committed), about 187 KB gzipped. `[profile.web]` leaves link-time optimisation off on purpose (`docs/browser.md`).
   - `src/grind/`: the engine workers, their pool and protocol, and `grinder.js`, which merges their slices and gives each find the engine that sells it. `gpu.js` and `shader.js` (WGSL): one more worker that grinds `G` on the GPU, on desktops with WebGPU.
-  - `src/net/`: every network call. `cache.js` (lazy, single-flight, TTL, backoff), `rpc.js` (failover), `stellar.js` (ledger, account, existence, and a sale's send, lookup and wait), `horizon.js` (a wallet's payments of the last year, an old transaction), `reflector.js` (Reflector's prices, simulated), `rate.js` (the live XLM/EUR rate), `kraken.js` (the rate of a sale older than Reflector's 18 h).
+  - `src/net/`: every network call. `cache.js` (lazy, single-flight, TTL, backoff), `rpc.js` (failover), `stellar.js` (base reserve, account, existence, and a sale's send, lookup and wait), `horizon.js` (a wallet's payments of the last year, an old transaction), `reflector.js` (Reflector's prices, simulated), `rate.js` (the live XLM/EUR rate), `kraken.js` (the rate of a sale older than Reflector's 18 h).
   - `src/sale/`: `account.js` and `contract.js`, the two sales, and `answer.js`, what a sale that did not land means; `escrows.js`, `C` sales in IndexedDB; `purchases.js` and `receipt.js`, a wallet's sales and their receipts. `sale.test.js`: every answer the chain can give a sale, on a scripted RPC.
   - `splash.js`, `art-painter.js`: the splash every load opens on, GAUDY the melted painter, with the live find. It shows only real data, and app.js keeps the find it presents.
   - `pwa.ts`, `reload.js`, `manifest.webmanifest`: the PWA. The build writes `sw.js` last; `startReload({ busy })` reloads into a new release unless it would lose something: a card, a hunt or its finds, a paused feed, BOUGHT, a wallet being connected.
   - `build.ts`: the deployable site in `web/out/`, every asset content-hashed and its URLs rewritten, with `_headers` (the CSP) from the config. `licences.ts`: `legal/licences.html`, the licence texts of the crates in the module, the npm packages in the bundles and the fonts, which the build writes from what it ships. `gate.js`: the splash gate, run before the first paint (no inline script). `dev.ts`: the page on localhost.
-  - `bench/`: the speed bench (`docs/browser.md`), and `check.js`, the kernels checked inside the SIMD128 module (`make wasm-check`). `e2e/`: the end-to-end tests.
+  - `bench/`: the speed bench (`docs/browser.md`), and `make wasm-check`'s two checks of the built module: `random.js`, its randomness, and `check.js`, its kernels. `e2e/`: the end-to-end tests.
   - `legal/`: Impressum, Privacy, Terms, linked from the one footer line; Licences, written by the build, linked from the Terms.
 
 ## The sale, and what it does not stop
@@ -52,37 +53,34 @@ The feed shows one find per window (`window_ms`): the highest tier, then the pri
 
 ## Rules
 
-- Tests check the product against its spec: end-to-end flows (`make smoke`, `make e2e`) and table-driven business rules (prices, gates, sales). No tests per helper, no property tests, no fuzzing.
+- Tests protect the buyer's flows, end to end: `make e2e` through the page, `make smoke` through the module alone. A unit test is only for what no flow can reach and nobody would notice: prices, denied words, finds a filter loses, keys or salts sold wrong, forged input, answers the chain gives at its own time, escrows of earlier releases, VAT. It checks behaviour, so a rewrite that keeps it passes. No tests per helper, no property tests, no fuzzing.
 - Every price comes from `vanity::pricing` through `Target::appraise`; nothing else computes one.
 - No export of the module returns a key. A found key lives in its worker's memory, zeroized when the page forgets the find or the sale lands.
 - Randomness comes from `vanity::random` alone, which lint enforces: `crypto.getRandomValues`, no seed, no clock. A generator that fails or is plainly broken stops the module, with no fallback.
 - The GPU only ever adds to the WebAssembly workers, which grind without it: phones and tablets never use theirs, and one that is missing, fails its probe, errs or keeps stalling is left out. It gets public data only and answers with positions. `?grind=cpu` leaves it alone, `?grind=gpu` runs it by itself.
 - Every network call goes through `web/src/net/`: lazy, cached for the source's interval, single-flight, with backoff. Watching the feed makes none. A price on screen (a quote, a find, the card) reads the live rate, two RPC calls per 5-minute oracle step; a `G` card reads the ledger for the funding (cached 60 s); a purchase reads the wallet's account and the address's existence, then sends and asks until the network answers; a visit reads each `C` sale a closed tab left, once; a receipt makes one rate call; BOUGHT reads the wallet's payments from Horizon once, again after a sale.
-- Only a definitive answer from the chain settles a sale (`docs/sale.md`). A failed call says nothing about whether money moved: it never shows "nothing moved", and never deletes a `C` escrow. An escrow also goes once the buyer closes its salt's card.
+- Only a definitive answer from the chain settles a sale (`docs/sale.md`). Once a sale is sent, an error says nothing about whether money moved: it never shows "nothing moved", and never deletes a `C` escrow. A landed one goes only once the buyer closes its salt's card, and every release opens the escrows of earlier ones.
 - Every sale carries a hash memo: the 32 raw bytes of the address it pays for. Payments to `PAY_TO` are the sales ledger on chain.
 - Only mainnet builds are deployed. Testnet is for local work: a deployed testnet page adds nothing.
 - Test wallets are throwaway testnet keys made by the tests. No secret lives in this repository; the escrow key in the config is public by design.
 
-## Measured
-
-On an 8-core Apple M1. Natively, one performance core (`make bench`): `FastWalker` 25.7 M `G` keys/s, `RefWalker` 3.5 M, `SaltWalker` 45.9 M. The page, with every list on (`docs/browser.md`): 170 to 200 M `G` keys/s on the CPU and the GPU in Chromium and Safari, 80 to 110 M on 7 workers alone, and 55 M for `C`. Expected tries are `2^bits`: at 180 M/s a 5-letter word takes 0.2 s, 6 letters 6 s, 7 letters 3 minutes; on the CPU alone, twice that. No phone has been measured.
-
 ## Commands
 
 ```bash
+make dev         # the module and the wallet kit, then the page on http://localhost:8644/
 make test        # cargo test for the workspace, and bun test for the sale's answers
-make lint        # clippy and rustfmt --check
+make lint        # clippy, for the browser's module too, and rustfmt --check
 make wasm        # the module into web/pkg/
 make web         # the deployable site into web/out/
 make smoke       # real G and C sales on testnet through the module and the page's sale code
 make e2e         # the page end to end on testnet, in a browser; its GPU tests fail without a real GPU
+make ledger-check  # gaudy ledger sync on testnet's sales
 make probe       # every RPC, Horizon and Kraken endpoint, CORS and each method, before a deploy
 make bench       # native kernel throughput
 make bench-web   # the browser bench, for phones too
 make wasm-check  # inside the SIMD128 module, in V8 and JavaScriptCore: a broken random generator stops it, every hit of a few hunts re-derived, and as many hits as the odds give
 make deploy-pages GAUDY_NETWORK=mainnet  # build and publish web/out on Radicle Pages (gaudy.dev); mainnet only
 make live        # whether gaudy.dev serves the pages branch
-bun web/dev.ts   # the page on http://localhost:8644/
 cargo run --release -p gaudy-cli -- quote degen
 cargo run --release -p gaudy-cli -- rates
 cargo run --release -p gaudy-cli -- ledger --network mainnet sync

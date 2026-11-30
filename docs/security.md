@@ -86,14 +86,16 @@ For an account, this protects against normal use and against scripts that call t
   wrong key. Before it grinds, a GPU has to answer a test job exactly as the
   module's own kernel does.
 - **A contract sale** is sealed in IndexedDB from the wallet's signature on.
-  Once the payment lands, the record also holds the network's answer, so the
-  salt opens again without the network. It is deleted when the buyer closes
+  Once the payment lands, the record also holds the network's result, so the
+  salt opens again without the network. A fee bump someone else wraps around
+  the payment changes nothing: the salt opens with the envelope the wallet
+  signed. It is deleted when the buyer closes
   the salt's card, or on a definitive answer that the payment never lands; an
   error never deletes it (`docs/sale.md`).
 
 ## Rules for the code
 
 The rules are given in [AGENTS.md](../AGENTS.md#rules). In short, anything
-that signs or builds a transaction lives in `crates/vanity` with tests, the
-module's exports never return a key, and the test wallets are throwaway
-testnet keys made by the tests.
+that signs or builds a transaction lives in `crates/vanity`, the module's
+exports never return a key, and the test wallets are throwaway testnet keys
+made by the tests.

@@ -5,7 +5,7 @@ The splash in front of the drop lives in `web/` (`splash.js`, `art-painter.js`, 
 - **Master.** `painter.png`, 1536×864: GAUDY, the melted painter. The page uses `web/assets/painter.webp`, made with `cwebp -q 82 painter.png -o ../../web/assets/painter.webp`.
 - **Source.** The Figma file "GAUDY artist options" on the personal team, frame "GAUDY · melted painter": https://www.figma.com/design/0Qu18bh2JlOJoKlQjJeoub. The rejected options are in its version history.
 - **Background.** The picture's black is #040402. The page sets `mix-blend-mode: lighten`, which turns it into the void (#050604), so the image has no edge.
-- **Card.** `sh brand/splash/render-card.sh` re-renders `web/assets/card.png` from the page's `?card` mode, with the mock running.
+- **Card.** `sh brand/splash/render-card.sh` re-renders `web/assets/card.png` from the page's `?card` mode, with the page running.
 - **Icons.** `sh brand/splash/make-icons.sh` writes the app icons into `web/assets/`: the painter's head from `painter.png` (180, 192, 512, and a maskable 512 with room for a launcher's circle) and the dripping G as `favicon-32.png`, palette-reduced with pngquant.
 - **Prompt.** Figma AI image generation (gpt-image-2.5-flare), 1200×630 requested, 1536×864 returned:
 

@@ -1,9 +1,13 @@
-.PHONY: test lint bench web wasm wasm-bench wasm-check bench-web probe smoke e2e
+.PHONY: dev test lint bench web wasm wasm-bench wasm-check bench-web probe smoke ledger-check e2e
 
 # GAUDY_NETWORK picks the network a build compiles in: testnet unless .env
 # says mainnet. Deployed builds are always mainnet.
 -include .env
 export GAUDY_NETWORK
+
+# The page on http://localhost:8644/, and what it needs: the module and the wallet kit.
+dev: wasm
+	cd web && bun install && bun run build && bun dev.ts
 
 test:
 	cargo test --workspace
@@ -112,7 +116,12 @@ probe:
 smoke: wasm
 	cd scripts && bun install && bun smoke.ts
 
+# `gaudy ledger sync` on testnet's own sales, which `make smoke` adds to.
+ledger-check:
+	cargo test -p gaudy-cli --test ledger -- --ignored
+
 # The page end to end in headless Chromium on testnet, with a stub wallet:
-# a G and a C bought, BOUGHT and RECEIPT, no call before a grab, every RPC down.
+# G and C bought at either end, BOUGHT and RECEIPT, no call before a grab,
+# every RPC down; and the GPU, its finds sold, or left out when it is wrong.
 e2e: wasm
 	cd web/e2e && bun install && bunx playwright test

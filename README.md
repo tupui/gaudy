@@ -101,11 +101,11 @@ drops on their first 32 bits. Contract salts cost one SHA-256 compression each.
 In the browser the module runs in one Web Worker per core but one, with 32-bit
 limbs and SIMD, since WebAssembly has no 64-bit multiply into 128 bits. On a
 desktop with WebGPU, the GPU grinds accounts too. It only ever sees public
-points, and phones never use theirs. On an Apple M1 laptop this gives 170 to
-200 million account keys per second in Chromium and Safari, 80 to 110 million
-of them on the CPU. A 5-letter word then turns up every 0.2 seconds, a 6-letter
-word every 6 seconds and a 7-letter word every 3 minutes. Every hit is
-derived again the slow way before it can be sold. More on the address layout,
+points, and phones never use theirs. On an Apple M1 laptop this gives about
+200 million account keys per second, half of them on the CPU. A 5-letter word
+then turns up every 0.2 seconds, a 6-letter word every 6 seconds and a
+7-letter word every 3 minutes. Every hit is derived again the slow way before
+it can be sold. More on the address layout,
 the word index, the feed and hunts is in [docs/grinding.md](docs/grinding.md),
 and the measurements are in [docs/browser.md](docs/browser.md).
 
@@ -115,11 +115,10 @@ The project needs Rust 1.95 with the `wasm32-unknown-unknown` target,
 [bun](https://bun.sh), `wasm-bindgen` 0.2.130 and `wasm-opt`.
 
 ```bash
-make wasm
-bun web/dev.ts
+make dev
 ```
 
-This builds the module for testnet and serves the page on
+This builds the module for testnet and the wallet kit, and serves the page on
 <http://localhost:8644/>. A build picks its network from `GAUDY_NETWORK` in
 `.env`, testnet unless it says mainnet. The site deployed at
 <https://gaudy.dev> is always a mainnet build.
@@ -129,12 +128,10 @@ make smoke
 make e2e
 ```
 
-The first buys an account and a contract address on testnet through the
-module, from a throwaway funded wallet, and checks the result on the network.
-The second does the same through the page in a browser. `make test` runs the
-Rust tests and every answer the network can give a sale, on a scripted chain.
-`make lint` runs the linters, and `make probe` checks every network endpoint
-the page calls.
+The first buys on testnet through the module, from a throwaway funded wallet,
+and checks on the network what the wallet signed and what it got. The second
+buys through the page in a browser. [AGENTS.md](AGENTS.md#commands) lists the
+other checks.
 
 ## Documentation
 
@@ -149,19 +146,20 @@ the page calls.
 - [docs/bookkeeping.md](docs/bookkeeping.md): the books, from the chain.
 - [docs/operating.md](docs/operating.md): the config, the builds, the deploy
   and the command line.
-- [AGENTS.md](AGENTS.md): the code layout and the rules the code follows.
+- [AGENTS.md](AGENTS.md): the code layout, the rules the code follows and the
+  commands.
 
 ## Layout
 
 - `config/` and `words/`: the one configuration and the word lists.
 - `crates/vanity`: addresses, words, prices, the kernels, the sales and the
   payment gate. It does no I/O.
-- `crates/fast`: the fast account kernel, tested against the reference one.
+- `crates/fast`: the account kernel, on the CPU and the GPU.
 - `crates/web`: the WebAssembly module the page runs.
 - `crates/cli`: the `gaudy` command line, for grinding, quotes and the books.
 - `web/`: the page, in plain JavaScript and one stylesheet, with the splash in
   front of it.
-- `brand/`: the logo's originals and their generator, and the splash art.
+- `brand/`: the logo and the script that draws it, and the splash art.
 
 ## Status
 

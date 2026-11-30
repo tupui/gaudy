@@ -1,6 +1,6 @@
 #!/bin/sh
 # Renders web/assets/card.png, the 1200×630 social card, from the page's ?card mode.
-# Needs the page running (`make wasm`, then `bun web/dev.ts`, on :8644) and Google
+# Needs the page running (`make dev`, on :8644) and Google
 # Chrome. In card mode the page draws only the splash and never opens the feed, so
 # it settles for the screenshot.
 set -eu

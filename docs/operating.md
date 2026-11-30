@@ -38,15 +38,14 @@ cargo run --release -p gaudy-cli -- rates --keys-per-sec 180e6
 
 ## Builds
 
-The network of a build is `GAUDY_NETWORK`, read from `.env` (copy
-`.env.example`), testnet unless it says `mainnet`. A build for a network
-without `pay_to` fails.
+The network of a build is `GAUDY_NETWORK`, testnet unless it says `mainnet`.
+`make` reads it from `.env` (copy `.env.example`). Cargo alone reads only the
+environment, and the command line takes `--network`.
 
-```bash
-make wasm        # the module into web/pkg/
-make web         # the deployable site into web/out/, hashed, with _headers
-bun web/dev.ts   # the page from web/ on http://localhost:8644/
-```
+`make dev` builds the module and the wallet kit, and serves the page on
+<http://localhost:8644/>. `make web` builds the deployable site into
+`web/out/`, hashed and with its `_headers`. The other commands are in
+[AGENTS.md](../AGENTS.md#commands).
 
 The module needs Rust's `wasm32-unknown-unknown` target, `wasm-bindgen`
 0.2.130 (the version of the crate) and `wasm-opt`.
@@ -67,8 +66,8 @@ built from. It builds the module and the site, checks the network compiled
 into `web/out`, and pushes the `pages` branch to Radicle.
 
 A new release reaches open pages through the service worker: the page reloads
-into it, unless that would lose something, such as a card, a hunt or its finds, and
-then once it is over.
+into it, unless that would lose something, such as a card, a hunt or its
+finds, and then once it is over.
 
 ## Requests from buyers
 
@@ -99,14 +98,3 @@ cargo run --release -p gaudy-cli -- ledger --network mainnet sync
 `grind` hunts on every core and prints what it finds with its price; an
 account find prints only its address, since a walked key cannot be exported.
 `ledger` keeps the books, see [bookkeeping.md](bookkeeping.md).
-
-## Checks
-
-```bash
-make test    # the Rust tests, and the sale's answers on a scripted chain (bun test)
-make lint    # clippy and rustfmt
-make smoke   # an account and a contract bought on testnet through the module
-make e2e     # the same through the page, in a browser, under a minute
-make bench   # the kernels, natively
-make bench-web  # the kernels in the browser; phones on the same network too
-```
