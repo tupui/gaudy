@@ -14,6 +14,9 @@
 
 use v::V;
 
+/// Counters per [`Plan::run`].
+pub const LANES: usize = 4;
+
 const K: [u32; 64] = [
     0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5, 0xd807aa98,
     0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174, 0xe49b69c1, 0xefbe4786,
@@ -80,9 +83,9 @@ impl Plan {
         Self { mid, state: s, w, at }
     }
 
-    /// The final state of each lane, lane `i` for counter `counter + i`.
+    /// The final states, lane `i` for counter `counter + i`.
     #[inline(always)]
-    pub fn run(&self, counter: u32) -> [[u32; 8]; 4] {
+    pub fn run(&self, counter: u32) -> States {
         match self.at {
             10 => self.run_at::<10>(counter),
             _ => self.run_at::<11>(counter),
@@ -90,10 +93,10 @@ impl Plan {
     }
 
     #[inline(always)]
-    fn run_at<const AT: usize>(&self, counter: u32) -> [[u32; 8]; 4] {
+    fn run_at<const AT: usize>(&self, counter: u32) -> States {
         let dep = const { reach(AT) };
         let mut w = [V::splat(0); 64];
-        w[AT] = V::splat(counter).add(V::new([0, 1, 2, 3]));
+        w[AT] = V::splat(counter).add(V::new(core::array::from_fn(|i| i as u32)));
         macro_rules! schedule {
             ($($t:literal)*) => {$(
                 if dep[$t] {
@@ -123,8 +126,24 @@ impl Plan {
         }
         rounds!(10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32 33 34 35 36 37
                 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63);
-        let words: [[u32; 4]; 8] = core::array::from_fn(|i| s[i].add(V::splat(self.mid[i])).to_array());
-        core::array::from_fn(|lane| words.map(|w| w[lane]))
+        States(core::array::from_fn(|i| s[i].add(V::splat(self.mid[i]))))
+    }
+}
+
+/// The hashes of one [`Plan::run`], one per lane. The kernel reads a word of
+/// all of them to filter, and the whole of the few that pass.
+pub struct States([V; 8]);
+
+impl States {
+    /// Word `i` of each hash.
+    #[inline(always)]
+    pub fn word(&self, i: usize) -> [u32; LANES] {
+        self.0[i].to_array()
+    }
+
+    /// The whole hash of one lane.
+    pub fn lane(&self, lane: usize) -> [u32; 8] {
+        self.0.map(|word| word.to_array()[lane])
     }
 }
 
@@ -172,6 +191,8 @@ fn round1(s: &mut [u32; 8], wk: u32) {
 mod v {
     use core::arch::wasm32::*;
 
+    use super::LANES;
+
     #[derive(Clone, Copy)]
     pub struct V(v128);
 
@@ -181,11 +202,11 @@ mod v {
             Self(u32x4_splat(x))
         }
         #[inline(always)]
-        pub fn new(x: [u32; 4]) -> Self {
+        pub fn new(x: [u32; LANES]) -> Self {
             Self(u32x4(x[0], x[1], x[2], x[3]))
         }
         #[inline(always)]
-        pub fn to_array(self) -> [u32; 4] {
+        pub fn to_array(self) -> [u32; LANES] {
             [
                 u32x4_extract_lane::<0>(self.0),
                 u32x4_extract_lane::<1>(self.0),
@@ -219,8 +240,10 @@ mod v {
 
 #[cfg(not(all(target_arch = "wasm32", target_feature = "simd128")))]
 mod v {
+    use super::LANES;
+
     #[derive(Clone, Copy)]
-    pub struct V([u32; 4]);
+    pub struct V([u32; LANES]);
 
     impl V {
         #[inline(always)]
@@ -233,14 +256,14 @@ mod v {
         }
         #[inline(always)]
         pub fn splat(x: u32) -> Self {
-            Self([x; 4])
+            Self([x; LANES])
         }
         #[inline(always)]
-        pub fn new(x: [u32; 4]) -> Self {
+        pub fn new(x: [u32; LANES]) -> Self {
             Self(x)
         }
         #[inline(always)]
-        pub fn to_array(self) -> [u32; 4] {
+        pub fn to_array(self) -> [u32; LANES] {
             self.0
         }
         #[inline(always)]

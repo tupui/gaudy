@@ -27,6 +27,11 @@ pub struct Found {
 }
 
 pub trait Matcher: Send + Sync {
+    /// The first filter, on the least a kernel can know of a payload: its
+    /// first 32 bits, and its last 14 ([`layout::end`]) if it has them.
+    /// `false` means the candidate cannot match; `true` is worth the whole
+    /// payload, for [`Matcher::want`].
+    fn may(&self, first: u32, end: Option<u32>) -> bool;
     /// Cheap filter: `false` means the candidate cannot match. `head` is
     /// [`layout::head`]; `tail` is [`layout::tail`] when the kernel has the
     /// whole payload before encoding it: the salt kernel, and the fast `G`
@@ -45,7 +50,8 @@ pub trait Matcher: Send + Sync {
     }
 }
 
-/// Words for the feed plus the patterns being hunted.
+/// Words for the feed plus the patterns being hunted. A hunt's find always
+/// shows; a word's shows from its tier's bar, which the index holds.
 pub struct Target {
     pub words: Option<WordIndex>,
     pub hunts: Vec<(u64, Pattern)>,
@@ -53,9 +59,6 @@ pub struct Target {
     /// fail [`verify`].
     pub scope: Option<(Deployer, [u8; 32])>,
     pub prices: Prices,
-    /// The fewest letters a word of each tier needs to show in the feed, by
-    /// [`Tier`] order. A hunt's find always shows.
-    pub bars: [u32; 3],
 }
 
 impl Default for Target {
@@ -65,7 +68,6 @@ impl Default for Target {
             hunts: Vec::new(),
             scope: None,
             prices: site::PRICES,
-            bars: site::FEED.bars,
         }
     }
 }
@@ -128,7 +130,7 @@ impl Target {
             let Grade::Word(tier) = span.grade else { continue };
             let letters = layout::letters(span.bits);
             let price = self.prices.price(letters, span.start <= 1, tier);
-            shown |= letters >= self.bars[tier as usize];
+            shown |= self.words.as_ref().is_some_and(|w| w.shows(letters, tier));
             best = best.max(Some((price, span.bits)));
             let region = if span.start + span.len == LEN {
                 &mut tail
@@ -155,6 +157,20 @@ impl Target {
 }
 
 impl Matcher for Target {
+    #[inline(always)]
+    fn may(&self, first: u32, end: Option<u32>) -> bool {
+        let front = layout::front(first);
+        let words = self
+            .words
+            .as_ref()
+            .is_some_and(|w| w.head(front) || end.map_or(w.use_suffix(), |end| w.end(end)));
+        words
+            || self
+                .hunts
+                .iter()
+                .any(|(_, p)| p.front(front) && end.is_none_or(|end| p.end(end)))
+    }
+
     #[inline(always)]
     fn want(&self, head: u64, tail: Option<u32>) -> bool {
         let words = self.words.as_ref().is_some_and(|w| {

@@ -10,6 +10,7 @@
 
 mod lanes;
 
+use lanes::LANES;
 use sha2::{Digest, Sha256, block_api::compress256};
 
 use crate::grind::{Hit, Matcher, Secret, Walker};
@@ -131,7 +132,7 @@ impl SaltWalker {
             block,
             salt_at: pre.len() - 32 - 64,
             counter: 0,
-            batch: batch.max(1).next_multiple_of(4),
+            batch: batch.max(1).next_multiple_of(LANES),
             lanes,
             plan: None,
         };
@@ -157,9 +158,8 @@ impl SaltWalker {
         salt
     }
 
-    /// Filters and checks the contract id of `counter`, from its final
-    /// state. `true` on a hit.
-    #[inline(always)]
+    /// Filters and checks the contract id of `counter`, its final state:
+    /// what passed [`Matcher::may`]. `true` on a hit.
     fn consider(&self, state: [u32; 8], counter: u32, matcher: &dyn Matcher, tails: bool, hits: &mut Vec<Hit>) -> bool {
         let version = (Kind::Contract.version() as u64) << 56;
         let head = version | (state[0] as u64) << 24 | (state[1] as u64) >> 8;
@@ -190,6 +190,13 @@ impl SaltWalker {
     }
 }
 
+/// [`Matcher::may`] of a contract id, from its hash's first and last words:
+/// no checksum yet.
+#[inline(always)]
+fn may(matcher: &dyn Matcher, first: u32, last: u32) -> bool {
+    matcher.may(first, Some(last & 0x3fff))
+}
+
 impl Walker for SaltWalker {
     fn batch(&mut self, matcher: &dyn Matcher, hits: &mut Vec<Hit>) -> u64 {
         let counter_at = self.salt_at + 28;
@@ -198,18 +205,23 @@ impl Walker for SaltWalker {
         let mut done = 0;
         while done < self.batch {
             if let Some(plan) = &self.plan {
-                let lanes = plan.run(self.counter);
-                for (lane, state) in lanes.into_iter().enumerate() {
-                    let counter = self.counter.wrapping_add(lane as u32);
-                    reseed |= self.consider(state, counter, matcher, tails, hits);
+                let states = plan.run(self.counter);
+                let (first, last) = (states.word(0), states.word(7));
+                for lane in 0..LANES {
+                    if may(matcher, first[lane], last[lane]) {
+                        let counter = self.counter.wrapping_add(lane as u32);
+                        reseed |= self.consider(states.lane(lane), counter, matcher, tails, hits);
+                    }
                 }
-                self.counter = self.counter.wrapping_add(4);
-                done += 4;
+                self.counter = self.counter.wrapping_add(LANES as u32);
+                done += LANES;
             } else {
                 self.block[counter_at..counter_at + 4].copy_from_slice(&self.counter.to_be_bytes());
                 let mut state = self.midstate;
                 compress256(&mut state, core::slice::from_ref(&self.block));
-                reseed |= self.consider(state, self.counter, matcher, tails, hits);
+                if may(matcher, state[0], state[7]) {
+                    reseed |= self.consider(state, self.counter, matcher, tails, hits);
+                }
                 self.counter = self.counter.wrapping_add(1);
                 done += 1;
             }
@@ -265,8 +277,8 @@ mod tests {
                 };
                 let mut walker = SaltWalker::with_lanes(network_id(TESTNET), deployer, 4096, lanes);
                 let mut hits = Vec::new();
-                // Enough hits that each of the four lanes shows up.
-                while hits.len() < 24 {
+                // Enough hits that each lane shows up.
+                while hits.len() < 48 {
                     walker.batch(&target, &mut hits);
                 }
                 for hit in &hits {

@@ -23,7 +23,7 @@ use vanity::grind::{Hit, Matcher, Secret, Target};
 use vanity::layout::{Kind, Pattern};
 use vanity::quote::quote;
 use vanity::site::{self, Network};
-use vanity::words::{Grade, Tier};
+use vanity::words::{Grade, Tier, WordIndex};
 use vanity_fast::FastWalker;
 
 /// Keys per second of a laptop browser on the shipped build (docs/browser.md).
@@ -191,11 +191,17 @@ fn grind(
         ),
     };
     // Listed words still price the finds, but only the hunt's are reported.
+    let words = WordIndex::new(
+        kind,
+        site::words(),
+        site::MIN_LEN,
+        kind == Kind::Contract,
+        [u32::MAX; 3],
+    );
     let target: Arc<dyn Matcher> = Arc::new(Target {
-        words: Some(site::index(kind)),
+        words: Some(words),
         hunts: vec![(1, pattern)],
         scope: deployer.map(|d| (d, network.id)),
-        bars: [u32::MAX; 3],
         ..Default::default()
     });
     let found = Arc::new(AtomicUsize::new(0));

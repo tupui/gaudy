@@ -12,15 +12,15 @@ GAUDY sells vanity Stellar addresses as a live drop. The site is static: the vis
 - `crates/vanity`: the core. No I/O, no clock, no threads (`crates/vanity/clippy.toml`): it runs the same in the browser's workers and in the CLI.
   - `site`: the compiled config.
   - `layout`: strkey bits, patterns, and the head and tail keys the kernels filter on.
-  - `words`: the word index, with a `Grade` per word: a `Tier` (plain, cool, legendary) or denied.
-  - `grind`: the `Matcher`/`Walker` traits, `Target` (words plus hunts, and `appraise`, which prices an address), and `verify`, which re-derives every hit the slow way before it leaves.
+  - `words`: the word index, with a `Grade` per word: a `Tier` (plain, cool, legendary) or denied. Its maps hold every word, for prices; its filters only those long enough to show in the feed.
+  - `grind`: the `Matcher`/`Walker` traits (a kernel asks `may` on a payload's first 32 and last 14 bits, and finishes only what passes; nothing downstream sees what a filter drops), `Target` (words plus hunts, and `appraise`, which prices an address), and `verify`, which re-derives every hit the slow way before it leaves.
   - `pricing`: the one place a price is computed. `quote`: where a typed word can go and what each placement costs, through `appraise`, so a quote and a find agree.
   - `engine`: a worker's grinder. Its finds sit behind handles; it sells them from its own data (price, `PAY_TO`, network) and only checks the price the page showed.
   - `xdr`, `sale`: raw XDR for exactly the shapes the module writes and reads, and the sale transactions. The tests check them byte for byte against the same transactions built with `stellar-xdr` (`handover.rs`, test-only), which never ships.
   - `escrow`, `gate`: a `C` salt sealed with its payment transaction, released once that payment succeeds.
   - `amount`, `vat`, `rate`, `receipt`: XLM text, the VAT inside a price, the XLM/EUR rate (Reflector or Kraken) and a receipt's numbers.
   - `g_ref`: the reference `G` kernel on dalek's public API, the oracle of `crates/fast`. `contract`: contract ids and the salt kernel; `contract/lanes`, four SHA-256 second blocks at once (SIMD128 in the browser), starting at the counter's word. `key`: `VanityKey`, a walked scalar that signs through `ed25519_dalek::hazmat::raw_sign` only after checking `scalar·B`.
-- `crates/fast`: the fast `G` kernel, a batched affine walk on fiat-crypto field ops: `y` only, `P + T` and `P - T` over one shared denominator, both signs of `x` from one `y`, four lanes (`quad`) per step. 64-bit limbs natively; with `field32`, the WebAssembly build, 32-bit limbs whose products SIMD128 forms two lanes at a time.
+- `crates/fast`: the fast `G` kernel, a batched affine walk on fiat-crypto field ops: `y` only, `P + T` and `P - T` over one shared denominator, both signs of `x` from one `y`, four lanes (`quad`) per step; a key whose first 32 bits fail the filter costs 40 of its last product's 100 limb products. 64-bit limbs natively; with `field32`, the WebAssembly build, 32-bit limbs whose products SIMD128 forms two lanes at a time.
 - `crates/web`: the browser module, wasm-bindgen wrappers over the core. Its exports are the attack surface: none returns a key, and a salt only from `releaseContract`.
 - `crates/cli`: `gaudy`, the operator's command line: `grind`, `quote`, `rates`, and `ledger` (the books, `docs/bookkeeping.md`).
 - `ledger/`: the mainnet books, written by `gaudy ledger sync` and committed and pushed by its 6-hourly job (`scripts/launchd/`). Sales are never edited: `void` takes one out of the totals.
@@ -77,7 +77,7 @@ make e2e         # the page end to end on testnet, in a browser
 make probe       # every RPC, Horizon and Kraken endpoint, CORS and each method, before a deploy
 make bench       # native kernel throughput
 make bench-web   # the browser bench, for phones too
-make wasm-check  # every kernel hit of a few short hunts re-derived inside the SIMD128 module, in V8 and JavaScriptCore
+make wasm-check  # inside the SIMD128 module, in V8 and JavaScriptCore: every hit of a few hunts re-derived, and as many hits as the odds give
 make deploy-pages GAUDY_NETWORK=mainnet  # build and publish web/out on Radicle Pages (gaudy.dev); mainnet only
 make live        # whether gaudy.dev serves the pages branch
 bun web/dev.ts   # the page on http://localhost:8644/

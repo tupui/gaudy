@@ -75,9 +75,10 @@ pub fn words() -> impl Iterator<Item = (&'static str, Grade)> {
 }
 
 /// The index of every listed word for addresses of `kind`. `C` also indexes
-/// suffixes, which the salt kernel filters cheaply.
+/// suffixes, which the salt kernel filters cheaply. Its words show in the
+/// feed from [`FEED`]'s bars.
 pub fn index(kind: Kind) -> WordIndex {
-    WordIndex::new(kind, words(), MIN_LEN, kind == Kind::Contract)
+    WordIndex::new(kind, words(), MIN_LEN, kind == Kind::Contract, FEED.bars)
 }
 
 /// Whether `text` holds a denied word anywhere: such a pattern is never hunted.

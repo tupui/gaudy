@@ -606,7 +606,13 @@ impl Bench {
             "none" => None,
             "words" => {
                 let listed = site::words().filter(|(_, grade)| *grade != Grade::Word(Tier::Plain));
-                Some(WordIndex::new(kind, listed, site::MIN_LEN, kind == Kind::Contract))
+                Some(WordIndex::new(
+                    kind,
+                    listed,
+                    site::MIN_LEN,
+                    kind == Kind::Contract,
+                    site::FEED.bars,
+                ))
             }
             "full" => Some(site::index(kind)),
             other => return Err(input(format!("unknown index {other}"))),
@@ -641,10 +647,11 @@ impl Bench {
 
 /// The kernels' arithmetic in this very build: `batches` batches of
 /// `kernel` (`fast` or `salt`) hunting `pattern`, every hit re-derived the
-/// slow way. Returns `[hits, failed]`.
+/// slow way. Returns `[tried, hits, failed]`: a kernel that misses keys
+/// shows in its hits, which the odds give.
 #[cfg(feature = "bench")]
 #[wasm_bindgen(js_name = checkKernel)]
-pub fn check_kernel(kernel: &str, prefix: &str, suffix: &str, batches: u32) -> Result<Vec<u32>, JsValue> {
+pub fn check_kernel(kernel: &str, prefix: &str, suffix: &str, batches: u32) -> Result<Vec<f64>, JsValue> {
     let (kind, mut walker): (Kind, Box<dyn Walker>) = match kernel {
         "fast" => (Kind::Account, Box::new(FastWalker::new(vanity_fast::HALF_BATCH))),
         "salt" => {
@@ -661,17 +668,16 @@ pub fn check_kernel(kernel: &str, prefix: &str, suffix: &str, batches: u32) -> R
         hunts: vec![(1, pattern)],
         ..Default::default()
     };
-    let (mut hits, mut failed) = (Vec::new(), 0);
-    let mut total = 0;
+    let (mut hits, mut tried, mut total, mut failed) = (Vec::new(), 0, 0, 0);
     for _ in 0..batches {
-        walker.batch(&target, &mut hits);
-        total += hits.len() as u32;
+        tried += walker.batch(&target, &mut hits);
+        total += hits.len();
         failed += hits
             .drain(..)
             .filter(|hit| !vanity::grind::verify(hit, &target))
-            .count() as u32;
+            .count();
     }
-    Ok(vec![total, failed])
+    Ok(vec![tried as f64, total as f64, failed as f64])
 }
 
 /// How this module was built: the field limbs, and `+simd` with SIMD128.

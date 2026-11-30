@@ -163,6 +163,38 @@ pub fn head(kind: Kind, payload: &[u8; 32]) -> u64 {
     u64::from_be_bytes(bytes)
 }
 
+/// The bits of [`head`] that the payload's first 32 bits fill.
+pub const FRONT: u64 = u64::MAX << 24;
+
+/// [`head`] from the payload's first 32 bits alone, zero past [`FRONT`]. It
+/// leaves the version byte out: of its bits, filters only read the last
+/// three, in character 1, and they are zero for both kinds.
+#[inline(always)]
+pub const fn front(first: u32) -> u64 {
+    (first as u64) << 24
+}
+
+/// The payload's last 14 bits: characters 50 and 51, and the four bits of
+/// character 52 that come before the checksum. What a word or a hunt of five
+/// letters or more at the end can be told by without the checksum.
+#[inline(always)]
+pub fn end(payload: &[u8; 32]) -> u32 {
+    u32::from(payload[30] & 0x3f) << 8 | u32::from(payload[31])
+}
+
+/// [`end`]'s bits for a suffix character, `k` characters from the last, as
+/// `(mask, value)`: none for the last three, which are checksum alone, nor
+/// past the sixth.
+pub(crate) fn end_bits(k: usize, ch: u8) -> (u32, u32) {
+    let value = u32::from(index(ch).expect("alphabet"));
+    match k {
+        3 => (0xf, value >> 1),
+        4 => (0x1f << 4, value << 4),
+        5 => (0x1f << 9, value << 9),
+        _ => (0, 0),
+    }
+}
+
 /// The last four characters of the address as a 20-bit key, five bits per
 /// character, the first of them highest: the key [`crate::words`] builds from
 /// a word's last four letters. It needs the whole payload and its checksum.
@@ -227,6 +259,8 @@ pub struct Pattern {
     head_value: u64,
     tail_mask: u32,
     tail_value: u32,
+    end_mask: u32,
+    end_value: u32,
     bits: u32,
 }
 
@@ -278,6 +312,13 @@ impl Pattern {
                 tail_value |= u32::from(index(ch).expect("checked")) << (5 * k);
             }
         }
+        let (end_mask, end_value) = suffix
+            .iter()
+            .rev()
+            .enumerate()
+            .filter(|(_, ch)| **ch != ANY)
+            .map(|(k, &ch)| end_bits(k, ch))
+            .fold((0, 0), |(m, v), (mask, value)| (m | mask, v | value));
         Ok(Self {
             kind,
             prefix,
@@ -286,6 +327,8 @@ impl Pattern {
             head_value,
             tail_mask,
             tail_value,
+            end_mask,
+            end_value,
             bits,
         })
     }
@@ -313,6 +356,18 @@ impl Pattern {
     #[inline(always)]
     pub fn head(&self, head: u64) -> bool {
         head & self.head_mask == self.head_value
+    }
+
+    /// [`Pattern::head`] on [`front`]: the characters past it are not read.
+    #[inline(always)]
+    pub fn front(&self, front: u64) -> bool {
+        (front ^ self.head_value) & self.head_mask & FRONT == 0
+    }
+
+    /// `false` means no address whose payload ends so ([`end`]) can match.
+    #[inline(always)]
+    pub fn end(&self, end: u32) -> bool {
+        end & self.end_mask == self.end_value
     }
 
     /// `false` means no address with this tail ([`tail`]) can match.

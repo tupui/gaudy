@@ -10,6 +10,10 @@
 //! elements as is; without SIMD128 the vectors are plain arrays, which is
 //! how the native tests check it (`make test` runs the kernel's tests with
 //! `field32`; `make wasm-check` checks the SIMD128 build).
+//!
+//! [`low32`] is the part of a product a filter reads. It takes the product
+//! as reduced below `p`, which fails only for a value below 19 that stands
+//! as itself plus `p`: the identity's `y = 1`, and no key a walk can sell.
 
 pub use imp::*;
 
@@ -66,6 +70,29 @@ mod imp {
     #[inline(always)]
     pub fn mul(a: &QuadLoose, b: &QuadLoose) -> Quad {
         Quad(lanes!(i => field::mul(&a.0[i], &b.0[i])))
+    }
+
+    /// The low 32 bits of each lane's `a·b`, canonical, from 15 of its 25
+    /// limb products: column 0, whose low 32 bits are enough, and columns 3
+    /// and 4, for what comes back into it from the top. The carry column 2
+    /// leaves out changes that once in about 2^42.
+    #[inline(always)]
+    pub fn low32(a: &QuadLoose, b: &QuadLoose) -> [u32; 4] {
+        lanes!(i => {
+            let (f, g) = (&a.0[i].0, &b.0[i].0);
+            let wide = |x: u64, y: u64| x as u128 * y as u128;
+            let h0 = f[0].wrapping_mul(g[0]).wrapping_add(
+                f[1].wrapping_mul(g[4])
+                    .wrapping_add(f[2].wrapping_mul(g[3]))
+                    .wrapping_add(f[3].wrapping_mul(g[2]))
+                    .wrapping_add(f[4].wrapping_mul(g[1]))
+                    .wrapping_mul(19),
+            );
+            let h3 = wide(f[0], g[3]) + wide(f[1], g[2]) + wide(f[2], g[1]) + wide(f[3], g[0]) + wide(f[4], 19 * g[4]);
+            let h4 = wide(f[0], g[4]) + wide(f[1], g[3]) + wide(f[2], g[2]) + wide(f[3], g[1]) + wide(f[4], g[0]);
+            let top = ((h4 + (h3 >> 51)) >> 51) as u64;
+            h0.wrapping_add(top.wrapping_mul(19)) as u32
+        })
     }
 
     #[inline(always)]
@@ -170,6 +197,42 @@ mod imp {
             ($($k:literal)*) => { [$( V::pack(lo[$k], hi[$k]) ),*] };
         }
         Quad(pack!(0 1 2 3 4 5 6 7 8 9))
+    }
+
+    /// The low 32 bits of each lane's `a·b`, canonical, from 40 of its 100
+    /// limb products: columns 0 and 1, whose low bits are enough and which
+    /// four lanes multiply at once, and columns 8 and 9, for what comes back
+    /// into column 0 from the top. The carry column 7 leaves out changes that
+    /// once in about 2^18: such a key is missed. Out of line, as [`mul`].
+    #[inline(never)]
+    pub fn low32(a: &QuadLoose, b: &QuadLoose) -> [u32; 4] {
+        let (f, g) = (a.0, b.0);
+        let nineteen = V::splat(19);
+        let (mut h0, mut h1) = (V::splat(0), V::splat(0));
+        let mut lo = [W::ZERO; 2];
+        let mut hi = [W::ZERO; 2];
+        macro_rules! terms {
+            ($($i:literal)*) => {$( terms!(@row $i; 0 1 2 3 4 5 6 7 8 9); )*};
+            (@row $i:literal; $($j:literal)*) => {$({
+                let k = ($i + $j) % 10;
+                if !(2..=7).contains(&k) {
+                    let fi = if $i % 2 == 1 && $j % 2 == 1 { f[$i].shl(1) } else { f[$i] };
+                    let gj = if $i + $j < 10 { g[$j] } else { g[$j].mul(nineteen) };
+                    match k {
+                        0 => h0 = h0.add(fi.mul(gj)),
+                        1 => h1 = h1.add(fi.mul(gj)),
+                        _ => {
+                            lo[k % 2] = lo[k % 2].add(W::mul_low(fi, gj));
+                            hi[k % 2] = hi[k % 2].add(W::mul_high(fi, gj));
+                        }
+                    }
+                }
+            })*};
+        }
+        terms!(0 1 2 3 4 5 6 7 8 9);
+        let top = |h: [W; 2]| h[1].add(h[0].shr(26)).shr(25);
+        let top = V::pack(top(lo), top(hi));
+        h0.add(top.mul(nineteen)).add(h1.shl(26)).to_array()
     }
 
     /// Limbs 0 to 9 carried into the next, 9 back into 0 times 19, and 0

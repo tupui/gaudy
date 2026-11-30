@@ -4,8 +4,11 @@
 //! A–D), at character 1 (`GDEGEN…`), at character 2 (`GAMOON…`) or at the
 //! end. The kernels only ask [`WordIndex::head`], a probe of two 2²⁰-bit
 //! bitmaps of the first four characters at 1 and 2, or for suffix words
-//! [`WordIndex::tail`], a bitmap of the last four. [`WordIndex::find`] runs on
-//! the few candidates that pass.
+//! [`WordIndex::end`] and then [`WordIndex::tail`], bitmaps of the payload's
+//! last 14 bits and of the last four characters. The bitmaps only hold
+//! words long enough for their tier to show in the feed
+//! ([`WordIndex::shows`]): a shorter one prices a find but never makes one.
+//! [`WordIndex::find`] runs on the few candidates that pass, and sees every word.
 //!
 //! Every listed word has a [`Grade`]: a [`Tier`] to price it by, or denied.
 //! A denied word is never sold, hunted or shown, whatever else the address
@@ -13,7 +16,7 @@
 
 use std::collections::HashMap;
 
-use crate::layout::{ALPHABET, ANY, Kind, LEN, Pattern, key4};
+use crate::layout::{self, ALPHABET, ANY, Kind, LEN, Pattern, key4};
 
 /// How much a listed word is worth, lowest first.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -68,17 +71,22 @@ pub struct WordIndex {
     heads: [Vec<u64>; 2],
     at: [HashMap<Vec<u8>, Entry>; 2],
     tails: Vec<u64>,
+    ends: Vec<u64>,
     suffix: HashMap<Vec<u8>, (String, Grade)>,
     /// Every listed word, for hunts ([`WordIndex::grade_of`]).
     listed: HashMap<Vec<u8>, Grade>,
     max_len: usize,
     use_suffix: bool,
+    /// The fewest letters a word of each tier needs to show, by [`Tier`] order.
+    bars: [u32; 3],
 }
 
+/// Bits of a four-character key, and of [`layout::end`].
 const KEY_BITS: usize = 20;
+const END_BITS: usize = 14;
 
-fn bitmap() -> Vec<u64> {
-    vec![0; (1 << KEY_BITS) / 64]
+fn bitmap(bits: usize) -> Vec<u64> {
+    vec![0; (1 << bits) / 64]
 }
 
 fn set(bitmap: &mut [u64], key: u32) {
@@ -95,21 +103,25 @@ impl WordIndex {
     /// `use_suffix` also looks at the end, which the salt kernel and the fast
     /// `G` kernel filter with [`WordIndex::tail`]; the reference `G` kernel
     /// has no tail before encoding and checks every candidate in full. The
-    /// site indexes suffixes for `C` only ([`crate::site::index`]).
+    /// site indexes suffixes for `C` only ([`crate::site::index`]). `bars`
+    /// are the fewest letters a word of each tier needs to show.
     pub fn new<'a>(
         kind: Kind,
         words: impl IntoIterator<Item = (&'a str, Grade)>,
         min_len: usize,
         use_suffix: bool,
+        bars: [u32; 3],
     ) -> Self {
         let mut index = Self {
-            heads: [bitmap(), bitmap()],
+            heads: [bitmap(KEY_BITS), bitmap(KEY_BITS)],
             at: [HashMap::new(), HashMap::new()],
-            tails: bitmap(),
+            tails: bitmap(KEY_BITS),
+            ends: bitmap(END_BITS),
             suffix: HashMap::new(),
             listed: HashMap::new(),
             max_len: 0,
             use_suffix,
+            bars,
         };
         let min_len = min_len.max(4);
         for (word, grade) in words {
@@ -128,7 +140,9 @@ impl WordIndex {
             }
             index.add(1, w, 2, &word, 5 * w.len() as u32, grade);
             if use_suffix {
-                set(&mut index.tails, key4(&w[w.len() - 4..]).expect("alphabet"));
+                if index.can_show(5 * w.len() as u32, grade) {
+                    index.add_end(w);
+                }
                 match index.suffix.get(w) {
                     Some((_, old)) if old.rank() >= grade.rank() => {}
                     _ => {
@@ -147,8 +161,34 @@ impl WordIndex {
         index
     }
 
+    /// Whether the feed shows a word of `tier` of that many letters.
+    pub fn shows(&self, letters: u32, tier: Tier) -> bool {
+        letters >= self.bars[tier as usize]
+    }
+
+    fn can_show(&self, bits: u32, grade: Grade) -> bool {
+        matches!(grade, Grade::Word(tier) if self.shows(layout::letters(bits), tier))
+    }
+
+    /// `w` at the end, in both bitmaps. A word of four or five letters says
+    /// nothing about the characters before it, so every value of them passes.
+    fn add_end(&mut self, w: &[u8]) {
+        set(&mut self.tails, key4(&w[w.len() - 4..]).expect("alphabet"));
+        let (mask, value) = w
+            .iter()
+            .rev()
+            .enumerate()
+            .map(|(k, &ch)| layout::end_bits(k, ch))
+            .fold((0, 0), |(m, v), (mask, bits)| (m | mask, v | bits));
+        for end in (0..1u32 << END_BITS).filter(|end| end & mask == value) {
+            set(&mut self.ends, end);
+        }
+    }
+
     fn add(&mut self, slot: usize, text: &[u8], start: usize, word: &str, bits: u32, grade: Grade) {
-        set(&mut self.heads[slot], key4(text).expect("alphabet"));
+        if self.can_show(bits, grade) {
+            set(&mut self.heads[slot], key4(text).expect("alphabet"));
+        }
         match self.at[slot].get(text) {
             Some(old) if (old.grade.rank(), old.bits) >= (grade.rank(), bits) => {}
             _ => {
@@ -168,14 +208,22 @@ impl WordIndex {
         self.use_suffix
     }
 
-    /// `false` means no word can start an address with this head.
+    /// `false` means no word that shows can start an address with this head,
+    /// which [`layout::front`] is enough for.
     #[inline(always)]
     pub fn head(&self, head: u64) -> bool {
         get(&self.heads[0], ((head >> 39) & 0xF_FFFF) as u32) || get(&self.heads[1], ((head >> 34) & 0xF_FFFF) as u32)
     }
 
-    /// `false` means no suffix word can end an address with this tail
-    /// ([`crate::layout::tail`]).
+    /// `false` means no suffix word that shows can end an address whose
+    /// payload ends so ([`layout::end`]).
+    #[inline(always)]
+    pub fn end(&self, end: u32) -> bool {
+        self.use_suffix && get(&self.ends, end)
+    }
+
+    /// `false` means no suffix word that shows can end an address with this
+    /// tail ([`layout::tail`]).
     #[inline(always)]
     pub fn tail(&self, tail: u32) -> bool {
         self.use_suffix && get(&self.tails, tail)
@@ -238,9 +286,13 @@ impl WordIndex {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::grind::{Matcher, Target};
     use crate::layout::{encode, head};
+    use crate::site;
 
     const COOL: Grade = Grade::Word(Tier::Cool);
+    /// Bars every indexed word clears.
+    const ALL: [u32; 3] = [4; 3];
 
     fn cool<'a>(words: &[&'a str]) -> Vec<(&'a str, Grade)> {
         words.iter().map(|w| (*w, COOL)).collect()
@@ -254,7 +306,7 @@ mod tests {
 
     #[test]
     fn finds_words_at_each_offset() {
-        let index = WordIndex::new(Kind::Account, cool(&["galaxy", "degen", "moon", "pump"]), 4, true);
+        let index = WordIndex::new(Kind::Account, cool(&["galaxy", "degen", "moon", "pump"]), 4, true, ALL);
         let a = with_text(Kind::Account, 0, "GALAXY");
         let found = index.find(&a);
         assert!(found.iter().any(|s| s.word == "GALAXY" && (s.start, s.len) == (0, 6)));
@@ -274,7 +326,7 @@ mod tests {
             ("elon", Grade::Denied),
             ("moon", COOL),
         ];
-        let index = WordIndex::new(Kind::Account, words, 4, false);
+        let index = WordIndex::new(Kind::Account, words, 4, false, ALL);
         let found = index.find(&with_text(Kind::Account, 2, "ELON"));
         assert!(found.iter().all(|s| s.grade == Grade::Denied));
     }
@@ -301,7 +353,7 @@ mod tests {
     #[test]
     fn filters_never_miss_a_word() {
         let words = ["moon", "abba", "galaxy", "dead", "pump", "zzzz", "cobra"];
-        let index = WordIndex::new(Kind::Account, cool(&words), 4, false);
+        let index = WordIndex::new(Kind::Account, cool(&words), 4, false, ALL);
         let cases = [
             (0, "GALAXY"),
             (1, "ABBA"),
@@ -323,10 +375,73 @@ mod tests {
         }
         // Suffixes: an address ending in a word has that word's tail key
         // (layout tests that `tail` keys the last four characters).
-        let index = WordIndex::new(Kind::Contract, cool(&["pump", "moonbag"]), 4, true);
+        let index = WordIndex::new(Kind::Contract, cool(&["pump", "moonbag"]), 4, true, ALL);
         for word in [&b"PUMP"[..], b"NBAG"] {
             assert!(index.tail(key4(word).unwrap()));
         }
         assert!(!index.tail(key4(b"PUMA").unwrap()));
+    }
+
+    /// Nothing after a filter sees what it drops, so for every listed word,
+    /// at every placement, under the site's own bars: if the feed shows it
+    /// there, each filter a kernel asks passes it, whatever surrounds it.
+    #[test]
+    fn filters_pass_every_word_the_feed_shows() {
+        for kind in [Kind::Account, Kind::Contract] {
+            let target = Target {
+                words: Some(WordIndex::new(
+                    kind,
+                    site::words(),
+                    site::MIN_LEN,
+                    true,
+                    site::FEED.bars,
+                )),
+                ..Default::default()
+            };
+            let index = target.words.as_ref().unwrap();
+            let (mut starts, mut ends) = (0, 0);
+            for (word, grade) in site::words() {
+                let w = word.to_ascii_uppercase();
+                let Grade::Word(tier) = grade else { continue };
+                if w.len() < site::MIN_LEN || w.len() > 20 || !w.bytes().all(|c| ALPHABET.contains(&c)) {
+                    continue;
+                }
+                for noise in [0x00, 0xff] {
+                    for at in 0..=2 {
+                        let fits = match at {
+                            0 => w.as_bytes()[0] == kind.letter() && matches!(w.as_bytes()[1], b'A'..=b'D'),
+                            1 => matches!(w.as_bytes()[0], b'A'..=b'D'),
+                            _ => true,
+                        };
+                        if !fits {
+                            continue;
+                        }
+                        let payload = payload_with(kind, at, &w, noise);
+                        let Some(found) = target.check(&encode(kind, &payload)) else {
+                            continue;
+                        };
+                        let first = u32::from_be_bytes(payload[..4].try_into().unwrap());
+                        assert!(target.may(first, Some(layout::end(&payload))), "{found:?}");
+                        assert!(
+                            target.want(head(kind, &payload), Some(layout::tail(kind, &payload))),
+                            "{found:?}"
+                        );
+                        starts += 1;
+                    }
+                    // The checksum cannot be laid out: the payload's part of
+                    // the word and its last four letters, each to its filter.
+                    if index.shows(w.len() as u32, tier) {
+                        let payload = payload_with(kind, LEN - w.len(), &w[..w.len() - 3], noise);
+                        assert!(target.may(0, Some(layout::end(&payload))), "{w} at the end");
+                        assert!(
+                            index.tail(key4(&w.as_bytes()[w.len() - 4..]).unwrap()),
+                            "{w} at the end"
+                        );
+                        ends += 1;
+                    }
+                }
+            }
+            assert!(starts > 1000 && ends > 1000, "{starts} and {ends} placements");
+        }
     }
 }

@@ -130,7 +130,7 @@ mod tests {
     fn listing(words: &[(&str, Tier)]) -> Target {
         let words = words.iter().map(|(w, t)| (*w, Grade::Word(*t)));
         Target {
-            words: Some(WordIndex::new(Kind::Account, words, 4, false)),
+            words: Some(WordIndex::new(Kind::Account, words, 4, false, site::FEED.bars)),
             ..Default::default()
         }
     }
@@ -204,7 +204,7 @@ mod tests {
         let mut words: Vec<(&str, Grade)> = vec![("MOON", Grade::Word(Tier::Legendary))];
         words.extend(site::DENY.lines().map(|w| (w, Grade::Denied)));
         let hunting = Target {
-            words: Some(WordIndex::new(Kind::Account, words, 4, false)),
+            words: Some(WordIndex::new(Kind::Account, words, 4, false, site::FEED.bars)),
             hunts: vec![(1, Pattern::new(Kind::Account, "GB", "").unwrap())],
             ..Default::default()
         };

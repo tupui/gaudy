@@ -47,9 +47,10 @@ wasm-bench:
 			$$(gzip -9c web/bench/pkg/$$b/gaudy_bg.wasm | wc -c); \
 	done
 
-# The kernels' arithmetic as the browser runs it: every hit of a few short
-# hunts re-derived the slow way inside the field32+simd bench module, in V8
-# (Node) and JavaScriptCore (Bun). The native tests run these lanes on arrays.
+# The kernels' arithmetic as the browser runs it, inside the field32+simd
+# bench module, in V8 (Node) and JavaScriptCore (Bun): every hit of a few
+# short hunts re-derived the slow way, and as many hits as the odds give. The
+# native tests run these lanes on arrays.
 wasm-check: wasm-bench
 	node web/bench/check.js
 	bun web/bench/check.js

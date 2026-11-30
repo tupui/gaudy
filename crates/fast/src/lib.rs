@@ -226,7 +226,7 @@ impl FastWalker {
     /// the walk; none if the batch was lost. For tests.
     pub fn ys_of_next_batch(&mut self) -> Vec<(Scalar, [u8; 32])> {
         let s0 = self.scalar;
-        let Some(next) = self.run(|_| 1) else {
+        let Some(next) = self.run::<false>(|_| true, |_| 1) else {
             self.reseed();
             return Vec::new();
         };
@@ -240,10 +240,15 @@ impl FastWalker {
 
     /// One batch. `want` sees the canonical `y` bytes of each candidate and
     /// says which signs of `x` are worth a full check; the candidates it
-    /// picks land in `passed`. Returns the next center, or `None` if the
-    /// batch is lost.
+    /// picks land in `passed`. With `FRONT`, it only sees those whose first
+    /// 32 bits pass `may`, and only they cost a whole last product. Returns
+    /// the next center, or `None` if the batch is lost.
     #[inline(always)]
-    fn run(&mut self, mut want: impl FnMut(&[u8; 32]) -> u8) -> Option<Center> {
+    fn run<const FRONT: bool>(
+        &mut self,
+        may: impl Fn(u32) -> bool,
+        mut want: impl FnMut(&[u8; 32]) -> u8,
+    ) -> Option<Center> {
         let m = self.half / 4;
         let Center { x: x0, y: y0, inv_k } = self.center;
         let kappa = field::mul_t(&one_plus_dy2(&y0, &self.d), &inv_k);
@@ -317,12 +322,22 @@ impl FastWalker {
             let inv_den = quad::relax(&inv_den);
             let alpha = quad::mul(&ay, &quad::relax(&step.y));
             let beta = quad::mul(&aw, &quad::relax(&step.w));
-            let plus = quad::mul(&quad::add(&alpha, &beta), &inv_den).lanes();
-            let minus = quad::mul(&quad::sub(&alpha, &beta), &inv_den).lanes();
+            let (plus, minus) = (quad::add(&alpha, &beta), quad::sub(&alpha, &beta));
+            let mut seen = [[true; 4]; 2];
+            if FRONT {
+                seen = [&plus, &minus].map(|num| quad::low32(num, &inv_den).map(|low| may(first(low))));
+                if seen == [[false; 4]; 2] {
+                    continue;
+                }
+            }
+            let ys = [&plus, &minus].map(|num| quad::mul(num, &inv_den).lanes());
             for lane in 0..4 {
                 let j = (4 * q + lane + 1) as i64;
-                for (y, offset) in [(&plus[lane], j), (&minus[lane], -j)] {
-                    let yb = field::to_bytes(y);
+                for (side, offset) in [j, -j].into_iter().enumerate() {
+                    if !seen[side][lane] {
+                        continue;
+                    }
+                    let yb = field::to_bytes(&ys[side][lane]);
                     let w = want(&yb);
                     if w != 0 {
                         self.passed.push((offset, yb, w));
@@ -368,6 +383,13 @@ fn on_curve(x: &Tight, y: &Tight, d: &Tight) -> bool {
     field::eq(&lhs, &rhs)
 }
 
+/// The first 32 bits of a payload, as a filter reads them, from the low 32 of
+/// its `y`, which a payload holds little-endian.
+#[inline(always)]
+fn first(low: u32) -> u32 {
+    low.swap_bytes()
+}
+
 /// Which signs of `x` a candidate is worth checking under: bit 0 even, bit 1
 /// odd. Without suffixes the sign changes nothing the matcher reads, so the
 /// even one stands for both.
@@ -400,7 +422,13 @@ impl Walker for FastWalker {
         let s0 = self.scalar;
         let before = hits.len();
         let tails = matcher.tails();
-        let Some(next) = self.run(|y| wanted(matcher, tails, y)) else {
+        // A suffix needs the whole y, for its checksum.
+        let next = if tails {
+            self.run::<false>(|_| true, |y| wanted(matcher, true, y))
+        } else {
+            self.run::<true>(|first| matcher.may(first, None), |y| wanted(matcher, false, y))
+        };
+        let Some(next) = next else {
             self.reseed();
             return 0;
         };
@@ -526,6 +554,33 @@ mod tests {
         let keys = walker.ys_of_next_batch();
         assert_eq!(keys.len(), 17);
         assert!(keys.iter().all(|(scalar, y)| *y == y_of(scalar)));
+    }
+
+    /// The candidates the front filter lets through are exactly those whose
+    /// `y` it would have passed. From fixed scalars, so that the one key in
+    /// 2^18 the 32-bit limbs miss cannot fail it now and then.
+    #[test]
+    fn the_front_sees_every_key() {
+        let may = |first: u32| first < 1 << 29;
+        for start in [1u64 << 40, 0x9e37_79b9_7f4a_7c15] {
+            let [mut whole, mut front] = [0; 2].map(|_| FastWalker::starting_at(Scalar::from(start), 256));
+            for _ in 0..40 {
+                let mut expected = Vec::new();
+                for (scalar, y) in whole.ys_of_next_batch() {
+                    if may(u32::from_be_bytes(y[..4].try_into().unwrap())) {
+                        expected.push((scalar, y));
+                    }
+                }
+                let s0 = front.scalar;
+                front.center = front.run::<true>(may, |_| 1).expect("no identity here");
+                front.scalar += Scalar::from(front.batch_len() as u64);
+                let mut seen: Vec<_> = front.passed.drain(..).collect();
+                // The center is tried whole, whatever its first bits.
+                seen.retain(|(_, y, _)| may(u32::from_be_bytes(y[..4].try_into().unwrap())));
+                let seen: Vec<_> = seen.iter().map(|(at, y, _)| (offset_scalar(&s0, *at), *y)).collect();
+                assert_eq!(seen, expected);
+            }
+        }
     }
 
     #[test]
