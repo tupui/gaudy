@@ -15,6 +15,7 @@ use sha2::{Digest, Sha256, block_api::compress256};
 
 use crate::grind::{Hit, Matcher, Secret, Walker};
 use crate::layout::{self, Kind};
+use crate::random;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Deployer {
@@ -142,7 +143,7 @@ impl SaltWalker {
 
     fn reseed(&mut self) {
         let counter_at = self.salt_at + 28;
-        getrandom::fill(&mut self.block[self.salt_at..counter_at]).expect("OS randomness");
+        random::fill(&mut self.block[self.salt_at..counter_at]).expect("OS randomness");
         self.block[counter_at..counter_at + 4].fill(0);
         self.counter = 0;
         self.plan = self

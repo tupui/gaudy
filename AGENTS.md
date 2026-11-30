@@ -19,7 +19,7 @@ GAUDY sells vanity Stellar addresses as a live drop. The site is static: the vis
   - `xdr`, `sale`: raw XDR for exactly the shapes the module writes and reads, and the sale transactions. The tests check them byte for byte against the same transactions built with `stellar-xdr` (`handover.rs`, test-only), which never ships.
   - `escrow`, `gate`: a `C` salt sealed with its payment transaction, released once that payment succeeds.
   - `amount`, `vat`, `rate`, `receipt`: XLM text, the VAT inside a price, the XLM/EUR rate (Reflector or Kraken) and a receipt's numbers.
-  - `g_ref`: the reference `G` kernel on dalek's public API, the oracle of `crates/fast`. `contract`: contract ids and the salt kernel; `contract/lanes`, four SHA-256 second blocks at once (SIMD128 in the browser), starting at the counter's word. `key`: `VanityKey`, a walked scalar that signs through `ed25519_dalek::hazmat::raw_sign` only after checking `scalar·B`.
+  - `g_ref`: the reference `G` kernel on dalek's public API, the oracle of `crates/fast`. `contract`: contract ids and the salt kernel; `contract/lanes`, four SHA-256 second blocks at once (SIMD128 in the browser), starting at the counter's word. `random`: the one source of randomness, which refuses a broken generator. `key`: `VanityKey`, a walked scalar that signs through `ed25519_dalek::hazmat::raw_sign` only after checking `scalar·B`.
 - `crates/fast`: the fast `G` kernel, a batched affine walk on fiat-crypto field ops: `y` only, `P + T` and `P - T` over one shared denominator, both signs of `x` from one `y`, four lanes (`quad`) per step; a key whose first 32 bits fail the filter costs 40 of its last product's 100 limb products. 64-bit limbs natively; with `field32`, the WebAssembly build, 32-bit limbs whose products SIMD128 forms two lanes at a time. `gpu`: the module's side of the GPU's kernel. It hands out jobs of public points, makes each key from its own scalar and the position the GPU answers with, and checks a GPU with a probe.
 - `crates/web`: the browser module, wasm-bindgen wrappers over the core. Its exports are the attack surface: none returns a key, and a salt only from `releaseContract`.
 - `crates/cli`: `gaudy`, the operator's command line: `grind`, `quote`, `rates`, and `ledger` (the books, `docs/bookkeeping.md`).
@@ -55,6 +55,7 @@ The feed shows one find per window (`window_ms`): the highest tier, then the pri
 - Tests check the product against its spec: end-to-end flows (`make smoke`, `make e2e`) and table-driven business rules (prices, gates, sales). No tests per helper, no property tests, no fuzzing.
 - Every price comes from `vanity::pricing` through `Target::appraise`; nothing else computes one.
 - No export of the module returns a key. A found key lives in its worker's memory, zeroized when the page forgets the find or the sale lands.
+- Randomness comes from `vanity::random` alone, which lint enforces: `crypto.getRandomValues`, no seed, no clock. A generator that fails or is plainly broken stops the module, with no fallback.
 - The GPU only ever adds to the WebAssembly workers, which grind without it: phones and tablets never use theirs, and one that is missing, fails its probe, errs or keeps stalling is left out. It gets public data only and answers with positions. `?grind=cpu` leaves it alone, `?grind=gpu` runs it by itself.
 - Every network call goes through `web/src/net/`: lazy, cached for the source's interval, single-flight, with backoff. Watching the feed makes none. A price on screen (a quote, a find, the card) reads the live rate, two RPC calls per 5-minute oracle step; a `G` card reads the ledger for the funding (cached 60 s); a purchase reads the wallet's account and the address's existence, then sends and asks until the network answers; a visit reads each `C` sale a closed tab left, once; a receipt makes one rate call; BOUGHT reads the wallet's payments from Horizon once, again after a sale.
 - Only a definitive answer from the chain settles a sale (`docs/sale.md`). A failed call says nothing about whether money moved: it never shows "nothing moved", and never deletes a `C` escrow. An escrow also goes once the buyer closes its salt's card.
@@ -78,7 +79,7 @@ make e2e         # the page end to end on testnet, in a browser; its GPU tests f
 make probe       # every RPC, Horizon and Kraken endpoint, CORS and each method, before a deploy
 make bench       # native kernel throughput
 make bench-web   # the browser bench, for phones too
-make wasm-check  # inside the SIMD128 module, in V8 and JavaScriptCore: every hit of a few hunts re-derived, and as many hits as the odds give
+make wasm-check  # inside the SIMD128 module, in V8 and JavaScriptCore: a broken random generator stops it, every hit of a few hunts re-derived, and as many hits as the odds give
 make deploy-pages GAUDY_NETWORK=mainnet  # build and publish web/out on Radicle Pages (gaudy.dev); mainnet only
 make live        # whether gaudy.dev serves the pages branch
 bun web/dev.ts   # the page on http://localhost:8644/

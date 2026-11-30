@@ -423,7 +423,8 @@ function startSkeleton() {
     if (state.paused) return;
     for (const a of rows) {
       let s = state.mode;
-      for (let i = 1; i < LEN; i++) s += ALPHABET[(Math.random() * 32) | 0];
+      // Never an address, if one is copied: a real one's second character is A–D.
+      for (let i = 1; i < LEN; i++) s += ALPHABET[i === 1 ? 4 + ((Math.random() * 28) | 0) : (Math.random() * 32) | 0];
       a.textContent = s;
     }
   };

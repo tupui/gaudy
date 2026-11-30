@@ -13,6 +13,7 @@ use thiserror::Error;
 use zeroize::Zeroize;
 
 use crate::layout::{self, Kind};
+use crate::random::{self, RandomError};
 
 #[derive(Debug, Error)]
 pub enum KeyError {
@@ -20,8 +21,8 @@ pub enum KeyError {
     Mismatch,
     #[error("signature check failed")]
     Signature,
-    #[error("no randomness: {0}")]
-    Random(getrandom::Error),
+    #[error(transparent)]
+    Random(RandomError),
 }
 
 /// Compressed public key of `scalar·B`.
@@ -32,7 +33,7 @@ pub fn public_of(scalar: &Scalar) -> [u8; 32] {
 /// A uniformly random scalar from the OS.
 pub fn random_scalar() -> Result<Scalar, KeyError> {
     let mut wide = [0u8; 64];
-    getrandom::fill(&mut wide).map_err(KeyError::Random)?;
+    random::fill(&mut wide).map_err(KeyError::Random)?;
     let scalar = Scalar::from_bytes_mod_order_wide(&wide);
     wide.zeroize();
     Ok(scalar)
@@ -48,7 +49,7 @@ impl VanityKey {
     /// A key for `scalar`, with a fresh secret nonce prefix.
     pub fn new(scalar: Scalar) -> Result<Self, KeyError> {
         let mut hash_prefix = [0u8; 32];
-        getrandom::fill(&mut hash_prefix).map_err(KeyError::Random)?;
+        random::fill(&mut hash_prefix).map_err(KeyError::Random)?;
         Ok(Self {
             scalar,
             hash_prefix,

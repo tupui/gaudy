@@ -9,7 +9,7 @@ It has not been audited.
 **The key is of no use after the sale.** After an account sale, the vanity key has a
 weight of 0 on the account, every threshold is 1 and the wallet is its only
 signer. This happens in the same transaction as the payment. Hence the vanity
-key can do nothing with the account once it is sold, whether we keep it or not,
+key can do nothing with the account once it is sold, even if it leaks, whether we keep it or not,
 as long as the account exists. If the buyer merges it away and the address is
 created again, the new account starts with its master key at weight 1.
 
@@ -64,8 +64,18 @@ For an account, this protects against normal use and against scripts that call t
 - **Vanity keys in memory only.** A key lives in its worker's memory from the
   moment it is found to the sale, and is wiped when the page forgets the find
   or the sale lands. It never touches the disk.
-- **Randomness from the browser.** Keys and salts start from
-  `crypto.getRandomValues`, never from a seeded generator.
+- **Randomness from the browser.** Every key, salt and nonce is drawn from
+  `crypto.getRandomValues`, 64 bytes for the scalar a walk starts from, and
+  nothing else goes into it: no seed, no clock, no other generator. Each
+  worker and each GPU job draws its own. A generator that fails, or that is
+  plainly broken (few different bytes, or a draw that starts as a recent one
+  did), stops the module, and there is no fallback (`vanity::random`). `make
+  wasm-check` checks all of this on the built module. No check can spot bad
+  randomness that looks good, so this trusts the browser's generator, like
+  any wallet that creates keys in it.
+- **Constant time.** Only dalek multiplies by a scalar, in constant time. The
+  fast kernels, on the CPU and the GPU, compute on public points alone. A
+  browser's compiler does not promise to keep constant-time code so.
 - **Walked scalars, signed with care.** A vanity key is a scalar, not a seed.
   It signs through `ed25519_dalek::hazmat::raw_sign`, which can leak the
   scalar if it is given a wrong public key. The public key is then computed

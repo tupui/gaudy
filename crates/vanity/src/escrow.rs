@@ -18,7 +18,7 @@ pub struct EscrowError;
 /// `plaintext` it holds is encrypted in place, never left in freed memory.
 pub fn seal(key: &[u8; 32], plaintext: &[u8]) -> Vec<u8> {
     let mut nonce = [0u8; NONCE_LEN];
-    getrandom::fill(&mut nonce).expect("OS randomness");
+    crate::random::fill(&mut nonce).expect("OS randomness");
     let mut sealed = Vec::with_capacity(NONCE_LEN + plaintext.len() + TAG_LEN);
     sealed.extend_from_slice(&nonce);
     sealed.extend_from_slice(plaintext);

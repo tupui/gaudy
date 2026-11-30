@@ -50,8 +50,11 @@ wasm-bench:
 # The kernels' arithmetic as the browser runs it, inside the field32+simd
 # bench module, in V8 (Node) and JavaScriptCore (Bun): every hit of a few
 # short hunts re-derived the slow way, and as many hits as the odds give. The
-# native tests run these lanes on arrays.
+# native tests run these lanes on arrays. First, where its randomness comes
+# from, and that a broken generator stops it.
 wasm-check: wasm-bench
+	node web/bench/random.js
+	bun web/bench/random.js
 	node web/bench/check.js
 	bun web/bench/check.js
 

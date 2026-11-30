@@ -6,6 +6,7 @@
 //! - [`g_ref`]: the reference `G` kernel (walked scalars).
 //! - [`contract`]: contract ids and the salt kernel.
 //! - [`key`]: a walked scalar that signs exactly one handover.
+//! - [`random`]: the one source of randomness, which refuses a broken generator.
 //! - [`site`]: the compiled config: prices, words, feed, sale, seller, networks.
 //! - [`pricing`], [`quote`]: what an address or a placement costs.
 //! - [`amount`], [`vat`], [`rate`], [`receipt`]: the money of a sale, shared by the page and the books.
@@ -27,6 +28,7 @@ pub mod key;
 pub mod layout;
 pub mod pricing;
 pub mod quote;
+pub mod random;
 pub mod rate;
 pub mod receipt;
 pub mod sale;

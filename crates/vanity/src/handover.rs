@@ -331,7 +331,7 @@ mod tests {
 
     fn signing() -> SigningKey {
         let mut seed = [0u8; 32];
-        getrandom::fill(&mut seed).unwrap();
+        crate::random::fill(&mut seed).unwrap();
         SigningKey::from_bytes(&seed)
     }
 
