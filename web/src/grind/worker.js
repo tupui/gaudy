@@ -18,13 +18,10 @@ let generation = 0;
 /** The page's count of starts: slices of an older engine are ignored there. */
 let epoch = 0;
 
-// A zero-delay yield: nested setTimeout is clamped to 4 ms, a message is not.
-const channel = new MessageChannel();
-const breathe = () =>
-  new Promise((resolve) => {
-    channel.port1.onmessage = resolve;
-    channel.port2.postMessage(0);
-  });
+/** The page shows it: this worker's engine may be broken, and its finds with it. */
+function fault(error) {
+  self.postMessage({ type: 'fault', message: String(error?.message ?? error) });
+}
 
 self.onmessage = async ({ data }) => {
   try {
@@ -37,11 +34,14 @@ self.onmessage = async ({ data }) => {
         break;
       }
       case 'start':
+        // Ends the last start's loop, even if this start fails.
+        running = false;
         epoch = data.epoch;
         engine?.free();
+        engine = null;
         engine = new glue.Engine(data.kind, data.deployer);
         if (data.gpu) gpuLoop();
-        else loop();
+        else loop().catch(fault);
         break;
       case 'hunts':
         engine?.setHunts(data.hunts);
@@ -61,7 +61,7 @@ self.onmessage = async ({ data }) => {
         break;
     }
   } catch (error) {
-    self.postMessage({ type: 'fault', message: String(error?.message ?? error) });
+    fault(error);
   }
 };
 
@@ -87,6 +87,16 @@ async function loop() {
   const mine = ++generation;
   running = true;
   const report = reporter();
+  // A zero-delay yield: nested setTimeout is clamped to 4 ms, a message is
+  // not. Each loop has its own channel: on a shared one, a restarted loop
+  // would also wake on the last loop's message, and every wait after it
+  // would return a slice early.
+  const { port1, port2 } = new MessageChannel();
+  const breathe = () =>
+    new Promise((resolve) => {
+      port1.onmessage = resolve;
+      port2.postMessage(0);
+    });
   let batches = 1;
   while (running && mine === generation) {
     const c0 = performance.now();
@@ -97,6 +107,7 @@ async function loop() {
     report(slice);
     await breathe();
   }
+  port1.close();
 }
 
 /** The GPU once it passed its probe, kept from one start to the next. */

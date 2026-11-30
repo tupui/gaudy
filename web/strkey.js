@@ -53,6 +53,13 @@ export function encode32(bytes) {
   return out;
 }
 
+/** Which of an address's characters its word spans light. */
+export function litMask(spans) {
+  const lit = new Array(LEN).fill(false);
+  for (const { start, len } of spans) lit.fill(true, start, start + len);
+  return lit;
+}
+
 /** The kind ('G' or 'C') of a well-formed address with a valid checksum, else null. */
 export function kindOf(address) {
   if (typeof address !== 'string' || address.length !== LEN) return null;

@@ -1,10 +1,10 @@
 /**
- * The service worker, and the reload a new version brings, as in ghostsig.
+ * The service worker, and the reload a new version brings.
  *
  * A deploy is a new worker (sw.js, written by pwa.ts at the end of the build):
  * it installs the new release whole, takes over, and the page reloads into it,
  * which opens on the splash again. A reload that would lose something waits:
- * `busy` says when (a grab on the stage, a hunt), and the page calls
+ * `busy` says when, and the page calls
  * reloadIfPending() once it is over; the periodic check retries too. The first
  * install has nothing to replace. The browser looks for a new worker only when
  * the page loads, so an open page asks every few minutes and on coming back.

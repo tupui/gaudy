@@ -11,8 +11,8 @@
   art.as = 'image';
   art.href = './assets/painter.webp';
   document.head.append(art);
-  // The host may serve a stale app.js for a while after a deploy. If no splash was
-  // drawn by the time the page has loaded, show the drop rather than a hidden one.
+  // If app.js failed and no splash was drawn by the time the page has loaded,
+  // show the drop rather than a hidden one.
   addEventListener('load', () => {
     if (d.dataset.splash === 'on' && !document.querySelector('.splash')) delete d.dataset.splash;
   });

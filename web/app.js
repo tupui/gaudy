@@ -7,7 +7,7 @@
  * The wallet kit (dist/wallet.js) loads on the first CONNECT.
  */
 import init, * as gaudy from './pkg/gaudy.js';
-import { ALPHABET, LEN, kindOf } from './strkey.js';
+import { ALPHABET, LEN, kindOf, litMask } from './strkey.js';
 import { createSplash } from './splash.js';
 import { painterArt } from './art-painter.js';
 import { reloadIfPending, startReload } from './reload.js';
@@ -72,8 +72,8 @@ const state = {
   words: new Map(),
   /** When each word last went on a row, for its cool-down. */
   shownAt: new Map(),
-  /** This window's feed finds: the priciest goes on a row. */
-  window: [],
+  /** This window's best feed find so far: it goes on a row when the window closes. */
+  best: null,
   gone: new Set(),
   wallet: null,
   kit: null,
@@ -185,25 +185,16 @@ function toHit(find) {
   };
 }
 
-/** A hit the page no longer shows: its worker drops it and its secret. */
+/** A hit nothing on the page holds any more: its worker drops it and its secret. */
 function drop(hit) {
-  if (hit?.find && !state.finds.includes(hit) && state.stage?.hit !== hit) app.grinder.forget(hit.find);
-}
-
-/** Which of the 56 characters are lit, from the hit's word spans. */
-function litMask(hit) {
-  const lit = new Array(LEN).fill(false);
-  for (const w of hit.words) {
-    const start = Math.max(0, w.start | 0);
-    const end = Math.min(LEN, start + (w.len | 0));
-    for (let i = start; i < end; i++) lit[i] = true;
-  }
-  return lit;
+  if (!hit?.find) return;
+  const held = state.stage?.hit === hit || splash.hit === hit || state.hits.get(hit.id) === hit || state.finds.includes(hit);
+  if (!held) app.grinder.forget(hit.find);
 }
 
 /** The address as runs of plain and lit text. */
 function paintAddress(target, hit) {
-  const lit = litMask(hit);
+  const lit = litMask(hit.words);
   target.replaceChildren();
   let i = 0;
   while (i < LEN) {
@@ -257,13 +248,15 @@ function place(hit) {
   for (const b of el.feed.querySelectorAll('.hit.is-gone')) {
     const old = state.hits.get(b.dataset.id);
     if (old && wordsOf(old).some((w) => words.includes(w))) {
-      state.hits.delete(b.dataset.id);
+      state.hits.delete(old.id);
       b.parentElement.remove();
+      drop(old);
     }
   }
   state.hits.set(hit.id, hit);
   count(hit, 1);
   el.feed.prepend(row(hit));
+  if (hit.kind === 'G') splash.offer(hit);
   while (el.feed.children.length > MAX_ROWS) {
     const last = el.feed.lastElementChild;
     const old = state.hits.get(last.firstElementChild?.dataset.id);
@@ -288,7 +281,6 @@ function schedule() {
 
 function onHit(hit) {
   if (hit.kind !== state.mode) return drop(hit);
-  if (hit.kind === 'G') splash.offer(hit);
   if (state.paused) {
     state.held.push(hit);
     if (state.held.length > MAX_ROWS) drop(state.held.shift());
@@ -304,7 +296,6 @@ function onHit(hit) {
 
 /** Sold, here or by this visitor: strike it everywhere. */
 function goneEverywhere(address) {
-  splash.gone(address);
   state.gone.add(address);
   for (const b of el.feed.querySelectorAll('.hit')) {
     const hit = state.hits.get(b.dataset.id);
@@ -319,46 +310,49 @@ function goneEverywhere(address) {
   paintFound();
 }
 
-/**
- * Every worker slice: hunt finds go to the hunt, feed finds wait for the end
- * of the window, and the tried keys make the rate.
- */
+/** Every worker slice: its finds go to the hunt or the feed, and the tried keys make the rate. */
 function onSlice(slice) {
   state.tried += slice.tried;
   for (const find of slice.finds) {
     const hit = toHit(find);
     if (hit.hunt != null) onFind(hit);
-    else state.window.push(hit);
+    else onFeed(hit);
   }
 }
 
 const TIERS = { plain: 0, cool: 1, legendary: 2 };
 const tierOf = (hit) => Math.max(0, ...hit.words.map((w) => TIERS[w.tier] ?? 0));
 
+/** Highest tier first, then price: by price alone, long plain words from the top would fill the feed. */
+function better(a, b) {
+  const rank = (hit) => [tierOf(hit), hit.price, hit.bits];
+  const [x, y] = [rank(a), rank(b)];
+  const k = x.findIndex((v, i) => v !== y[i]);
+  return k >= 0 && x[k] > y[k];
+}
+
 /**
- * The end of a feed window: its best find whose words are not cooling down
- * goes on a row, the others are dropped. Best is the highest tier, then the
- * price: by price alone, long plain words from the top would fill the feed.
+ * A feed find: the window keeps its best one whose words are not cooling
+ * down. The others go at once, not when the window closes: an engine holds
+ * only so many finds, a hunt's included, and a hidden tab's timers may wait a
+ * minute while its workers do not.
  */
-function closeWindow() {
+function onFeed(hit) {
   const now = performance.now();
   const cooldown = app.site.feed.cooldownSecs * 1000;
-  const fresh = (hit) => wordsOf(hit).every((w) => !(now - (state.shownAt.get(w) ?? -Infinity) < cooldown));
-  const rank = (hit) => [tierOf(hit), hit.price, hit.bits];
-  const better = (a, b) => {
-    const [x, y] = [rank(a), rank(b)];
-    const k = x.findIndex((v, i) => v !== y[i]);
-    return k >= 0 && x[k] > y[k];
-  };
-  let best = null;
-  for (const hit of state.window) {
-    if (fresh(hit) && (!best || better(hit, best))) best = hit;
-  }
-  for (const hit of state.window) if (hit !== best) drop(hit);
-  state.window = [];
-  if (!best) return;
-  for (const w of wordsOf(best)) state.shownAt.set(w, now);
-  onHit(best);
+  const cooling = wordsOf(hit).some((w) => now - (state.shownAt.get(w) ?? -Infinity) < cooldown);
+  if (cooling || (state.best && !better(hit, state.best))) return drop(hit);
+  drop(state.best);
+  state.best = hit;
+}
+
+/** The end of a feed window: its best find goes on a row. */
+function closeWindow() {
+  const hit = state.best;
+  if (!hit) return;
+  state.best = null;
+  for (const w of wordsOf(hit)) state.shownAt.set(w, performance.now());
+  onHit(hit);
 }
 
 let rated = performance.now();
@@ -367,25 +361,26 @@ function tickRate() {
   const kps = (state.tried * 1000) / (now - rated);
   state.tried = 0;
   rated = now;
-  splash.rate(kps);
   state.kps = kps;
   el.kps.textContent = si(kps);
 }
 
 function clearFeed() {
-  for (const hit of [...state.queue, ...state.held, ...state.window, ...state.hits.values()]) drop(hit);
+  const hits = [...state.queue, ...state.held, state.best, ...state.hits.values()];
   state.queue = [];
   state.held = [];
-  state.window = [];
+  state.best = null;
   state.missed = 0;
   state.hits.clear();
   state.words.clear();
+  hits.forEach(drop);
   el.feed.replaceChildren();
   paintMissed();
 }
 
-/** (Re)starts the grinders for the mode: G, or C for the deployer. */
+/** (Re)starts the grinders for the mode: G, or C for the deployer. `boot` opens it first. */
 function openFeed() {
+  if (!app.grinder) return;
   clearFeed();
   setDown(null);
   if (state.mode === 'C' && !state.deployer) {
@@ -469,8 +464,14 @@ function paintMissed() {
 
 // Space pauses the feed, unless a control has the focus: then Space is its own.
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && !el.stage.hidden) { e.preventDefault(); closeStage(); return; }
-  if (e.key === 'Escape' && !el.shelf.hidden) { e.preventDefault(); closeShelf(); return; }
+  if (e.key === 'Escape' && !(el.stage.hidden && el.shelf.hidden)) {
+    e.preventDefault();
+    // A held key would close the next salt's card too, and its record with it.
+    if (e.repeat) return;
+    if (el.stage.hidden) closeShelf();
+    else closeStage();
+    return;
+  }
   if (e.key !== ' ' || !el.stage.hidden || !el.shelf.hidden) return;
   if (e.target.closest?.('a, button, input, textarea, select, [contenteditable="true"]')) return;
   e.preventDefault();
@@ -492,22 +493,25 @@ function setMode(mode) {
   paintWallet();
 }
 
+/** The field's text as the page reads it. It is never written back: that garbles what a phone's keyboard composes. */
+const typed = (input) => input.value.toUpperCase().replace(/\s+/g, '');
+
 function onDeployer() {
-  const input = el.deployerInput;
-  const at = input.selectionStart;
-  input.value = input.value.toUpperCase().replace(/\s+/g, '');
-  input.setSelectionRange(at, at);
-  const v = input.value;
+  const v = typed(el.deployerInput);
+  const deployer = kindOf(v) ? v : null;
+  // A salt is of use to its own deployer only, so nothing is sold for one
+  // the field no longer shows.
+  if (deployer !== state.deployer) {
+    state.deployer = deployer;
+    resetHunt();
+    openFeed();
+  }
+  if (deployer) return deployerSays('good', `Grinding for ${short(v)}.`);
   if (!v) return deployerSays(null, '');
   if (/[^A-Z2-7]/.test(v)) return deployerSays('bad', 'A–Z and 2–7 only.');
   if (v[0] !== 'G' && v[0] !== 'C') return deployerSays('bad', 'Starts with G or C.');
   if (v.length < LEN) return deployerSays(null, `${v.length} of 56`);
-  if (!kindOf(v)) return deployerSays('bad', 'Bad checksum.');
-  if (v === state.deployer) return deployerSays('good', `Grinding for ${short(v)}.`);
-  state.deployer = v;
-  deployerSays('good', `Grinding for ${short(v)}.`);
-  resetHunt();
-  openFeed();
+  deployerSays('bad', v.length > LEN ? 'Too long.' : 'Bad checksum.');
 }
 
 function deployerSays(tone, text) {
@@ -547,14 +551,11 @@ function tell(text, tone) {
  * characters, and at the end.
  */
 function onWord() {
-  const input = el.word;
-  const at = input.selectionStart;
-  const up = input.value.toUpperCase().replace(/\s+/g, '');
-  if (up !== input.value) { input.value = up; input.setSelectionRange(at, at); }
-  const word = up;
+  const word = typed(el.word);
   state.places = [];
   el.chips.replaceChildren();
-  if (!word) return tell('');
+  // Before the module loads: `boot` reads the word once it has.
+  if (!word || !app.site) return tell('');
   if (/[^A-Z2-7?]/.test(word)) return tell('A–Z, 2–7 and ? only.', 'bad');
   if (!/[A-Z2-7]/.test(word)) return tell('Add a letter.', 'bad');
   if (state.mode === 'C' && !state.deployer) return tell('Set the deployer first.');
@@ -612,19 +613,24 @@ function paintChips() {
 
 /** A new hunt replaces the last one: its chips give way to the hunting line and the old word's finds go. */
 function startHunt(p) {
-  for (const hit of state.finds) app.grinder.forget(hit.find);
+  clearFinds();
   const hunt = { ...p, id: ++state.huntSeq, t0: performance.now(), found: 0, max: MAX_FINDS };
   hunt.eta = state.kps ? 2 ** p.bits / state.kps : NaN;
   state.hunt = hunt;
   state.last = null;
   state.places = [];
-  state.finds = [];
-  state.shown = 0;
   tell('');
   paintChips();
   paintFound();
   paintHunting();
   app.grinder.hunts([{ id: hunt.id, prefix: p.prefix, suffix: p.suffix }]);
+}
+
+function clearFinds() {
+  const finds = state.finds;
+  state.finds = [];
+  state.shown = 0;
+  finds.forEach(drop);
 }
 
 let ticking = 0;
@@ -745,21 +751,19 @@ function showFind(i) {
 /** The card's ✕: done with this word. A hunt still running stops with it. */
 function dismissFound() {
   endHunt();
-  for (const hit of state.finds) app.grinder.forget(hit.find);
-  state.finds = [];
-  state.shown = 0;
+  clearFinds();
   state.last = null;
   paintFound();
   onWord();
   el.word.focus();
+  reloadIfPending();
 }
 
 /** A new mode or deployer: nothing of the old hunt carries over. */
 function resetHunt() {
   state.hunt = null;
   state.last = null;
-  state.finds = [];
-  state.shown = 0;
+  clearFinds();
   app.grinder?.hunts([]);
   paintHunting();
   paintFound();
@@ -846,7 +850,7 @@ function openStage(hit, from) {
   el.hero.replaceChildren();
   el.hero.className = 'hero';
   el.hero.setAttribute('aria-label', hit.address);
-  const lit = litMask(hit);
+  const lit = litMask(hit.words);
   for (let i = 0; i < LEN; i++) el.hero.append(node('span', lit[i] ? 'w' : null, hit.address[i]));
   paintPrice(hit);
   needRate();
@@ -895,11 +899,9 @@ function closeStage() {
   el.stage.hidden = true;
   el.body.classList.remove('is-staged');
   setBehind(false);
-  if (s.phase === 'won') {
-    drop(s.hit);
-    // The buyer has seen the salt.
-    if (s.sale?.kind === 'C') app.escrows.delete(s.sale.hash).catch(() => {});
-  }
+  // The buyer has seen the salt.
+  if (s.phase === 'won' && s.sale.kind === 'C') app.escrows.delete(s.sale.hash).catch(() => {});
+  drop(s.hit);
   if (s.from?.isConnected && !s.from.disabled) s.from.focus({ preventScroll: true });
   else el.feed.querySelector('.hit:not(:disabled)')?.focus({ preventScroll: true });
   if (!showRecovered()) reloadIfPending();
@@ -1125,24 +1127,30 @@ function win(result) {
 // ── purchases ──────────────────────────────────────────────────────────────
 
 async function openShelf() {
-  if (!state.wallet) return;
+  const { wallet } = state;
   el.shelf.hidden = false;
   el.body.classList.add('is-staged');
   setBehind(true);
   el.shelfList.replaceChildren();
   el.shelfMsg.textContent = 'Reading the chain…';
-  let sales;
+  el.shelfBack.focus({ preventScroll: true });
+  let sales = null;
   try {
-    sales = await purchases({ horizon: app.horizon, payTo: app.site.payTo, wallet: state.wallet });
+    sales = await purchases({ horizon: app.horizon, payTo: app.site.payTo, wallet });
   } catch {
+    // Said below, if BOUGHT still shows this wallet.
+  }
+  if (el.shelf.hidden || state.wallet !== wallet) return;
+  if (!sales) {
     el.shelfMsg.textContent = 'The network did not answer.';
     return;
   }
   // A sale of this session Horizon does not list yet still shows, on top.
-  const mine = state.sales.filter((s) => s.wallet === state.wallet && !sales.some((h) => h.hash === s.hash));
+  const mine = state.sales.filter((s) => s.wallet === wallet && !sales.some((h) => h.hash === s.hash));
   sales = [...mine, ...sales];
   el.shelfMsg.textContent = sales.length ? '' : 'NOTHING YET';
-  for (const sale of sales) {
+  // Opened again while it loaded, the rows are the same: they replace each other.
+  el.shelfList.replaceChildren(...sales.map((sale) => {
     const li = node('li', 'shelf-row');
     li.append(
       node('span', 'shelf-kind', sale.kind),
@@ -1152,11 +1160,10 @@ async function openShelf() {
     );
     const b = node('button', 'btn btn-line', 'RECEIPT');
     b.type = 'button';
-    b.addEventListener('click', () => printReceipt({ ...sale, wallet: state.wallet }));
+    b.addEventListener('click', () => printReceipt(sale, b));
     li.append(b);
-    el.shelfList.append(li);
-  }
-  el.shelfBack.focus({ preventScroll: true });
+    return li;
+  }));
 }
 
 function closeShelf() {
@@ -1164,6 +1171,7 @@ function closeShelf() {
   el.body.classList.remove('is-staged');
   setBehind(false);
   el.connect.focus({ preventScroll: true });
+  if (!showRecovered()) reloadIfPending();
 }
 
 // ── the receipt: printed, never shown ─────────────────────────────────────
@@ -1217,12 +1225,15 @@ function fillReceipt(r, sale) {
 }
 
 /** RECEIPT: priced on click (Reflector, or Kraken for an old sale), filled and printed. */
-async function printReceipt(sale) {
+async function printReceipt(sale, button) {
   let r;
+  button.disabled = true;
   try {
     r = await receiptFor({ gaudy, rpc: app.rpc, sale });
   } catch {
     r = gaudy.receipt(sale.price);
+  } finally {
+    button.disabled = false;
   }
   fillReceipt(r, sale);
   el.receipt.hidden = false;
@@ -1458,9 +1469,10 @@ function wire() {
   el.disconnect.addEventListener('click', () => { disconnectWallet(); closeShelf(); });
   el.consentBox.addEventListener('change', paintAct);
   el.act.addEventListener('click', onAct);
-  el.back.addEventListener('click', closeStage);
+  // A double click's second click may land on the next salt's card.
+  el.back.addEventListener('click', (e) => { if (e.detail < 2) closeStage(); });
   el.lostBack.addEventListener('click', closeStage);
-  el.print.addEventListener('click', () => state.stage?.sale && printReceipt(state.stage.sale));
+  el.print.addEventListener('click', () => state.stage?.sale && printReceipt(state.stage.sale, el.print));
   el.lostRetry.addEventListener('click', () => {
     const s = state.stage;
     if (!s) return;
@@ -1479,13 +1491,18 @@ async function recover() {
   showRecovered();
 }
 
-/** Opens the next recovered salt, if any and if no card is up. */
+/** Opens the next recovered salt, if any, once nothing covers its card: closing it deletes its record. */
 function showRecovered() {
-  if (state.stage || !state.recovered.length) return false;
+  if (splash.up || state.stage || !el.shelf.hidden || !state.recovered.length) return false;
   const sale = state.recovered.shift();
   openStage({ id: sale.hash, kind: 'C', address: sale.address, words: [], price: sale.price }, null);
   win(sale);
   return true;
+}
+
+/** Whether a reload now would lose something. */
+function busy() {
+  return !!state.stage || !!state.hunt || !!state.finds.length || state.paused || !el.shelf.hidden || el.connect.disabled;
 }
 
 async function boot() {
@@ -1499,6 +1516,8 @@ async function boot() {
     app.chain = createStellar({ gaudy, rpc: app.rpc, horizon: app.horizon, cache });
     app.rate = createLiveRate({ gaudy, rpc: app.rpc, cache });
     app.escrows = createEscrows();
+    // Before the grinders: a browser that cannot grind still gives its salts back.
+    recover().catch(() => {});
     app.grinder = await createGrinder({
       wasmUrl: new URL('./pkg/gaudy_bg.wasm', import.meta.url),
       glueUrl: new URL('./pkg/gaudy.js', import.meta.url).href,
@@ -1509,23 +1528,32 @@ async function boot() {
         document.documentElement.dataset.gpu = on ? 'on' : 'off';
         if (why) console.info(`Grinding without the GPU: ${why}.`);
       },
+      onFault(message) {
+        console.error(`A grinder stopped: ${message}`);
+        stopSkeleton();
+        setDown('A grinder stopped. Reload the page.');
+      },
     });
-  } catch {
+  } catch (error) {
+    console.error(error);
     setEmpty('THIS BROWSER CANNOT GRIND');
     return;
   }
-  // A new version reloads the page, but never under an open card or a hunt.
-  startReload({ busy: () => !!state.stage || !!state.hunt });
+  startReload({ busy });
   setInterval(closeWindow, app.site.feed.windowMs);
   setInterval(tickRate, 1000);
   openFeed();
-  recover().catch(() => {});
+  onWord();
 }
 
 // Every load opens on GAUDY in front of the drop, which boots underneath;
 // ?card renders the social card alone.
 const splash = createSplash({
   art: painterArt({ src: './assets/painter.webp' }),
-  onGrab: (hit) => openStage(hit, null),
+  onEnter(hit, grabbed) {
+    if (grabbed) return openStage(hit, null);
+    drop(hit);
+    showRecovered();
+  },
 });
 if (!splash.card) boot();

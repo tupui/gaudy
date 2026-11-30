@@ -781,6 +781,8 @@ button, input { font: inherit; color: inherit; border-radius: 0; }
   .frozen-count b { font-size: 20px; }
   .frozen-count span { white-space: normal; max-width: 10em; line-height: 1.15; }
   .hunt { padding-top: 4px; }
+  /* iOS zooms the page into a smaller field */
+  .deployer .field { font-size: 16px; }
 
   /* placements stack their meta under the address they make */
   .chip { flex: 1 1 auto; flex-direction: column; align-items: flex-start; justify-content: center; gap: 4px; padding: 0 12px; }
@@ -817,11 +819,10 @@ button, input { font: inherit; color: inherit; border-radius: 0; }
   .hunting.is-finding .track::after { display: none; }
 }
 
-/* ── the splash: GAUDY in front of the drop, a stranger's first visit ─── */
+/* ── the splash: GAUDY in front of the drop ───────────────────────────── */
 
 /* The gate in <head> sets html[data-splash] before the first paint, so the shop
-   stays hidden until splash.js has drawn the curtain: no flash of the drop for a
-   stranger, no flash of the splash for a returning buyer. */
+   stays hidden until splash.js has drawn the curtain: no flash of the drop. */
 :root[data-splash='on'] body > :not(.splash) { visibility: hidden; }
 :root[data-splash] body { overflow: hidden; }
 
@@ -871,7 +872,7 @@ button, input { font: inherit; color: inherit; border-radius: 0; }
   user-select: none;
 }
 
-/* the find: a poster of the address, the word lit, the price under it */
+/* the find: a poster of the address, the word lit */
 .painter-hit {
   --per: 14;
   display: grid;
@@ -901,12 +902,6 @@ button, input { font: inherit; color: inherit; border-radius: 0; }
 .painter-addr .try { color: var(--rot); }
 .painter-hit:hover:not(:disabled) .painter-addr { color: var(--ash); }
 .painter-hit:hover:not(:disabled) .painter-addr .w { color: var(--acid); }
-.painter-cost { color: var(--ash); }
-.painter-cost:empty { display: none; }
-.painter-cost b { color: var(--bone); font: 700 var(--t-m)/1 var(--data); }
-.painter-hit.is-gone .painter-addr,
-.painter-hit.is-gone .painter-addr .w { color: var(--rot); }
-.painter-hit.is-gone .painter-cost { color: var(--hazard); font: 400 var(--t-s)/1 var(--display); }
 
 /* a phone, or any screen taller than wide: he takes the top, the find and the action sit under him */
 @media (max-width: 720px), (max-aspect-ratio: 6/5) {

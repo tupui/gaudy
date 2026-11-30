@@ -9,7 +9,7 @@
 
 import { createPool, handheld, poolSize } from './pool.js';
 
-export async function createGrinder({ wasmUrl, glueUrl, backend, onSlice = () => {}, onGpu = () => {} }) {
+export async function createGrinder({ wasmUrl, glueUrl, backend, onSlice, onGpu, onFault }) {
   const gpu = backend === 'gpu' || (backend !== 'cpu' && 'gpu' in navigator && !handheld());
   const cpus = backend === 'gpu' ? 0 : poolSize();
   const pool = await createPool({ wasmUrl, glueUrl, size: cpus + (gpu ? 1 : 0) });
@@ -24,6 +24,8 @@ export async function createGrinder({ wasmUrl, glueUrl, backend, onSlice = () =>
       onSlice({ tried: data.tried, ms: data.ms, finds: data.finds.map((find) => ({ ...find, worker })) });
     } else if (data.type === 'gpu') {
       onGpu({ on: data.on, why: data.why });
+    } else if (data.type === 'fault') {
+      onFault(data.message);
     }
   });
 

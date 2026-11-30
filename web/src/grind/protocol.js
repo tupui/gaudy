@@ -11,6 +11,6 @@
 //                   slice {epoch, tried, ms, finds} every SLICE_MS while grinding
 //                   {id, value | error}      the answer to a request; `error` is {name, message}
 //                   gpu {on, why?}           the GPU grinds, or does not, and why
-//                   fault {message}
+//                   fault {message}          the worker is broken, and its finds may be
 
 export const SLICE_MS = 250;

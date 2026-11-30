@@ -5,7 +5,7 @@
  * It keeps its own name, like index.html, so the page links it at a fixed path.
  *
  * writeServiceWorker: sw.js at the root of out/, unhashed so the page can
- * register it at a fixed path. As in ghostsig, a release installs whole into a
+ * register it at a fixed path. A release installs whole into a
  * cache of its own and drops the others, so a page never runs one release's
  * index.html with another's files. Its VERSION is a digest of every file it
  * holds and of its own code: any change to the site is a new worker, which the

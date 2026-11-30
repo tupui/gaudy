@@ -10,16 +10,7 @@
  *
  * Plugs into createSplash({ art: painterArt({ src }) }); styles in theme.css.
  */
-import { LEN, VERSION, seal } from './strkey.js';
-
-function litMask(hit) {
-  const m = new Array(LEN).fill(false);
-  for (const w of hit.words) {
-    const start = Math.max(0, w.start | 0);
-    for (let i = start; i < Math.min(LEN, start + (w.len | 0)); i++) m[i] = true;
-  }
-  return m;
-}
+import { LEN, VERSION, litMask, seal } from './strkey.js';
 
 /** A real G address: a fresh Ed25519 key made by the browser, its secret never kept. */
 async function realAddress() {
@@ -30,9 +21,9 @@ async function realAddress() {
   return seal(raw);
 }
 
-export function painterArt({ src = './assets/painter.webp' } = {}) {
-  let ctx, poster, addr, cost, current = null;
-  let timer = 0, trying = 0, candidate = '', canMake = true;
+export function painterArt({ src }) {
+  let ctx, poster, addr, current = null;
+  let timer = 0, trying = 0, candidate = '';
 
   /** The first `n` characters of the hit, the rest still the key it is replacing. */
   function paint(text, mask, n, under) {
@@ -60,9 +51,6 @@ export function painterArt({ src = './assets/painter.webp' } = {}) {
 
   /** Before a hit: real keys, one after another, as the grinder tries them. */
   function tryKeys() {
-    clearInterval(timer);
-    clearInterval(trying);
-    if (!canMake || ctx.reduced) { poster.hidden = true; return; }
     let busy = false;
     const next = async () => {
       if (busy) return;
@@ -72,9 +60,7 @@ export function painterArt({ src = './assets/painter.webp' } = {}) {
         if (!current) { poster.hidden = false; paint('', blank, 0, candidate); }
       } catch {
         // no Ed25519 in this browser: show nothing rather than something made up
-        canMake = false;
         clearInterval(trying);
-        if (!current) poster.hidden = true;
       } finally {
         busy = false;
       }
@@ -104,33 +90,19 @@ export function painterArt({ src = './assets/painter.webp' } = {}) {
       poster.hidden = true;
       addr = document.createElement('span');
       addr.className = 'painter-addr';
-      cost = document.createElement('span');
-      cost.className = 'painter-cost';
-      poster.append(addr, cost);
-      poster.addEventListener('click', () => { if (current && !current.gone) ctx.grab(current); });
+      poster.append(addr);
+      poster.addEventListener('click', ctx.grab);
       root.append(poster);
-      tryKeys();
+      if (!ctx.reduced) tryKeys();
     },
 
     show(hit) {
-      if (!poster) return;
       current = hit;
-      poster.classList.remove('is-gone');
-      poster.disabled = !hit;
-      if (!hit) {
-        cost.textContent = '';
-        poster.removeAttribute('aria-label');
-        tryKeys();
-        return;
-      }
       clearInterval(trying);
       poster.hidden = false;
-      const words = hit.words.map((w) => w.word).join(' ');
-      // No price here: a price shows only on the item card, in EUR and XLM.
-      poster.setAttribute('aria-label', `${words}, ${hit.address}. Grab it.`);
-      cost.textContent = '';
-      const mask = litMask(hit);
-      clearInterval(timer);
+      poster.disabled = false;
+      poster.setAttribute('aria-label', `${hit.words.map((w) => w.word).join(' ')}, ${hit.address}. Grab it.`);
+      const mask = litMask(hit.words);
       if (ctx.reduced || !candidate) { paint(hit.address, mask, LEN, ''); return; }
       // the hit types itself over the last key tried, two characters a frame
       const under = candidate;
@@ -140,14 +112,6 @@ export function painterArt({ src = './assets/painter.webp' } = {}) {
         paint(hit.address, mask, n, under);
         if (n >= LEN) clearInterval(timer);
       }, 22);
-    },
-
-    sold(hit) {
-      if (!poster || current !== hit) return;
-      hit.gone = true;
-      poster.classList.add('is-gone');
-      poster.disabled = true;
-      cost.textContent = 'SOLD';
     },
 
     stop() {

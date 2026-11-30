@@ -32,7 +32,7 @@ export async function createPool({ wasmUrl, glueUrl, worker = new URL('./worker.
           const t0 = performance.now();
           w.onmessage = ({ data }) => {
             if (data.type === 'ready') resolve({ build: data.build, ms: performance.now() - t0 });
-            else if (data.type === 'fault' && !waiting.size) reject(new Error(data.message));
+            else if (data.type === 'fault') reject(new Error(data.message));
             if (data.id !== undefined && waiting.has(data.id)) {
               const { resolve: done, reject: fail } = waiting.get(data.id);
               waiting.delete(data.id);
@@ -42,7 +42,7 @@ export async function createPool({ wasmUrl, glueUrl, worker = new URL('./worker.
             }
             for (const listener of listeners) listener(i, data);
           };
-          w.onerror = (event) => reject(new Error(event.message));
+          w.onerror = ({ message }) => w.onmessage({ data: { type: 'fault', message } });
           w.postMessage({ type: 'init', module, glue: glueUrl });
         }),
     ),

@@ -59,11 +59,11 @@
         <button type="button" data-mode="G" aria-pressed="true" aria-label="G accounts" title="Accounts">G</button>
         <button type="button" data-mode="C" aria-pressed="false" aria-label="C contracts" title="Contracts">C</button>
       </div>
-      <input id="word" class="field field-word" spellcheck="false" autocapitalize="characters" maxlength="16" placeholder="HUNT A WORD" aria-label="Hunt a word" aria-describedby="hunt-msg">
+      <input id="word" class="field field-word" spellcheck="false" autocorrect="off" autocapitalize="characters" maxlength="16" placeholder="HUNT A WORD" aria-label="Hunt a word" aria-describedby="hunt-msg">
     </div>
     <div id="deployer" class="deployer" hidden>
       <div class="line">
-        <input id="deployer-input" class="field" spellcheck="false" autocapitalize="characters" maxlength="56" placeholder="DEPLOYER G… OR C…" aria-label="Deployer" aria-describedby="deployer-msg">
+        <input id="deployer-input" class="field" spellcheck="false" autocorrect="off" autocapitalize="characters" placeholder="DEPLOYER G… OR C…" aria-label="Deployer" aria-describedby="deployer-msg">
         <button id="use-wallet" class="btn" type="button" hidden>USE WALLET</button>
       </div>
       <p id="deployer-msg" class="msg" aria-live="polite"></p>

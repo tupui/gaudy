@@ -5,17 +5,12 @@
  * from the first paint; the splash lifts like a curtain onto it. `?card`
  * renders the 1200×630 social card.
  *
- * The flow lives here; the picture is an `art` object, any of whose methods
- * may be left out:
- *   mount(root, ctx)  draw into root; ctx = { card, reduced, grab(hit), enter() }
- *   offer(hit)        every live hit, for art that streams them
- *   show(hit | null)  the hit the splash presents, or none yet
- *   sold(hit)         the presented hit was sold or dumped
- *   rate(kps)         keys per second
- *   stop()            the splash is gone: clear timers
+ * The picture is an `art` object:
+ *   mount(root, ctx)  draws into root; ctx = { card, reduced, grab() }
+ *   show(hit)         presents the hit, the first one offered
+ *   stop()            the splash leaves: clear timers
  *
- * app.js feeds it from its own handlers: offer, rate, gone. Nothing
- * here waits on the network. Styles are in theme.css, under "the splash".
+ * Nothing here waits on the network. Styles are in theme.css, under "the splash".
  */
 
 // the page's own legal line: the Impressum has to be reachable from every page a visitor lands on
@@ -25,15 +20,15 @@ const LEGAL = [
   ['Terms', './legal/terms.html'],
 ];
 
-const NOOP = { up: false, card: false, offer() {}, rate() {}, gone() {}, enter() {} };
-
-/** The priciest hit of a burst: the replay sends the shop's best first. */
-const byPrice = (pool) => pool.reduce((a, h) => (!a || Number(h.price) > Number(a.price) ? h : a), null);
-
-export function createSplash({ art = {}, markSrc = './assets/gaudy.svg', pick = byPrice, onEnter, onGrab } = {}) {
+/**
+ * `up` until the curtain is gone; `hit` is the one it presents, which the
+ * page keeps for it. `onEnter(hit, grabbed)` runs once the curtain is gone.
+ */
+export function createSplash({ art, onEnter }) {
   const root = document.documentElement;
   const mode = root.dataset.splash;
-  if (mode !== 'on' && mode !== 'card') return NOOP;
+  // The gate did not run: the drop, without a splash.
+  if (mode !== 'on' && mode !== 'card') return { up: false, card: false, hit: null, offer() {} };
   const card = mode === 'card';
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -47,7 +42,7 @@ export function createSplash({ art = {}, markSrc = './assets/gaudy.svg', pick = 
   const head = document.createElement('h1');
   head.className = 'splash-mark';
   const mark = document.createElement('img');
-  mark.src = markSrc;
+  mark.src = './assets/gaudy.svg';
   mark.alt = 'GAUDY';
   mark.width = 996;
   mark.height = 345;
@@ -87,131 +82,76 @@ export function createSplash({ art = {}, markSrc = './assets/gaudy.svg', pick = 
   if (!card) el.append(line, go, legal);
   document.body.append(el);
 
-  // ── state ───────────────────────────────────────────────────────────────
-  const api = { up: true, card };
-  let hit = null;
-  let pool = [];
-  let picking = false;
-  const timers = new Set();
-  const later = (fn, ms) => {
-    const t = setTimeout(() => { timers.delete(t); fn(); }, ms);
-    timers.add(t);
-  };
-  const shown = () => el.classList.add('is-shown');
-
-  const present = (h) => {
-    hit = h ?? null;
-    art.show?.(hit);
-    shown();
-  };
-
-  // ── what the page feeds in ──────────────────────────────────────────────
-  api.offer = (h) => {
-    if (!api.up || card) return;
-    art.offer?.(h);
-    pool.push(h);
-    if (pool.length > 24) pool.shift();
-    if (!hit && !picking) {
-      picking = true;
-      // the stream's replay comes as one burst: wait a beat and take the best of it
-      later(() => { picking = false; present(pick(pool)); }, 250);
-    }
-  };
-
-  api.rate = (kps) => {
-    if (api.up && !card && Number.isFinite(kps)) art.rate?.(kps);
-  };
-
-  /** Sold or dumped, for everyone: the art marks it, then the next one goes up. */
-  api.gone = (address) => {
-    pool = pool.filter((h) => h.address !== address);
-    if (!api.up || hit?.address !== address) return;
-    const sold = hit;
-    art.sold?.(sold);
-    later(() => { if (hit === sold) present(pick(pool)); }, 2200);
-  };
-
   // ── the one way out ─────────────────────────────────────────────────────
-  const others = [...document.body.children].filter((n) => n !== el);
-  let grabbing = null;
+  let leaving = false;
 
-  api.enter = () => {
-    if (!api.up || card) return;
-    api.up = false;
-    for (const t of timers) clearTimeout(t);
-    timers.clear();
-    art.stop?.();
+  function enter(grabbed = false) {
+    if (leaving) return;
+    leaving = true;
+    art.stop();
     removeEventListener('keydown', onKey, true);
     removeEventListener('keyup', onKey, true);
-    for (const n of others) n.inert = false;
     root.dataset.splash = 'leaving';
-    let finished = false;
     const done = () => {
-      if (finished) return;
-      finished = true;
+      if (!api.up) return;
+      api.up = false;
       el.remove();
       delete root.dataset.splash;
-      onEnter?.(hit);
-      if (grabbing) onGrab?.(grabbing);
+      const { hit } = api;
+      api.hit = null;
+      onEnter(hit, grabbed);
     };
-    if (reduced) { done(); return; }
+    if (reduced) return done();
     // only the curtain's own transition, not a child's fade bubbling up
-    const onEnd = (e) => { if (e.target === el) { el.removeEventListener('transitionend', onEnd); done(); } };
-    el.addEventListener('transitionend', onEnd);
+    el.addEventListener('transitionend', (e) => { if (e.target === el) done(); });
     requestAnimationFrame(() => el.classList.add('is-leaving'));
     // a hidden tab gets no frames and runs no transitions: never leave the curtain half up
     setTimeout(done, 1000);
-  };
-
-  const ctx = {
-    card,
-    reduced,
-    enter: api.enter,
-    /** The art's hit was clicked: lift the curtain and open the grab for it. */
-    grab(h) {
-      if (!h) return;
-      grabbing = h;
-      api.enter();
-    },
-  };
+  }
 
   // ── input: nothing reaches the drop until the curtain is up ─────────────
   // Capture on window runs before the page's own document listeners (Space
   // pauses the feed there), and stopPropagation keeps them from ever firing.
   // Default actions still happen, so Space and Enter still press a focused button.
   function onKey(e) {
-    if (!api.up) return;
     e.stopPropagation();
     if (e.type !== 'keydown') return;
     const onControl = e.target.closest?.('button, a');
     if (e.key === 'Escape' || (e.key === 'Enter' && !onControl)) {
       e.preventDefault();
-      api.enter();
+      enter();
     }
   }
 
   if (!card) {
-    for (const n of others) n.inert = true;
     addEventListener('keydown', onKey, true);
     addEventListener('keyup', onKey, true);
-    go.addEventListener('click', () => api.enter());
+    go.addEventListener('click', () => enter());
     // a scroll down or a swipe up lifts the curtain
     let pull = 0;
     el.addEventListener('wheel', (e) => {
       pull = Math.max(0, pull + e.deltaY);
-      if (pull > 90) api.enter();
+      if (pull > 90) enter();
     }, { passive: true });
     let y0 = null;
     el.addEventListener('touchstart', (e) => { y0 = e.touches[0].clientY; }, { passive: true });
     el.addEventListener('touchmove', (e) => {
-      if (y0 != null && y0 - e.touches[0].clientY > 64) { y0 = null; api.enter(); }
+      if (y0 != null && y0 - e.touches[0].clientY > 64) { y0 = null; enter(); }
     }, { passive: true });
     go.focus({ preventScroll: true });
-    // nothing within 2.5 s: show what there is, still grinding
-    later(() => { if (!hit) present(null); }, 2500);
   }
+  art.mount(stage, { card, reduced, grab: () => enter(true) });
 
-  art.mount?.(stage, ctx);
-  if (card) present(null);
+  const api = {
+    up: true,
+    card,
+    hit: null,
+    /** A live hit: the first one goes up. */
+    offer(hit) {
+      if (leaving || api.hit) return;
+      api.hit = hit;
+      art.show(hit);
+    },
+  };
   return api;
 }

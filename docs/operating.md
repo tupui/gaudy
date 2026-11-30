@@ -67,7 +67,8 @@ built from. It builds the module and the site, checks the network compiled
 into `web/out`, and pushes the `pages` branch to Radicle.
 
 A new release reaches open pages through the service worker: the page reloads
-into it, unless a card is open or a hunt runs, and then once it is over.
+into it, unless that would lose something, such as a card, a hunt or its finds, and
+then once it is over.
 
 ## Requests from buyers
 
