@@ -96,7 +96,7 @@ export function crates(root: string): Part[] {
     if (run.exitCode !== 0) throw new Error(`cargo ${args[0]}: ${run.stderr.toString()}`);
     return run.stdout.toString();
   };
-  const tree = cargo('tree', '-p', 'gaudy-web', '--target', 'wasm32-unknown-unknown', '-F', 'field32', '-e', 'normal,no-proc-macro', '--prefix', 'none', '-f', '{p}');
+  const tree = cargo('tree', '-p', 'gaudy-web', '--target', 'wasm32-unknown-unknown', '-e', 'normal,no-proc-macro', '--prefix', 'none', '-f', '{p}');
   const shipped = new Set(
     tree
       .split('\n')

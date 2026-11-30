@@ -1,13 +1,13 @@
-// The kernels inside the field32+simd bench module (`checkKernel`): their
-// SIMD128 arithmetic as the browser runs it. `make wasm-check` runs this in
-// Node and in Bun. For each hunt:
-// - every hit is re-derived the slow way, so a wrong one fails;
+// The kernels inside the bench module (`checkKernel`): their SIMD128
+// arithmetic as the browser runs it. `make wasm-check` runs this in Node and
+// in Bun. For each hunt:
+// - every hit is derived again the slow way, so a wrong one fails;
 // - the hits are as many as the odds give, within five standard deviations,
-//   so the keys a kernel misses show too: one lane in eight is over six.
+//   so the keys a kernel misses show too: 3% of them are over five.
 
 import { readFileSync } from 'node:fs';
 
-const pkg = new URL('./pkg/field32-simd/', import.meta.url);
+const pkg = new URL('./pkg/', import.meta.url);
 const glue = await import(new URL('gaudy.js', pkg).href);
 glue.initSync({ module: readFileSync(new URL('gaudy_bg.wasm', pkg)) });
 
@@ -15,13 +15,13 @@ const engine = typeof Bun === 'undefined' ? 'node' : 'bun';
 // [kernel, prefix, suffix, bits, tails per key, batches]: a few hits per
 // batch at most, below the 16 a G batch stops at.
 const hunts = [
-  ['fast', 'G?AB', '', 10, 1, 1500],
-  ['fast', 'GBXY', '', 12, 1, 6000],
-  ['fast', '', 'QZ', 10, 2, 800],
-  ['fast', 'GB', '7A', 12, 2, 3000],
-  ['salt', 'C?AB', '', 10, 1, 3000],
-  ['salt', 'CBXY', '', 12, 1, 12000],
-  ['salt', '', 'QZ', 10, 1, 3000],
+  ['fast', 'G?AB', '', 10, 1, 15000],
+  ['fast', 'GBXY', '', 12, 1, 60000],
+  ['fast', '', 'QZ', 10, 2, 8000],
+  ['fast', 'GB', '7A', 12, 2, 30000],
+  ['salt', 'C?AB', '', 10, 1, 30000],
+  ['salt', 'CBXY', '', 12, 1, 120000],
+  ['salt', '', 'QZ', 10, 1, 30000],
   ['salt', 'CA', 'QZ7', 17, 1, 300000],
 ];
 let bad = false;
@@ -32,7 +32,7 @@ for (const [kernel, prefix, suffix, bits, tails, batches] of hunts) {
   const ok = failed === 0 && Math.abs(off) < 5;
   bad ||= !ok;
   console.log(
-    `${ok ? '✓' : '✗'} ${engine} ${glue.build()} ${kernel} ${prefix || '-'}…${suffix || '-'}: ` +
+    `${ok ? '✓' : '✗'} ${engine} ${kernel} ${prefix || '-'}…${suffix || '-'}: ` +
       `${hits} hits, ${Math.round(expected)} expected (${off.toFixed(1)}σ), ${failed} failed`,
   );
 }

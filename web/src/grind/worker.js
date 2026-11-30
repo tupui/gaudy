@@ -26,13 +26,11 @@ function fault(error) {
 self.onmessage = async ({ data }) => {
   try {
     switch (data.type) {
-      case 'init': {
-        const t0 = performance.now();
+      case 'init':
         glue = await import(data.glue);
         glue.initSync({ module: data.module });
-        self.postMessage({ type: 'ready', build: glue.build(), ms: performance.now() - t0 });
+        self.postMessage({ type: 'ready' });
         break;
-      }
       case 'start':
         // Ends the last start's loop, even if this start fails.
         running = false;
@@ -75,7 +73,7 @@ function reporter() {
     finds = finds.concat(slice.finds);
     const now = performance.now();
     if (now - since >= SLICE_MS) {
-      self.postMessage({ type: 'slice', epoch, tried, ms: now - since, finds });
+      self.postMessage({ type: 'slice', epoch, tried, finds });
       tried = 0;
       finds = [];
       since = now;

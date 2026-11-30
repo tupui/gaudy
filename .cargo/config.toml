@@ -1,4 +1,4 @@
 # The browser module. getrandom reads crypto.getRandomValues through
-# wasm-bindgen; the Makefile adds +simd128 for the SIMD build.
+# wasm-bindgen, and the kernels run on SIMD128.
 [target.wasm32-unknown-unknown]
-rustflags = ["--cfg", 'getrandom_backend="wasm_js"']
+rustflags = ["--cfg", 'getrandom_backend="wasm_js"', "-C", "target-feature=+simd128"]

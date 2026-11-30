@@ -27,6 +27,13 @@ codegen-units = 1
 lto = "thin"
 panic = "abort"
 
+# The browser module. Link-time optimisation inlines into the kernels what
+# has to stay out of line for the browsers' compilers: with it, the `C` kernel
+# is 10% slower in V8 and 46% in JavaScriptCore.
+[profile.web]
+inherits = "release"
+lto = false
+
 [profile.bench]
 codegen-units = 1
 lto = "thin"

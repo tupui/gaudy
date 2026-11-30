@@ -43,7 +43,7 @@ async function run(mode) {
       return view;
     },
   });
-  const pkg = new URL('./pkg/field32-simd/', import.meta.url);
+  const pkg = new URL('./pkg/', import.meta.url);
   const glue = await import(new URL('gaudy.js', pkg).href);
   glue.initSync({ module: readFileSync(new URL('gaudy_bg.wasm', pkg)) });
   const found = [];

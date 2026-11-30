@@ -18,7 +18,7 @@ export function poolSize() {
   return Math.max(1, Math.min(cores - 1, phone ? 4 : 8));
 }
 
-export async function createPool({ wasmUrl, glueUrl, worker = new URL('./worker.js', import.meta.url), size = poolSize() }) {
+export async function createPool({ wasmUrl, glueUrl, worker = new URL('./worker.js', import.meta.url), size }) {
   const module = await WebAssembly.compileStreaming(fetch(wasmUrl));
   const listeners = new Set();
   const waiting = new Map();
@@ -29,9 +29,8 @@ export async function createPool({ wasmUrl, glueUrl, worker = new URL('./worker.
     workers.map(
       (w, i) =>
         new Promise((resolve, reject) => {
-          const t0 = performance.now();
           w.onmessage = ({ data }) => {
-            if (data.type === 'ready') resolve({ build: data.build, ms: performance.now() - t0 });
+            if (data.type === 'ready') resolve();
             else if (data.type === 'fault') reject(new Error(data.message));
             if (data.id !== undefined && waiting.has(data.id)) {
               const { resolve: done, reject: fail } = waiting.get(data.id);
@@ -49,12 +48,8 @@ export async function createPool({ wasmUrl, glueUrl, worker = new URL('./worker.
   );
 
   return {
-    size,
     ready,
-    listen(listener) {
-      listeners.add(listener);
-      return () => listeners.delete(listener);
-    },
+    listen: (listener) => listeners.add(listener),
     /** Sends `message` to every worker, or to the first `count`; the others stop. */
     start(message, count = size) {
       workers.forEach((w, i) => w.postMessage(i < count ? { type: 'start', ...message } : { type: 'stop' }));
@@ -74,11 +69,6 @@ export async function createPool({ wasmUrl, glueUrl, worker = new URL('./worker.
     },
     stop() {
       for (const w of workers) w.postMessage({ type: 'stop' });
-    },
-    /** Ends every worker: for the bench, whose workers answer `close`. */
-    close() {
-      for (const w of workers) w.postMessage({ type: 'close' });
-      listeners.clear();
     },
   };
 }

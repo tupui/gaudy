@@ -21,7 +21,7 @@ export async function createGrinder({ wasmUrl, glueUrl, backend, onSlice, onGpu,
 
   pool.listen((worker, data) => {
     if (data.type === 'slice' && data.epoch === epoch) {
-      onSlice({ tried: data.tried, ms: data.ms, finds: data.finds.map((find) => ({ ...find, worker })) });
+      onSlice({ tried: data.tried, finds: data.finds.map((find) => ({ ...find, worker })) });
     } else if (data.type === 'gpu') {
       onGpu({ on: data.on, why: data.why });
     } else if (data.type === 'fault') {
@@ -30,7 +30,6 @@ export async function createGrinder({ wasmUrl, glueUrl, backend, onSlice, onGpu,
   });
 
   return {
-    size: pool.size,
     /** Starts grinding `kind` (`G`, or `C` for `deployer`); finds of a previous start are dropped. */
     start(kind, deployer) {
       pool.start({ kind, deployer, epoch: ++epoch }, cpus);

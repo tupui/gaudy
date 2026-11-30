@@ -15,6 +15,9 @@ zeroize.workspace = true
 thiserror.workspace = true
 chacha20poly1305.workspace = true
 
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+getrandom = { workspace = true, features = ["wasm_js"] }
+
 [features]
 # dalek's precomputed basepoint table: faster key setup, 30 KB more. Native
 # builds turn it on; the browser module, which sets up a key per find, doesn't.
