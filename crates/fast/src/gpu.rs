@@ -21,7 +21,7 @@ use std::collections::{BTreeSet, VecDeque};
 
 use curve25519_dalek::scalar::Scalar;
 use vanity::engine::FINDS_PER_CALL;
-use vanity::grind::{Hit, Matcher, Target};
+use vanity::grind::{Hit, Target};
 use vanity::key;
 use vanity::layout;
 use zeroize::Zeroize;
@@ -144,19 +144,19 @@ impl GpuWalker {
     /// The finds of a job among its `records`, added to `hits`: at most
     /// what an engine keeps of a call. Returns the keys the job tried. An
     /// unknown job gives nothing: it was given up, or answered already.
-    pub fn done(&mut self, id: u32, records: &[u32], matcher: &dyn Matcher, hits: &mut Vec<Hit>) -> Result<u64, Wrong> {
+    pub fn done(&mut self, id: u32, records: &[u32], target: &Target, hits: &mut Vec<Hit>) -> Result<u64, Wrong> {
         let Some(at) = self.jobs.iter().position(|job| job.id == id) else {
             return Ok(0);
         };
         let job = self.jobs.remove(at).expect("just found");
         let before = hits.len();
-        let tails = matcher.tails();
+        let tails = target.tails();
         for (position, y) in parse(records, job.centers)? {
             if hits.len() - before >= FINDS_PER_CALL {
                 break;
             }
-            let signs = wanted(matcher, tails, &y);
-            if !report(scalar_at(&job.scalar, position), &y, signs, matcher, hits) {
+            let signs = wanted(target, tails, &y);
+            if !report(scalar_at(&job.scalar, position), &y, signs, target, hits) {
                 return Err(Wrong);
             }
         }

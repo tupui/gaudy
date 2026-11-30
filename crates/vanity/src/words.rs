@@ -281,7 +281,7 @@ impl WordIndex {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::grind::{Matcher, Target};
+    use crate::grind::Target;
     use crate::layout::{ALPHABET, encode, head};
     use crate::site;
 

@@ -25,30 +25,6 @@ pub struct Found {
     pub hunt: Option<u64>,
 }
 
-pub trait Matcher: Send + Sync {
-    /// The first filter, on the least a kernel can know of a payload: its
-    /// first 32 bits, and its last 14 ([`layout::end`]) if it has them.
-    /// `false` means the candidate cannot match; `true` is worth the whole
-    /// payload, for [`Matcher::want`].
-    fn may(&self, first: u32, end: Option<u32>) -> bool;
-    /// Cheap filter: `false` means the candidate cannot match. `head` is
-    /// [`layout::head`]; `tail` is [`layout::tail`] when the kernel has the
-    /// whole payload before encoding it: the salt kernel, and the fast `G`
-    /// kernel, which asks once for each sign of `x`.
-    fn want(&self, head: u64, tail: Option<u32>) -> bool;
-    /// Whether [`Matcher::want`] reads the tail, so the kernel computes it.
-    fn tails(&self) -> bool {
-        false
-    }
-    /// The full decision on the encoded address.
-    fn check(&self, address: &[u8; LEN]) -> Option<Found>;
-    /// For contract targets: the only `(deployer, network_id)` whose salts
-    /// may be reported against this matcher.
-    fn scope(&self) -> Option<(Deployer, [u8; 32])> {
-        None
-    }
-}
-
 /// Words for the feed plus the patterns being hunted. A hunt's find always
 /// shows; a word's shows from its tier's bar, which the index holds.
 #[derive(Default)]
@@ -135,11 +111,13 @@ impl Target {
             shown,
         })
     }
-}
 
-impl Matcher for Target {
+    /// The first filter, on the least a kernel can know of a payload: its
+    /// first 32 bits, and its last 14 ([`layout::end`]) if it has them.
+    /// `false` means the candidate cannot match; `true` is worth the whole
+    /// payload, for [`Target::want`].
     #[inline(always)]
-    fn may(&self, first: u32, end: Option<u32>) -> bool {
+    pub fn may(&self, first: u32, end: Option<u32>) -> bool {
         let front = layout::front(first);
         let words = self
             .words
@@ -152,8 +130,11 @@ impl Matcher for Target {
                 .any(|(_, p)| p.front(front) && end.is_none_or(|end| p.end(end)))
     }
 
+    /// The second filter: `head` is [`layout::head`], and `tail` is
+    /// [`layout::tail`] if [`Target::tails`] says to compute it. A `G` kernel
+    /// asks once for each sign of `x`.
     #[inline(always)]
-    fn want(&self, head: u64, tail: Option<u32>) -> bool {
+    pub fn want(&self, head: u64, tail: Option<u32>) -> bool {
         let words = self.words.as_ref().is_some_and(|w| {
             w.head(head)
                 || match tail {
@@ -168,11 +149,13 @@ impl Matcher for Target {
                 .any(|(_, p)| p.head(head) && tail.is_none_or(|t| p.tail(t)))
     }
 
-    fn tails(&self) -> bool {
+    /// Whether [`Target::want`] reads the tail.
+    pub fn tails(&self) -> bool {
         self.words.as_ref().is_some_and(WordIndex::use_suffix) || self.hunts.iter().any(|(_, p)| p.has_suffix())
     }
 
-    fn check(&self, address: &[u8; LEN]) -> Option<Found> {
+    /// The full decision on the encoded address.
+    pub fn check(&self, address: &[u8; LEN]) -> Option<Found> {
         let hunt = self.hunts.iter().find(|(_, p)| p.matches(address));
         let appraisal = self.appraise(address, hunt.map(|(_, p)| p))?;
         appraisal.shown.then(|| Found {
@@ -181,10 +164,6 @@ impl Matcher for Target {
             bits: appraisal.bits,
             hunt: hunt.map(|(id, _)| *id),
         })
-    }
-
-    fn scope(&self) -> Option<(Deployer, [u8; 32])> {
-        self.scope
     }
 }
 
@@ -216,13 +195,13 @@ pub struct Hit {
 
 pub trait Walker: Send {
     /// One batch: pushes hits, returns how many candidates were tried.
-    fn batch(&mut self, matcher: &dyn Matcher, hits: &mut Vec<Hit>) -> u64;
+    fn batch(&mut self, target: &Target, hits: &mut Vec<Hit>) -> u64;
 }
 
 /// Re-derives a hit from its secret alone, the slow and obvious way, and
 /// checks it is what the kernel says it is: same kind, same match, and for
-/// a salt the matcher's own deployer and network.
-pub fn verify(hit: &Hit, matcher: &dyn Matcher) -> bool {
+/// a salt the target's own deployer and network.
+pub fn verify(hit: &Hit, target: &Target) -> bool {
     let address = match (&*hit.secret, hit.kind) {
         (Secret::Scalar(key), Kind::Account) => {
             if key.public() != hit.payload || key.sign(b"vanity self-check").is_err() {
@@ -238,7 +217,7 @@ pub fn verify(hit: &Hit, matcher: &dyn Matcher) -> bool {
             },
             Kind::Contract,
         ) => {
-            if matcher.scope().is_some_and(|scope| scope != (*deployer, *network_id))
+            if target.scope.is_some_and(|scope| scope != (*deployer, *network_id))
                 || contract::contract_id(network_id, deployer, salt) != hit.payload
             {
                 return false;
@@ -250,5 +229,5 @@ pub fn verify(hit: &Hit, matcher: &dyn Matcher) -> bool {
     let encoded = layout::encode(hit.kind, &hit.payload);
     address.as_bytes() == encoded
         && hit.address.as_bytes() == encoded
-        && matcher.check(&encoded).as_ref() == Some(&hit.found)
+        && target.check(&encoded).as_ref() == Some(&hit.found)
 }

@@ -103,7 +103,6 @@ fn sample(kind: Kind, pattern: &Pattern) -> [u8; LEN] {
 mod tests {
     use super::*;
     use crate::amount::XLM;
-    use crate::grind::Matcher;
     use crate::layout::{ALPHABET, encode};
     use crate::words::{Grade, Tier, WordIndex};
 

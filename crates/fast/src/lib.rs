@@ -43,7 +43,7 @@ use curve25519_dalek::{edwards::EdwardsPoint, scalar::Scalar};
 use field::{ONE, Tight, ZERO};
 use quad::Quad;
 use vanity::engine::FINDS_PER_CALL;
-use vanity::grind::{Hit, Matcher, Secret, Walker};
+use vanity::grind::{Hit, Secret, Target, Walker};
 use vanity::key::{self, VanityKey};
 use vanity::layout::{self, Kind};
 
@@ -403,7 +403,7 @@ fn key_of(scalar: Scalar, payload: &[u8; 32]) -> Option<VanityKey> {
 
 /// Checks a candidate, `scalar`'s `y`, under each sign of `x` worth it, and
 /// adds its finds to `hits`. `false` if a find's key is not its scalar's.
-fn report(scalar: Scalar, y: &[u8; 32], signs: u8, matcher: &dyn Matcher, hits: &mut Vec<Hit>) -> bool {
+fn report(scalar: Scalar, y: &[u8; 32], signs: u8, target: &Target, hits: &mut Vec<Hit>) -> bool {
     for odd in [false, true] {
         if signs >> odd as u8 & 1 == 0 {
             continue;
@@ -411,7 +411,7 @@ fn report(scalar: Scalar, y: &[u8; 32], signs: u8, matcher: &dyn Matcher, hits: 
         let mut payload = *y;
         payload[31] |= (odd as u8) << 7;
         let address = layout::encode(Kind::Account, &payload);
-        if let Some(found) = matcher.check(&address) {
+        if let Some(found) = target.check(&address) {
             let Some(key) = key_of(scalar, &payload) else {
                 return false;
             };
@@ -443,16 +443,16 @@ fn first(low: u32) -> u32 {
 }
 
 /// Which signs of `x` a candidate is worth checking under: bit 0 even, bit 1
-/// odd. Without suffixes the sign changes nothing the matcher reads, so the
+/// odd. Without suffixes the sign changes nothing the target reads, so the
 /// even one stands for both.
 #[inline(always)]
-fn wanted(matcher: &dyn Matcher, tails: bool, y: &[u8; 32]) -> u8 {
+fn wanted(target: &Target, tails: bool, y: &[u8; 32]) -> u8 {
     let head = layout::head(Kind::Account, y);
     if !tails {
-        return matcher.want(head, None) as u8;
+        return target.want(head, None) as u8;
     }
     let tail = layout::tail(Kind::Account, y);
-    matcher.want(head, Some(tail)) as u8 | (matcher.want(head, Some(tail ^ layout::TOP_BIT_TAIL)) as u8) << 1
+    target.want(head, Some(tail)) as u8 | (target.want(head, Some(tail ^ layout::TOP_BIT_TAIL)) as u8) << 1
 }
 
 #[cfg(test)]
@@ -470,15 +470,15 @@ fn offset_scalar(s0: &Scalar, offset: i64) -> Scalar {
 }
 
 impl Walker for FastWalker {
-    fn batch(&mut self, matcher: &dyn Matcher, hits: &mut Vec<Hit>) -> u64 {
+    fn batch(&mut self, target: &Target, hits: &mut Vec<Hit>) -> u64 {
         let s0 = self.scalar;
         let before = hits.len();
-        let tails = matcher.tails();
+        let tails = target.tails();
         // A suffix needs the whole y, for its checksum.
         let next = if tails {
-            self.run_whole(&mut |y| wanted(matcher, true, y))
+            self.run_whole(&mut |y| wanted(target, true, y))
         } else {
-            self.run::<true>(|first| matcher.may(first, None), |y| wanted(matcher, false, y))
+            self.run::<true>(|first| target.may(first, None), |y| wanted(target, false, y))
         };
         let Some(next) = next else {
             self.reseed();
@@ -491,7 +491,7 @@ impl Walker for FastWalker {
             if hits.len() - before >= FINDS_PER_CALL {
                 break;
             }
-            report(offset_scalar(&s0, *offset), y, *signs, matcher, hits);
+            report(offset_scalar(&s0, *offset), y, *signs, target, hits);
         }
         passed.clear();
         self.passed = passed;

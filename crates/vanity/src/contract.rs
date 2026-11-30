@@ -14,7 +14,7 @@ use lanes::LANES;
 use sha2::{Digest, Sha256, block_api::compress256};
 use zeroize::Zeroizing;
 
-use crate::grind::{Hit, Matcher, Secret, Walker};
+use crate::grind::{Hit, Secret, Target, Walker};
 use crate::layout::{self, Kind};
 use crate::random;
 
@@ -161,8 +161,8 @@ impl SaltWalker {
     }
 
     /// Filters and checks the contract id of `counter`, its final state:
-    /// what passed [`Matcher::may`]. `true` on a hit.
-    fn consider(&self, state: [u32; 8], counter: u32, matcher: &dyn Matcher, tails: bool, hits: &mut Vec<Hit>) -> bool {
+    /// what passed [`Target::may`]. `true` on a hit.
+    fn consider(&self, state: [u32; 8], counter: u32, target: &Target, tails: bool, hits: &mut Vec<Hit>) -> bool {
         let version = (Kind::Contract.version() as u64) << 56;
         let head = version | (state[0] as u64) << 24 | (state[1] as u64) >> 8;
         let mut payload = [0u8; 32];
@@ -170,11 +170,11 @@ impl SaltWalker {
             chunk.copy_from_slice(&word.to_be_bytes());
         }
         let tail = tails.then(|| layout::tail(Kind::Contract, &payload));
-        if !matcher.want(head, tail) {
+        if !target.want(head, tail) {
             return false;
         }
         let address = layout::encode(Kind::Contract, &payload);
-        let Some(found) = matcher.check(&address) else {
+        let Some(found) = target.check(&address) else {
             return false;
         };
         hits.push(Hit {
@@ -192,17 +192,17 @@ impl SaltWalker {
     }
 }
 
-/// [`Matcher::may`] of a contract id, from its hash's first and last words:
+/// [`Target::may`] of a contract id, from its hash's first and last words:
 /// no checksum yet.
 #[inline(always)]
-fn may(matcher: &dyn Matcher, first: u32, last: u32) -> bool {
-    matcher.may(first, Some(last & 0x3fff))
+fn may(target: &Target, first: u32, last: u32) -> bool {
+    target.may(first, Some(last & 0x3fff))
 }
 
 impl Walker for SaltWalker {
-    fn batch(&mut self, matcher: &dyn Matcher, hits: &mut Vec<Hit>) -> u64 {
+    fn batch(&mut self, target: &Target, hits: &mut Vec<Hit>) -> u64 {
         let counter_at = self.salt_at + 28;
-        let tails = matcher.tails();
+        let tails = target.tails();
         let mut done = 0;
         while done < self.batch {
             // After a hit, so that a buyer's salt says nothing of the next.
@@ -211,9 +211,9 @@ impl Walker for SaltWalker {
                 let states = plan.run(self.counter);
                 let (first, last) = (states.word(0), states.word(7));
                 for lane in 0..LANES {
-                    if may(matcher, first[lane], last[lane]) {
+                    if may(target, first[lane], last[lane]) {
                         let counter = self.counter.wrapping_add(lane as u32);
-                        reseed |= self.consider(states.lane(lane), counter, matcher, tails, hits);
+                        reseed |= self.consider(states.lane(lane), counter, target, tails, hits);
                     }
                 }
                 self.counter = self.counter.wrapping_add(LANES as u32);
@@ -222,8 +222,8 @@ impl Walker for SaltWalker {
                 self.block[counter_at..counter_at + 4].copy_from_slice(&self.counter.to_be_bytes());
                 let mut state = self.midstate;
                 compress256(&mut state, core::slice::from_ref(&self.block));
-                if may(matcher, state[0], state[7]) {
-                    reseed |= self.consider(state, self.counter, matcher, tails, hits);
+                if may(target, state[0], state[7]) {
+                    reseed |= self.consider(state, self.counter, target, tails, hits);
                 }
                 self.counter = self.counter.wrapping_add(1);
                 done += 1;

@@ -5,7 +5,7 @@
 
 use curve25519_dalek::{constants::ED25519_BASEPOINT_POINT, edwards::EdwardsPoint, scalar::Scalar};
 
-use crate::grind::{Hit, Matcher, Secret, Walker};
+use crate::grind::{Hit, Secret, Target, Walker};
 use crate::key::{self, VanityKey};
 use crate::layout::{self, Kind};
 
@@ -56,7 +56,7 @@ impl RefWalker {
 }
 
 impl Walker for RefWalker {
-    fn batch(&mut self, matcher: &dyn Matcher, hits: &mut Vec<Hit>) -> u64 {
+    fn batch(&mut self, target: &Target, hits: &mut Vec<Hit>) -> u64 {
         self.points.clear();
         let mut point = self.point;
         for _ in 0..self.batch {
@@ -66,11 +66,11 @@ impl Walker for RefWalker {
         let mut reseed = false;
         for (j, compressed) in EdwardsPoint::compress_batch_alloc(&self.points).iter().enumerate() {
             let payload = compressed.to_bytes();
-            if !matcher.want(layout::head(Kind::Account, &payload), None) {
+            if !target.want(layout::head(Kind::Account, &payload), None) {
                 continue;
             }
             let address = layout::encode(Kind::Account, &payload);
-            if let Some(found) = matcher.check(&address) {
+            if let Some(found) = target.check(&address) {
                 let key = VanityKey::new(self.scalar + Scalar::from(j as u64)).expect("OS randomness");
                 hits.push(Hit {
                     kind: Kind::Account,

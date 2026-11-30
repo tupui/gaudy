@@ -7,19 +7,16 @@
 //! - `ledger`: the books, every sale to `PAY_TO` priced in EUR with its VAT
 //!   (docs/bookkeeping.md).
 
-mod grinder;
 mod ledger;
 
 use std::path::PathBuf;
-use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
-use std::time::{Duration, Instant};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use std::time::Instant;
 
 use clap::{Parser, Subcommand, ValueEnum};
-use grinder::Grinder;
 use vanity::amount::format_xlm;
 use vanity::contract::{Deployer, SaltWalker};
-use vanity::grind::{Hit, Matcher, Secret, Target};
+use vanity::grind::{Secret, Target, Walker, verify};
 use vanity::layout::{Kind, LEN, Pattern};
 use vanity::quote::quote;
 use vanity::site::{self, Network};
@@ -192,60 +189,53 @@ fn grind(
     };
     // Listed words still price the finds, but only the hunt's are reported.
     let words = WordIndex::new(kind, site::words(), kind == Kind::Contract, [u32::MAX; 3]);
-    let target: Arc<dyn Matcher> = Arc::new(Target {
+    let target = Target {
         words: Some(words),
         hunts: vec![(1, pattern)],
         scope: deployer.map(|d| (d, network.id)),
-    });
-    let found = Arc::new(AtomicUsize::new(0));
-    let sink = {
-        let found = found.clone();
-        move |hit: Hit| {
-            if count != 0 && found.load(Ordering::SeqCst) >= count {
-                return false;
+    };
+    let (tried, found) = (AtomicU64::new(0), AtomicUsize::new(0));
+    let run = || {
+        let mut walker: Box<dyn Walker> = match deployer {
+            None => Box::new(FastWalker::new(vanity_fast::HALF_BATCH)),
+            Some(deployer) => Box::new(SaltWalker::new(network.id, deployer, 4096)),
+        };
+        let mut hits = Vec::new();
+        while count == 0 || found.load(Ordering::Relaxed) < count {
+            tried.fetch_add(walker.batch(&target, &mut hits), Ordering::Relaxed);
+            for hit in hits.drain(..) {
+                if !verify(&hit, &target) {
+                    eprintln!(
+                        "gaudy: the kernel reported {}, which fails re-derivation: dropped",
+                        hit.address
+                    );
+                    continue;
+                }
+                if found.fetch_add(1, Ordering::Relaxed) >= count && count != 0 {
+                    return;
+                }
+                let price = format_xlm(hit.found.price);
+                match &*hit.secret {
+                    Secret::Salt { salt, deployer, .. } => println!(
+                        "{}  {price} XLM  salt={} deployer={}",
+                        hit.address,
+                        hex::encode(salt),
+                        deployer.address()
+                    ),
+                    Secret::Scalar(_) => println!("{}  {price} XLM", hit.address),
+                }
             }
-            let price = format_xlm(hit.found.price);
-            match &*hit.secret {
-                Secret::Salt { salt, deployer, .. } => println!(
-                    "{}  {price} XLM  salt={} deployer={}",
-                    hit.address,
-                    hex::encode(salt),
-                    deployer.address()
-                ),
-                Secret::Scalar(_) => println!("{}  {price} XLM", hit.address),
-            }
-            found.fetch_add(1, Ordering::SeqCst);
-            true
         }
     };
     let threads = threads.unwrap_or_else(|| std::thread::available_parallelism().map_or(1, |n| n.get()));
     let started = Instant::now();
-    let grinder = match deployer {
-        None => Grinder::start(
-            threads,
-            target,
-            || Box::new(FastWalker::new(vanity_fast::HALF_BATCH)),
-            sink,
-        ),
-        Some(deployer) => {
-            let id = network.id;
-            Grinder::start(
-                threads,
-                target,
-                move || Box::new(SaltWalker::new(id, deployer, 4096)),
-                sink,
-            )
+    std::thread::scope(|scope| {
+        for _ in 0..threads.max(1) {
+            scope.spawn(run);
         }
-    };
-    while !grinder.is_stopped() && (count == 0 || found.load(Ordering::SeqCst) < count) {
-        std::thread::sleep(Duration::from_millis(100));
-    }
-    let secs = started.elapsed().as_secs_f64();
-    eprintln!(
-        "{} candidates in {secs:.1} s, {:.1} M/s",
-        grinder.total(),
-        grinder.total() as f64 / secs / 1e6
-    );
+    });
+    let (tried, secs) = (tried.into_inner() as f64, started.elapsed().as_secs_f64());
+    eprintln!("{tried} candidates in {secs:.1} s, {:.1} M/s", tried / secs / 1e6);
     Ok(())
 }
 
