@@ -69,24 +69,15 @@ fn counted(books: &Books) -> Result<(Vec<Sale>, HashMap<String, Void>), String> 
 }
 
 pub fn month(network: &'static Network, books: &Books, month: &str) -> Result<(), String> {
-    let valid = month.len() == 7
-        && month.as_bytes()[4] == b'-'
-        && month[..4].bytes().all(|b| b.is_ascii_digit())
-        && month[5..].bytes().all(|b| b.is_ascii_digit())
-        && matches!(month[5..].parse::<u8>(), Ok(1..=12));
-    if !valid {
-        return Err(format!("--month is YYYY-MM, not '{month}'"));
-    }
+    unix(&format!("{month}-01T00:00:00Z")).map_err(|_| format!("--month is YYYY-MM, not '{month}'"))?;
     books.cursor(network.name, &pay_to(network)?)?;
     let (sales, _) = counted(books)?;
-    let of_month: Vec<Sale> = sales.iter().filter(|s| s.time.starts_with(month)).cloned().collect();
     let year = &month[..4];
-    let to_date: Vec<Sale> = sales
+    let of_month = sales.iter().filter(|s| s.time.starts_with(month));
+    let to_date = sales
         .iter()
-        .filter(|s| s.time.starts_with(year) && s.time.get(..7).is_some_and(|m| m <= month))
-        .cloned()
-        .collect();
-    let totals = Totals::of(&of_month)?;
+        .filter(|s| s.time.starts_with(year) && s.time.get(..7).is_some_and(|m| m <= month));
+    let totals = Totals::of(of_month)?;
     println!("{month} {}, UTC", network.name);
     totals.print();
     println!(
@@ -95,7 +86,7 @@ pub fn month(network: &'static Network, books: &Books, month: &str) -> Result<()
         totals.count - totals.kraken,
         totals.kraken
     );
-    let gross = Totals::of(&to_date)?.gross_eur;
+    let gross = Totals::of(to_date)?.gross_eur;
     println!(
         "{:<13} {} EUR gross from {year}-01 to {month}, of {} EUR: an upper bound, buyers are anonymous",
         format!("OSS {year}"),
@@ -182,7 +173,7 @@ struct Totals {
 }
 
 impl Totals {
-    fn of(sales: &[Sale]) -> Result<Self, String> {
+    fn of<'a>(sales: impl IntoIterator<Item = &'a Sale>) -> Result<Self, String> {
         let mut t = Self::default();
         let xlm = |text: &str| parse_xlm(text).map_err(|e| e.to_string());
         for s in sales {

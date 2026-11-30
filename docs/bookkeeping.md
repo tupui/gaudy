@@ -117,7 +117,8 @@ them can be missed. `scripts/launchd/dev.gaudy.ledger.plist` runs
 - `--alert` shows a notification. "GAUDY books are stale" appears when no
   sync has read to the end for more than 12 hours, which means two runs in a
   row failed, or when none ever finished. `status` exits with 1 on the same
-  rule. "GAUDY books not pushed" appears when a push fails.
+  rule. "GAUDY books not committed" and "GAUDY books not pushed" appear when
+  a commit or a push fails.
 
 macOS keeps background jobs out of `~/Documents` unless they are granted
 access. launchd starts `gaudy`, so `gaudy` needs that access when the
@@ -155,9 +156,8 @@ Apple Development identity, which stays the same across builds.
 
 `launchctl kickstart gui/$(id -u)/dev.gaudy.ledger` runs it now, and
 `launchctl bootout gui/$(id -u)/dev.gaudy.ledger` stops it. When the Mac
-sleeps, launchd runs the missed sync once on wake. Don't run a manual `sync`
-on the same directory while the job runs, because two runs at once could each
-book the same sale. Use `kickstart` instead.
+sleeps, launchd runs the missed sync once on wake. A sync or a `void` locks
+the directory, so one started while another runs stops with an error.
 
 ## Reports and receipts
 

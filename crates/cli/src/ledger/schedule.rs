@@ -1,6 +1,6 @@
 //! What the schedule adds to `sync` (docs/bookkeeping.md): `--commit` keeps
 //! the books in git, `--push` publishes them, and `--alert` says when they
-//! are stale or could not be pushed.
+//! are stale, or could not be committed or pushed.
 
 use std::path::Path;
 use std::process::Command;
@@ -47,7 +47,8 @@ pub fn push(dir: &Path) -> Result<(), String> {
     if count == 0 {
         return Ok(());
     }
-    let files = git(dir, &["log", "--format=", "--name-only", &range])?;
+    // A rename names both its files, and a merge what it changed against each parent.
+    let files = git(dir, &["log", "-m", "--no-renames", "--format=", "--name-only", &range])?;
     if let Some(other) = files.lines().find(|f| !f.is_empty() && !f.starts_with(&prefix)) {
         println!("not pushed: main also holds unpushed work, such as {other}");
         return Ok(());

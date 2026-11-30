@@ -3,7 +3,8 @@
 //! mistake stays, and a void takes it out of the totals. The cursor is
 //! replaced whole, by a rename.
 
-use std::fs::{self, OpenOptions};
+use std::collections::HashSet;
+use std::fs::{self, File, OpenOptions};
 use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
 
@@ -19,7 +20,7 @@ const CURSOR: &str = "cursor.json";
 const SYNCED: &str = "synced";
 
 /// Where `sync` stopped.
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Serialize, Deserialize)]
 pub struct Cursor {
     pub network: String,
     pub pay_to: String,
@@ -29,7 +30,7 @@ pub struct Cursor {
 
 /// One sale, priced in EUR. Amounts are decimal text: XLM with up to 7
 /// decimals, EUR with 2. Both prices contain the VAT.
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Serialize, Deserialize)]
 pub struct Sale {
     /// Horizon's operation id of the payment.
     pub operation: String,
@@ -58,7 +59,7 @@ pub struct Sale {
 }
 
 /// A payment record of `PAY_TO` that is not a sale, in or out.
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Serialize, Deserialize)]
 pub struct Other {
     /// Horizon's operation id.
     pub id: String,
@@ -77,7 +78,7 @@ pub struct Other {
 }
 
 /// A sale taken out of the totals, such as the owner's own test purchase.
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Serialize, Deserialize)]
 pub struct Void {
     /// The sale's transaction hash.
     pub hash: String,
@@ -97,6 +98,18 @@ impl Books {
 
     pub fn dir(&self) -> &Path {
         &self.dir
+    }
+
+    /// Creates the directory, and locks it until the file is dropped: two
+    /// syncs at once would each book the same new sale.
+    pub fn lock(&self) -> Result<File, String> {
+        fs::create_dir_all(&self.dir)
+            .and_then(|()| File::open(&self.dir))
+            .map_err(|e| format!("{}: {e}", self.dir.display()))
+            .and_then(|dir| match dir.try_lock() {
+                Ok(()) => Ok(dir),
+                Err(e) => Err(format!("{}: {e}, is another sync running?", self.dir.display())),
+            })
     }
 
     /// The cursor, or `None` before the first sync. A directory kept for
@@ -144,9 +157,15 @@ impl Books {
         fs::write(&path, format!("{time}\n")).map_err(|e| format!("{}: {e}", path.display()))
     }
 
-    /// Every booked sale, the voided ones included.
+    /// Every booked sale, the voided ones included. A sale booked twice, as
+    /// a bad merge would, is refused: the totals would count it twice.
     pub fn sales(&self) -> Result<Vec<Sale>, String> {
-        self.rows(SALES)
+        let sales: Vec<Sale> = self.rows(SALES)?;
+        let mut seen = HashSet::new();
+        match sales.iter().find(|s| !seen.insert(&s.operation)) {
+            Some(twice) => Err(format!("{SALES} books the sale {} twice", twice.hash)),
+            None => Ok(sales),
+        }
     }
 
     pub fn others(&self) -> Result<Vec<Other>, String> {

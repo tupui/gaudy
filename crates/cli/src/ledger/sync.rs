@@ -31,7 +31,7 @@ use super::{eur_text, now, pay_to, rfc3339, unix};
 
 pub fn sync(network: &'static Network, books: &Books) -> Result<(), String> {
     let pay_to = pay_to(network)?;
-    std::fs::create_dir_all(books.dir()).map_err(|e| format!("{}: {e}", books.dir().display()))?;
+    let _lock = books.lock()?;
     let cursor = books.cursor(network.name, &pay_to)?.unwrap_or_else(|| Cursor {
         network: network.name.into(),
         pay_to: pay_to.clone(),
@@ -65,13 +65,9 @@ pub fn sync(network: &'static Network, books: &Books) -> Result<(), String> {
             break;
         }
     }
-    books.save_synced(&rfc3339(run.now))?;
-    println!(
-        "{}: {} sales and {} other payments added",
-        rfc3339(run.now),
-        run.sales,
-        run.others
-    );
+    let synced = rfc3339(run.now)?;
+    books.save_synced(&synced)?;
+    println!("{synced}: {} sales and {} other payments added", run.sales, run.others);
     Ok(())
 }
 
@@ -189,7 +185,7 @@ impl Run<'_> {
                 RateSource::Kraken => "kraken",
             }
             .into(),
-            rate_time: rfc3339(rate.timestamp()),
+            rate_time: rfc3339(rate.timestamp())?,
             config_version: site::CONFIG_VERSION,
         })
     }

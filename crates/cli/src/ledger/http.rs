@@ -19,13 +19,13 @@ const MAX_WAIT: Duration = Duration::from_secs(60);
 const MAX_BODY: u64 = 32 * 1024 * 1024;
 
 /// Why a request gave nothing.
-pub struct Failure {
-    pub message: String,
-    /// Worth trying again, here or at another endpoint: 429, 5xx, a timeout,
-    /// a dropped connection or a body that is not JSON.
-    pub retryable: bool,
+struct Failure {
+    message: String,
+    /// Worth trying again: 429, 5xx, a timeout, a dropped connection or a
+    /// body that is not JSON.
+    retryable: bool,
     /// What the server asked for in `Retry-After`.
-    pub wait: Option<Duration>,
+    wait: Option<Duration>,
 }
 
 impl Failure {
@@ -82,13 +82,13 @@ impl Http {
 
     /// POSTs `body` as JSON once: RPC's failover moves on to the next
     /// endpoint instead of waiting on this one.
-    pub fn post(&self, url: &str, body: &Value) -> Result<Value, Failure> {
+    pub fn post(&self, url: &str, body: &Value) -> Result<Value, String> {
         let response = self
             .agent
             .post(url)
             .send_json(body)
-            .map_err(|e| Failure::retry(format!("{url}: {e}")))?;
-        read(url, response)
+            .map_err(|e| format!("{url}: {e}"))?;
+        read(url, response).map_err(|f| f.message)
     }
 }
 

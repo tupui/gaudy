@@ -44,7 +44,7 @@ pub enum Command {
         /// Push `main` to its upstream when its unpushed commits are the books' only.
         #[arg(long)]
         push: bool,
-        /// Show a notification when the books are stale or could not be pushed.
+        /// Show a notification when the books are stale, or could not be committed or pushed.
         #[arg(long)]
         alert: bool,
     },
@@ -80,6 +80,9 @@ pub fn run(network: &'static Network, dir: &Path, command: Command) -> Result<()
                     Ok(None) => {}
                     Ok(Some(why)) | Err(why) => schedule::alert("GAUDY books are stale", &why),
                 }
+                if let Err(why) = &committed {
+                    schedule::alert("GAUDY books not committed", why);
+                }
                 if let Err(why) = &pushed {
                     schedule::alert("GAUDY books not pushed", why);
                 }
@@ -98,8 +101,9 @@ pub fn run(network: &'static Network, dir: &Path, command: Command) -> Result<()
         Command::Report { month } => report::month(network, &books, &month),
         Command::Receipt { hash } => report::receipt(network, &books, &hash),
         Command::Void { hash, reason } => {
+            let _lock = books.lock()?;
             books.cursor(network.name, &pay_to(network)?)?;
-            let sale = books.void(&hash, &reason, &rfc3339(now()))?;
+            let sale = books.void(&hash, &reason, &rfc3339(now())?)?;
             println!(
                 "void  {} {} {} XLM: {}",
                 sale.kind,
@@ -132,12 +136,12 @@ fn unix(text: &str) -> Result<u64, String> {
 }
 
 /// Unix seconds as RFC 3339 in UTC: `2026-11-26T12:40:33Z`.
-fn rfc3339(secs: u64) -> String {
+fn rfc3339(secs: u64) -> Result<String, String> {
     i64::try_from(secs)
         .ok()
         .and_then(|s| OffsetDateTime::from_unix_timestamp(s).ok())
         .and_then(|t| t.format(&Rfc3339).ok())
-        .unwrap_or_default()
+        .ok_or_else(|| format!("not a time: {secs}"))
 }
 
 /// Cents as EUR text with two decimals: `0.46`.
