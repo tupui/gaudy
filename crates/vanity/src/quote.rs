@@ -37,8 +37,10 @@ pub enum QuoteError {
 ///
 /// A word typed with its kind letter and character 1 (`GDEGEN`, `G?MOON`) is
 /// one prefix, as typed. Any other word can go on top (behind `second`, one of
-/// A–D, when it doesn't start with one), at character 2, or at the end. Too
-/// long placements are left out.
+/// A–D, when it doesn't start with one), at character 2, or at the end. The
+/// letters in front can spell a denied word with it, as A does with QUANTUM:
+/// on top, it then goes behind the next of A–D that doesn't. Placements that
+/// are too long, or denied behind any letter, are left out.
 pub fn quote(target: &Target, kind: Kind, word: &str, second: u8) -> Result<Vec<Placement>, QuoteError> {
     let word = word.trim().to_ascii_uppercase();
     if site::denied(&word) {
@@ -50,16 +52,20 @@ pub fn quote(target: &Target, kind: Kind, word: &str, second: u8) -> Result<Vec<
         vec![(word.clone(), String::new(), 2, false)]
     } else {
         let starts_low = word.as_bytes().first().is_some_and(|c| (b'A'..=b'D').contains(c));
-        let top = if starts_low {
-            (format!("{k}{word}"), String::new(), 1, false)
+        let tops = if starts_low {
+            vec![format!("{k}{word}")]
         } else {
-            (format!("{k}{}{word}", second as char), String::new(), 1, true)
+            let seconds = (second..=b'D').chain(b'A'..second);
+            seconds.map(|c| format!("{k}{}{word}", c as char)).collect()
         };
-        vec![
-            top,
-            (format!("{k}?{word}"), String::new(), 2, false),
-            (String::new(), word.clone(), 0, false),
-        ]
+        let top = tops.into_iter().find(|prefix| !site::denied(prefix));
+        top.map(|prefix| (prefix, String::new(), 1, !starts_low))
+            .into_iter()
+            .chain([
+                (format!("{k}?{word}"), String::new(), 2, false),
+                (String::new(), word.clone(), 0, false),
+            ])
+            .collect()
     };
 
     let mut placements = Vec::new();
@@ -155,6 +161,12 @@ mod tests {
     fn denied_words_never_sell() {
         let target = listing(&[("MOON", Tier::Legendary)]);
         assert_eq!(quote(&target, Kind::Account, "elon", b'A'), Err(QuoteError::Denied));
+        // A letter in front spells one (AQUA): the next letter, and the rest as usual.
+        for (second, top) in [(b'A', "GBQUANTUM"), (b'C', "GCQUANTUM")] {
+            let offered = quote(&target, Kind::Account, "quantum", second).unwrap();
+            let shown: Vec<&str> = offered.iter().map(|p| p.prefix.as_str()).collect();
+            assert_eq!(shown, [top, "G?QUANTUM", ""]);
+        }
         assert_eq!(
             quote(&target, Kind::Account, "moonbinance", b'A'),
             Err(QuoteError::Denied)

@@ -572,14 +572,18 @@ function onWord() {
   paintChips();
 }
 
-/** Cycles the second character of the from-the-top placement through A–D. */
-function secondPicker() {
-  const b = node('button', 'second', state.second);
+/**
+ * Cycles the second character of a from-the-top placement through A–D. The
+ * module skips a letter that would spell a denied word with the rest.
+ */
+function secondPicker(p) {
+  const second = p.prefix[1];
+  const b = node('button', 'second', second);
   b.type = 'button';
   b.title = 'Second character';
-  b.setAttribute('aria-label', `Second character ${state.second}, change`);
+  b.setAttribute('aria-label', `Second character ${second}, change`);
   b.addEventListener('click', () => {
-    state.second = 'ABCD'['ABCD'.indexOf(state.second) + 1] ?? 'A';
+    state.second = 'ABCD'['ABCD'.indexOf(second) + 1] ?? 'A';
     onWord();
   });
   return b;
@@ -603,7 +607,7 @@ function paintChips() {
     // A–D are equally rare: the buyer picks the second character, GA… to GD….
     if (p.pick) {
       const group = node('div', 'pick');
-      group.append(secondPicker(), chip);
+      group.append(secondPicker(p), chip);
       el.chips.append(group);
     } else {
       el.chips.append(chip);
