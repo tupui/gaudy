@@ -168,11 +168,11 @@ mod tests {
                 assert_eq!(found.price, placement.price, "{word} as {}", placement.prefix);
             }
         }
-        // The prices themselves: DEGEN legendary 5 letters from the top is 30 XLM.
+        // The prices themselves: DEGEN legendary 5 letters from the top is 24 XLM.
         let degen = quote(&target, Kind::Account, "degen", b'A').unwrap();
-        assert_eq!(degen[0].price, 30 * XLM);
-        assert_eq!(degen[1].price, 15 * XLM);
-        assert_eq!(degen[2].price, 15 * XLM);
+        assert_eq!(degen[0].price, 24 * XLM);
+        assert_eq!(degen[1].price, 12 * XLM);
+        assert_eq!(degen[2].price, 12 * XLM);
     }
 
     #[test]
@@ -185,7 +185,7 @@ mod tests {
         };
         let found = hunting.check(&address_with(Kind::Account, 1, "ALPHA")).unwrap();
         assert_eq!(found.hunt, Some(7));
-        assert_eq!(found.price, 30 * XLM);
+        assert_eq!(found.price, 24 * XLM);
         assert!(found.spans.iter().any(|s| s.word == "ALPHA"));
         // A find with nothing else to show costs the hunt.
         let found = hunting.check(&address_with(Kind::Account, 1, "AZZZZ")).unwrap();

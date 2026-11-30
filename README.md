@@ -67,9 +67,11 @@ hunt for `GA` that finds `GALPHA…` sells a legendary word, at its price.
 | Letters | Plain | From the top | Cool | From the top | Legendary | From the top |
 |---:|---:|---:|---:|---:|---:|---:|
 | 4 | 2 | 4 | 3 | 6 | 6 | 12 |
-| 5 | 5 | 10 | 7.5 | 15 | 15 | 30 |
-| 6 | 12 | 24 | 18 | 36 | 36 | 50 |
-| 7 | 25 | 50 | 37.5 | 50 | 50 | 50 |
+| 5 | 4 | 8 | 6 | 12 | 12 | 24 |
+| 6 | 8 | 16 | 12 | 24 | 24 | 48 |
+| 7 | 16 | 32 | 24 | 48 | 48 | 50 |
+| 8 | 32 | 50 | 48 | 50 | 50 | 50 |
+| 9 or more | 50 | 50 | 50 | 50 | 50 | 50 |
 
 Prices are in XLM and contain VAT. The page shows their value in euro beside
 them. A buyer of an account also puts its starting balance into the new
@@ -80,8 +82,9 @@ The prices, tiers, cap and word lists are all in
 
 The logic is the following. The price follows what the buyer sees, not the
 cost of finding it, since the visitor's machine does the work. A letter more
-multiplies the price by two to three, far slower than the work, which grows
-32 times. A word from the top reads as a word from the first character, and
+doubles the price, far slower than the work, which grows 32 times. A step for
+8 letters comes before the cap, since such a word is now found in about two
+hours on an Apple M1. A word from the top reads as a word from the first character, and
 wallets that shorten an address show its start. The tiers make the words the
 culture cares about worth more than a dictionary word of the same length.
 

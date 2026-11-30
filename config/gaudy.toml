@@ -10,7 +10,7 @@ version = 1
 [price]
 cap = "50"
 top = "2"          # the match fixes character 1: GALAXY…, GDEGEN…
-letters = [[4, "2"], [5, "5"], [6, "12"], [7, "25"]]
+letters = [[4, "2"], [5, "4"], [6, "8"], [7, "16"], [8, "32"]]
 
 [price.tier]
 legendary = "3"

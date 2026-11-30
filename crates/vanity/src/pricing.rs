@@ -61,9 +61,10 @@ mod tests {
         use Tier::*;
         let rows = [
             (4, [2.0, 4.0, 3.0, 6.0, 6.0, 12.0]),
-            (5, [5.0, 10.0, 7.5, 15.0, 15.0, 30.0]),
-            (6, [12.0, 24.0, 18.0, 36.0, 36.0, 50.0]),
-            (7, [25.0, 50.0, 37.5, 50.0, 50.0, 50.0]),
+            (5, [4.0, 8.0, 6.0, 12.0, 12.0, 24.0]),
+            (6, [8.0, 16.0, 12.0, 24.0, 24.0, 48.0]),
+            (7, [16.0, 32.0, 24.0, 48.0, 48.0, 50.0]),
+            (8, [32.0, 50.0, 48.0, 50.0, 50.0, 50.0]),
         ];
         for (letters, xlm) in rows {
             let got = [
@@ -80,7 +81,7 @@ mod tests {
         // Short hunts cost the first step; long ones the cap.
         assert_eq!(PRICES.price(1, false, Plain), 2 * XLM);
         assert_eq!(PRICES.price(3, true, Plain), 4 * XLM);
-        assert_eq!(PRICES.price(8, false, Plain), 50 * XLM);
+        assert_eq!(PRICES.price(9, false, Plain), 50 * XLM);
         assert_eq!(PRICES.price(30, true, Legendary), 50 * XLM);
     }
 }

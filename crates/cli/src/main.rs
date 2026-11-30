@@ -27,7 +27,7 @@ use vanity::words::{Grade, Tier, WordIndex};
 use vanity_fast::FastWalker;
 
 /// Keys per second of a laptop browser on the shipped build (docs/browser.md).
-const BROWSER_KEYS_PER_SEC: f64 = 19e6;
+const BROWSER_KEYS_PER_SEC: f64 = 180e6;
 
 #[derive(Parser)]
 #[command(name = "gaudy", about = "GAUDY's command line: grind, quote, rates, ledger")]
