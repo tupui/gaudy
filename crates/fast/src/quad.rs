@@ -1,5 +1,5 @@
-//! Four field elements at once, lane by lane: the batch runs `P ± T_j` and
-//! `P ± T_j+1` side by side.
+//! Four field elements at once, lane by lane: the batch runs the pairs of
+//! four table points side by side.
 //!
 //! With 64-bit limbs a quad is four fiat elements, and the CPU overlaps
 //! their products. With 32-bit limbs (`field32`, the browser) it is limb-
@@ -23,8 +23,6 @@ mod imp {
     #[derive(Clone, Copy)]
     pub struct QuadLoose([Loose; 4]);
 
-    pub const ZERO: QuadLoose = QuadLoose([field::LOOSE_ZERO; 4]);
-
     impl Quad {
         #[inline(always)]
         pub fn new(lanes: [Tight; 4]) -> Self {
@@ -32,13 +30,6 @@ mod imp {
         }
         #[inline(always)]
         pub fn lanes(&self) -> [Tight; 4] {
-            self.0
-        }
-    }
-
-    impl QuadLoose {
-        #[inline(always)]
-        pub fn lanes(&self) -> [Loose; 4] {
             self.0
         }
     }
@@ -82,16 +73,9 @@ mod imp {
         QuadLoose(lanes!(i => field::add(&a.0[i], &b.0[i])))
     }
 
-    /// `[a, b, c, d]` to `[a - b, a + b, c - d, c + d]`.
     #[inline(always)]
-    pub fn cross(q: &Quad) -> QuadLoose {
-        let [a, b, c, d] = q.0;
-        QuadLoose([
-            field::sub(&a, &b),
-            field::add(&a, &b),
-            field::sub(&c, &d),
-            field::add(&c, &d),
-        ])
+    pub fn sub(a: &Quad, b: &Quad) -> QuadLoose {
+        QuadLoose(lanes!(i => field::sub(&a.0[i], &b.0[i])))
     }
 }
 
@@ -108,8 +92,8 @@ mod imp {
             [$({ let $i = $k; $e }),*]
         };
     }
-    use crate::field::{Loose, Tight};
-    use fiat_crypto::curve25519_32::{fiat_25519_loose_field_element, fiat_25519_tight_field_element};
+    use crate::field::Tight;
+    use fiat_crypto::curve25519_32::fiat_25519_tight_field_element;
 
     /// Limb `i` of the four lanes in vector `i`. Tight: fiat's tight bounds.
     #[derive(Clone, Copy)]
@@ -119,12 +103,10 @@ mod imp {
     #[derive(Clone, Copy)]
     pub struct QuadLoose([V; 10]);
 
-    pub const ZERO: QuadLoose = QuadLoose([V::ZERO; 10]);
-
     const M26: u32 = (1 << 26) - 1;
     const M25: u32 = (1 << 25) - 1;
 
-    /// `2p` in the radix, what [`cross`] adds before it subtracts: as fiat's sub.
+    /// `2p` in the radix, what [`sub`] adds before it subtracts: as fiat's sub.
     const TWO_P: [u32; 10] = [
         0x7ffffda, 0x3fffffe, 0x7fffffe, 0x3fffffe, 0x7fffffe, 0x3fffffe, 0x7fffffe, 0x3fffffe, 0x7fffffe, 0x3fffffe,
     ];
@@ -142,14 +124,6 @@ mod imp {
         }
     }
 
-    impl QuadLoose {
-        #[inline(always)]
-        pub fn lanes(&self) -> [Loose; 4] {
-            let limbs = limbs!(i => self.0[i].to_array());
-            [0, 1, 2, 3].map(|l| fiat_25519_loose_field_element(limbs!(i => limbs[i][l])))
-        }
-    }
-
     #[inline(always)]
     pub fn relax(a: &Quad) -> QuadLoose {
         QuadLoose(a.0)
@@ -160,16 +134,10 @@ mod imp {
         QuadLoose(limbs!(i => a.0[i].add(b.0[i])))
     }
 
-    /// `[a, b, c, d]` to `[a - b, a + b, c - d, c + d]`: `b` and `d` are
-    /// negated in two's complement and `2p` added, so no limb goes below zero.
+    /// `2p` is added first, so no limb goes below zero.
     #[inline(always)]
-    pub fn cross(q: &Quad) -> QuadLoose {
-        let flip = V::new([u32::MAX, 0, u32::MAX, 0]);
-        QuadLoose(limbs!(i => {
-            let x = q.0[i];
-            let bias = V::new([TWO_P[i] + 1, 0, TWO_P[i] + 1, 0]);
-            x.even_lanes().add(bias).add(x.odd_lanes().xor(flip))
-        }))
+    pub fn sub(a: &Quad, b: &Quad) -> QuadLoose {
+        QuadLoose(limbs!(i => a.0[i].add(V::splat(TWO_P[i])).sub(b.0[i])))
     }
 
     /// Four products in ref10's order: `f_i·g_j` lands in limb `i + j`, twice
@@ -241,7 +209,6 @@ mod lanes {
     pub struct W(v128);
 
     impl V {
-        pub const ZERO: V = V(u32x4(0, 0, 0, 0));
         #[inline(always)]
         pub fn splat(x: u32) -> Self {
             Self(u32x4_splat(x))
@@ -272,18 +239,8 @@ mod lanes {
             Self(u32x4_shl(self.0, n))
         }
         #[inline(always)]
-        pub fn xor(self, o: Self) -> Self {
-            Self(v128_xor(self.0, o.0))
-        }
-        /// `[a, b, c, d]` to `[a, a, c, c]`.
-        #[inline(always)]
-        pub fn even_lanes(self) -> Self {
-            Self(u32x4_shuffle::<0, 0, 2, 2>(self.0, self.0))
-        }
-        /// `[a, b, c, d]` to `[b, b, d, d]`.
-        #[inline(always)]
-        pub fn odd_lanes(self) -> Self {
-            Self(u32x4_shuffle::<1, 1, 3, 3>(self.0, self.0))
+        pub fn sub(self, o: Self) -> Self {
+            Self(u32x4_sub(self.0, o.0))
         }
         /// The low halves of `lo`'s and `hi`'s lanes.
         #[inline(always)]
@@ -336,7 +293,6 @@ mod lanes {
     pub struct W([u64; 2]);
 
     impl V {
-        pub const ZERO: V = V([0; 4]);
         #[inline(always)]
         pub fn splat(x: u32) -> Self {
             Self([x; 4])
@@ -362,16 +318,8 @@ mod lanes {
             Self(self.0.map(|x| x << n))
         }
         #[inline(always)]
-        pub fn xor(self, o: Self) -> Self {
-            Self(core::array::from_fn(|i| self.0[i] ^ o.0[i]))
-        }
-        #[inline(always)]
-        pub fn even_lanes(self) -> Self {
-            Self([self.0[0], self.0[0], self.0[2], self.0[2]])
-        }
-        #[inline(always)]
-        pub fn odd_lanes(self) -> Self {
-            Self([self.0[1], self.0[1], self.0[3], self.0[3]])
+        pub fn sub(self, o: Self) -> Self {
+            Self(core::array::from_fn(|i| self.0[i].wrapping_sub(o.0[i])))
         }
         #[inline(always)]
         pub fn pack(lo: W, hi: W) -> Self {
