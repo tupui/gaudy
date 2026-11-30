@@ -8,6 +8,7 @@ description = "The fast G kernel: batched affine walk on fiat-crypto field ops"
 [dependencies]
 vanity.workspace = true
 curve25519-dalek.workspace = true
+zeroize.workspace = true
 fiat-crypto = "0.3"
 
 [features]

@@ -8,6 +8,9 @@
 //! its own scalar and must have that `y`, so a wrong or a forged record can
 //! lose a find, never sell a wrong one; the page then stops using the GPU.
 //!
+//! A job starts from a random scalar of its own, so the keys of two jobs are
+//! unrelated. Its scalar is wiped once the job is answered or given up.
+//!
 //! A position counts the keys around each center in turn: `P + T_1`,
 //! `P - T_1`, `P + T_2`, up to `P - T_N`. The center itself is left out.
 //!
@@ -21,6 +24,7 @@ use vanity::engine::FINDS_PER_CALL;
 use vanity::grind::{Hit, Matcher, Target};
 use vanity::key;
 use vanity::layout;
+use zeroize::Zeroize;
 
 use crate::field::{self, Tight};
 use crate::{Center, FastWalker, curve_d, invert_all, on_curve, one_plus_dy2, point_of, report, table, walk, wanted};
@@ -40,72 +44,67 @@ pub struct Wrong;
 
 struct Job {
     id: u32,
-    /// The scalar of its first center.
+    /// The scalar of its first center: every key of the job follows from it.
     scalar: Scalar,
     centers: usize,
+}
+
+impl Drop for Job {
+    fn drop(&mut self) {
+        self.scalar.zeroize();
+    }
 }
 
 pub struct GpuWalker {
     d: Tight,
     /// `(2N+1)·B`, between centers.
     stride: (Tight, Tight),
-    /// The next job's first center.
-    scalar: Scalar,
-    point: (Tight, Tight),
-    jobs: VecDeque<Job>,
+    /// Boxed, so that taking a job out leaves no copy of its scalar behind.
+    jobs: VecDeque<Box<Job>>,
     next: u32,
 }
 
 impl Default for GpuWalker {
     fn default() -> Self {
-        Self::starting_at(key::random_scalar().expect("OS randomness"))
-    }
-}
-
-impl GpuWalker {
-    /// A walker whose first center is `scalar·B`, for tests.
-    fn starting_at(scalar: Scalar) -> Self {
         Self {
             d: curve_d(),
             stride: point_of(&Scalar::from(KEYS as u64 + 1)),
-            scalar,
-            point: point_of(&scalar),
             jobs: VecDeque::new(),
             next: 0,
         }
     }
+}
 
-    fn reseed(&mut self) {
-        self.scalar = key::random_scalar().expect("OS randomness");
-        self.point = point_of(&self.scalar);
-    }
-
+impl GpuWalker {
     /// A job of `centers` centers: its id, and each center's constants, in
     /// the shader's limbs.
     pub fn job(&mut self, centers: usize) -> (u32, Vec<u32>) {
         loop {
-            let scalar = self.scalar;
-            if let Some(constants) = self.advance(centers) {
-                self.next = self.next.wrapping_add(1);
-                self.jobs.push_back(Job {
-                    id: self.next,
-                    scalar,
-                    centers,
-                });
-                if self.jobs.len() > IN_FLIGHT {
-                    self.jobs.pop_front();
-                }
-                return (self.next, constants);
+            let scalar = key::random_scalar().expect("OS randomness");
+            // `None` at a center on the identity, or after a wrong product.
+            if let Some(job) = self.job_at(scalar, centers) {
+                return job;
             }
-            // A center at the identity, or a wrong product.
-            self.reseed();
         }
     }
 
-    /// The constants of the next `centers` centers, moving past them. All
-    /// their inverses, and the next center's, come from one inversion.
-    fn advance(&mut self, centers: usize) -> Option<Vec<u32>> {
-        let points = walk(self.point, self.stride, centers + 1, &self.d);
+    /// The job whose first center is `scalar·B`.
+    fn job_at(&mut self, scalar: Scalar, centers: usize) -> Option<(u32, Vec<u32>)> {
+        let mut job = Box::new(Job { id: 0, scalar, centers });
+        let constants = self.constants(point_of(&job.scalar), centers)?;
+        self.next = self.next.wrapping_add(1);
+        job.id = self.next;
+        self.jobs.push_back(job);
+        if self.jobs.len() > IN_FLIGHT {
+            self.jobs.pop_front();
+        }
+        Some((self.next, constants))
+    }
+
+    /// The constants of `centers` centers from `first` on. All their
+    /// inverses come from one inversion.
+    fn constants(&self, first: (Tight, Tight), centers: usize) -> Option<Vec<u32>> {
+        let points = walk(first, self.stride, centers, &self.d);
         // Z, and k·Z² = d·(Z² - Y²), of each.
         let squares: Vec<Tight> = points.iter().map(|(_, _, z)| field::sqr(z)).collect();
         let mut inverses: Vec<Tight> = points
@@ -119,22 +118,22 @@ impl GpuWalker {
         if !invert_all(&mut inverses) {
             return None;
         }
-        let mut centers_out = Vec::with_capacity(centers);
-        for (((x, y, _), z2), inverse) in points.iter().zip(&squares).zip(inverses.chunks_exact(2)) {
-            centers_out.push(Center {
+        let affine: Vec<Center> = points
+            .iter()
+            .zip(&squares)
+            .zip(inverses.chunks_exact(2))
+            .map(|(((x, y, _), z2), inverse)| Center {
                 x: field::mul_t(x, &inverse[0]),
                 y: field::mul_t(y, &inverse[0]),
                 inv_k: field::mul_t(z2, &inverse[1]),
-            });
-        }
-        let next = centers_out.pop()?;
-        if !on_curve(&next.x, &next.y, &self.d) {
+            })
+            .collect();
+        // Each center comes from the one before: a wrong product shows in the last.
+        if !affine.last().is_some_and(|last| on_curve(&last.x, &last.y, &self.d)) {
             return None;
         }
-        self.point = (next.x, next.y);
-        self.scalar += Scalar::from(centers as u64 * (KEYS as u64 + 1));
         Some(
-            centers_out
+            affine
                 .iter()
                 .flat_map(|center| center.constants(&self.d))
                 .flat_map(|x| limbs(&x))
@@ -160,11 +159,6 @@ impl GpuWalker {
             if !report(scalar_at(&job.scalar, position), &y, signs, matcher, hits) {
                 return Err(Wrong);
             }
-        }
-        // As a batch's: no two finds of different jobs have related keys,
-        // but those of the jobs already out.
-        if hits.len() > before {
-            self.reseed();
         }
         Ok((job.centers * KEYS) as u64)
     }
@@ -203,23 +197,20 @@ fn parse(records: &[u32], centers: usize) -> Result<Vec<(usize, [u8; 32])>, Wron
 }
 
 /// A job like any other, but whose keys are only used to test a GPU.
-pub struct Probe {
-    scalar: Scalar,
-    centers: usize,
-}
+pub struct Probe(Box<Job>);
 
 impl Probe {
     /// A probe of `centers` centers, and their constants.
     pub fn new(centers: usize) -> (Self, Vec<u32>) {
         let mut walker = GpuWalker::default();
         let (_, constants) = walker.job(centers);
-        let scalar = walker.jobs[0].scalar;
-        (Self { scalar, centers }, constants)
+        let job = walker.jobs.pop_back().expect("the job just made");
+        (Self(job), constants)
     }
 
     /// Whether `records` are exactly what the probe holds for `target`.
     pub fn passes(&self, records: &[u32], target: &Target) -> bool {
-        probe(self.scalar, self.centers, records, target)
+        probe(self.0.scalar, self.0.centers, records, target)
     }
 }
 
@@ -306,12 +297,11 @@ mod tests {
 
     #[test]
     fn a_job_holds_the_centers_of_the_walk() {
-        let scalar = key::random_scalar().unwrap();
-        let mut walker = GpuWalker::starting_at(scalar);
+        let mut walker = GpuWalker::default();
         let d = curve_d();
-        let mut center = scalar;
         for centers in [1, 5, 3] {
-            let (_, constants) = walker.job(centers);
+            let mut center = key::random_scalar().unwrap();
+            let (_, constants) = walker.job_at(center, centers).unwrap();
             assert_eq!(constants.len(), centers * 60);
             for got in constants.chunks_exact(60) {
                 let want = center_of(&center, &d).constants(&d);
@@ -319,7 +309,33 @@ mod tests {
                 center += Scalar::from(KEYS as u64 + 1);
             }
         }
-        assert_eq!(walker.scalar, center);
+    }
+
+    /// Whoever learns a key of one job learns nothing of another's: no two
+    /// start within reach of each other.
+    #[test]
+    fn jobs_start_from_unrelated_scalars() {
+        let mut walker = GpuWalker::default();
+        for _ in 0..IN_FLIGHT {
+            walker.job(2);
+        }
+        for (i, a) in walker.jobs.iter().enumerate() {
+            for b in walker.jobs.iter().skip(i + 1) {
+                // Neither is the other, or its negation, plus less than 2^64.
+                for apart in [
+                    a.scalar - b.scalar,
+                    b.scalar - a.scalar,
+                    a.scalar + b.scalar,
+                    -a.scalar - b.scalar,
+                ] {
+                    assert!(apart.to_bytes()[8..].iter().any(|&byte| byte != 0));
+                }
+            }
+        }
+        // And a job given up is gone: only the newest can be answered.
+        let (last, _) = walker.job(2);
+        assert_eq!(walker.jobs.len(), IN_FLIGHT);
+        assert!(walker.jobs.iter().all(|job| job.id > last - IN_FLIGHT as u32));
     }
 
     #[test]
@@ -327,14 +343,14 @@ mod tests {
         for (prefix, suffix) in [("G?A", ""), ("", "Q"), ("GA", "7")] {
             let target = hunting(prefix, suffix);
             let scalar = key::random_scalar().unwrap();
-            let mut walker = GpuWalker::starting_at(scalar);
-            let (id, _) = walker.job(2);
+            let mut walker = GpuWalker::default();
+            let (id, _) = walker.job_at(scalar, 2).unwrap();
             let mut hits = Vec::new();
             let tried = walker.done(id, &answer(scalar, 2, &target), &target, &mut hits);
             assert_eq!(tried, Ok(2 * KEYS as u64));
             assert!(!hits.is_empty() && hits.iter().all(|hit| verify(hit, &target)));
-            // Its finds were the last of that chain, and it is answered once.
-            assert_ne!(walker.scalar, scalar + Scalar::from(2 * (KEYS as u64 + 1)));
+            // It is answered once, and its scalar goes with it.
+            assert!(walker.jobs.is_empty());
             assert_eq!(walker.done(id, &[], &target, &mut hits), Ok(0));
         }
     }
@@ -361,8 +377,8 @@ mod tests {
             ("half a record", right[..5].to_vec()),
         ];
         for (what, records) in cases {
-            let mut walker = GpuWalker::starting_at(scalar);
-            let (id, _) = walker.job(1);
+            let mut walker = GpuWalker::default();
+            let (id, _) = walker.job_at(scalar, 1).unwrap();
             let mut hits = Vec::new();
             assert_eq!(walker.done(id, &records, &target, &mut hits), Err(Wrong), "{what}");
             assert!(hits.iter().all(|hit| verify(hit, &target)), "{what}");

@@ -1553,6 +1553,7 @@ dependencies = [
  "curve25519-dalek",
  "fiat-crypto",
  "vanity",
+ "zeroize",
 ]
 
 [[package]]

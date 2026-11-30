@@ -360,6 +360,13 @@ impl Engine {
         ]))
     }
 
+    /// Ends this engine's GPU jobs: those not answered yet are wiped. The
+    /// finds already made stay.
+    #[wasm_bindgen(js_name = gpuStop)]
+    pub fn gpu_stop(&mut self) {
+        self.gpu = None;
+    }
+
     /// The hunts as the shader tests them, four words each: a mask and a
     /// value for a payload's first 32 bits, and for its last four characters.
     #[wasm_bindgen(js_name = gpuHunts)]

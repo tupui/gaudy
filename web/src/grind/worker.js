@@ -122,6 +122,9 @@ async function gpuGrind(going) {
     } catch (error) {
       gpu?.close();
       gpu = null;
+      // The jobs it never answered hold the scalars of keys: wiped now. Once
+      // superseded, this engine is freed, and they went with it.
+      if (going()) engine.gpuStop();
       // Anything but a lost or stalled GPU, a wrong answer above all, is final.
       gpuFailures += error?.final === false ? 1 : GPU_RETRIES + 1;
       self.postMessage({ type: 'gpu', on: false, why: String(error?.message ?? error) });
