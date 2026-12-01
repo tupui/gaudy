@@ -152,6 +152,16 @@ mod tests {
         assert_eq!(found.hunt, Some(7));
         assert_eq!(found.price, 24 * XLM);
         assert!(found.spans.iter().any(|s| s.word == "ALPHA"));
+        // So does a word at the end, whatever a `?` or a letter in front of it hides.
+        let target = listing(&[("DEGEN", Tier::Legendary)]);
+        for word in ["degen", "?degen", "xdegen", "??degen"] {
+            let at_end = quote(&target, Kind::Account, word, b'A').unwrap().pop().unwrap();
+            assert_eq!((at_end.prefix.as_str(), at_end.price), ("", 12 * XLM), "{word}");
+        }
+        let hunt = |suffix| Pattern::new(Kind::Account, "", suffix).unwrap();
+        let shows_degen = sample(Kind::Account, &hunt("DEGEN"));
+        let found = target.appraise(&shows_degen, Some(&hunt("D?GEN"))).unwrap();
+        assert_eq!(found.price, 12 * XLM);
         // A find with nothing else to show costs the hunt.
         let found = hunting.check(&address_with(Kind::Account, 1, "AZZZZ")).unwrap();
         assert_eq!(found.price, 4 * XLM);

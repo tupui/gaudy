@@ -47,10 +47,11 @@ a prefix:
 - at character 1, when the word starts with A–D, as `GDEGEN…`,
 - at character 2, after any A–D character, as `GAMOON…`.
 
-The first two read from the top. A contract address is also checked for a
-word at its end. An account address is not, since this would need the full
-key of every candidate; a word hunted at the end of an account still gets
-its tier from the hunt's pattern.
+The first two read from the top. The feed also looks for a word at the end of
+a contract address, but not of an account's, since this would need the full
+key of every candidate. Once found, an address of either kind is priced for
+its end too, whatever a hunt has in front of the word: `…?DEGEN` costs what
+`…DEGEN` does.
 
 The kernels only ask a cheap question for each candidate: can a word that the
 feed would show start, or end, here? For a start, two bitmaps of 2^20 bits are

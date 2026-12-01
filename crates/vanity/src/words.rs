@@ -113,10 +113,11 @@ const fn long(key: u32, chars: u32) -> u32 {
 
 impl WordIndex {
     /// Indexes `words`, each listed once, of 4 to 20 letters in upper case,
-    /// as `build.rs` checks, for addresses of `kind`. `use_suffix` also looks
-    /// at the end, which the kernels filter with [`WordIndex::tail`]. The site
-    /// indexes suffixes for `C` only ([`crate::site::index`]). `bars` are the
-    /// fewest letters a word of each tier needs to show.
+    /// as `build.rs` checks, for addresses of `kind`. With `use_suffix` the
+    /// feed also looks for words at the end, which the kernels filter with
+    /// [`WordIndex::tail`]: the site's does for `C` only
+    /// ([`crate::site::index`]). `bars` are the fewest letters a word of each
+    /// tier needs to show.
     pub fn new(
         kind: Kind,
         words: impl IntoIterator<Item = (&'static str, Grade)>,
@@ -184,7 +185,7 @@ impl WordIndex {
         }
     }
 
-    /// Whether suffix words are indexed.
+    /// Whether the feed looks for words at the end.
     pub fn use_suffix(&self) -> bool {
         self.use_suffix
     }
@@ -228,8 +229,7 @@ impl WordIndex {
 
     /// The highest tier among the listed words a hunt spells out: its whole
     /// prefix (`GALAXY`), its prefix from character 1 (`GDEGEN`) or 2
-    /// (`G?MOON`, `GBROCKET`), or its suffix. A `G` index has no suffix
-    /// words, so this is how a word hunted at the end gets its tier.
+    /// (`G?MOON`, `GBROCKET`), or its suffix.
     pub fn tier_of(&self, pattern: &Pattern) -> Tier {
         let prefix = pattern.prefix().as_bytes();
         let texts = [
@@ -249,17 +249,15 @@ impl WordIndex {
             .unwrap_or(Tier::Plain)
     }
 
-    /// Every listed word the address shows at its start, and at its end when
-    /// suffix words are on, or `None` if one is denied. Longer words hold
-    /// shorter ones (MOONBAG, MOON); each is reported, as each may be priced
-    /// differently.
+    /// Every listed word the address shows at its start and at its end, or
+    /// `None` if one is denied. Longer words hold shorter ones (MOONBAG,
+    /// MOON); each is reported, as each may be priced differently.
     pub fn find(&self, address: &[u8; LEN]) -> Option<Vec<WordSpan>> {
         let mut spans = Vec::new();
         for len in 4..=self.max_len {
             // Where `starts` puts it: what the address shows tells the rest.
             let first = usize::from(len == 4);
-            let end = self.use_suffix.then_some(LEN - len);
-            for start in (first..3).chain(end) {
+            for start in (first..3).chain([LEN - len]) {
                 let text = &address[start..start + len];
                 match self.words.get(text) {
                     Some(Grade::Word(tier)) => spans.push(WordSpan {
