@@ -839,7 +839,7 @@ button, input { font: inherit; color: inherit; border-radius: 0; }
 
 .splash-art { position: relative; min-height: 0; }
 .splash-line { margin: 0; color: var(--bone); font: 400 var(--t-m)/1.2 var(--data); }
-.splash-go { justify-self: start; }
+.splash-go { justify-self: start; width: auto; padding: 0 48px; }
 /* the page's legal line, inside the splash grid */
 .splash-legal { margin: 0; padding: 0; }
 
@@ -895,23 +895,40 @@ button, input { font: inherit; color: inherit; border-radius: 0; }
 .painter-hit:hover:not(:disabled) .painter-addr { color: var(--ash); }
 .painter-hit:hover:not(:disabled) .painter-addr .w { color: var(--acid); }
 
-/* a phone, or any screen taller than wide: he takes the top, the find and the action sit under him */
-@media (max-width: 720px), (max-aspect-ratio: 6/5) {
+/* a screen taller than wide, as a phone's: he takes the top, whole, from head
+   to hand, with the space left over split above and below him; the find and
+   the action sit under him */
+@media (max-aspect-ratio: 6/5) {
+  .splash { --find: min(calc((100vw - 2 * var(--gutter)) / (14 * var(--adv-display)) - 0.5px), 32px); }
+  /* he starts beside the mark, on its row, and the find keeps its four lines before it comes */
+  .splash-mark { grid-area: 1 / 1; }
+  .splash-art.is-painter {
+    grid-area: 1 / 1 / 3;
+    display: grid;
+    grid-template: minmax(0, 1fr) calc(4 * 1.15 * var(--find)) / minmax(0, 1fr);
+    gap: 12px;
+  }
+  /* as tall as fits, against the right edge, its dark half off the left one:
+     he fills the right 896 px of its 1536 by 864, so any taller cuts him */
   .painter {
-    inset: 0 0 auto;
-    height: 58svh;
-    object-fit: cover;
-    object-position: 80% 0;
+    position: static;
+    place-self: center end;
+    width: auto;
+    max-height: calc(100vw * 864 / 896);
+    margin-right: calc(50% - 50vw);
     /* the cut edge fades into the void the find sits on */
     mask-image: linear-gradient(to bottom, #000 72%, transparent);
   }
   .painter-hit { width: 100%; }
-  .painter-addr { font-size: min(calc(100cqi / (var(--per) * var(--adv-display)) - 0.5px), 32px); }
+  .painter-addr { font-size: var(--find); }
 }
 @media (max-width: 720px) {
   .splash { padding-block: 12px; gap: 12px; }
   .splash-mark img { height: 28px; }
-  .splash-go { justify-self: stretch; }
+}
+/* on a phone held upright, as wide as the find; held sideways, it would cover him */
+@media (max-width: 720px) and (max-aspect-ratio: 6/5) {
+  .splash-go { width: 100%; }
 }
 
 /* the social card (?card): 1200×630, the painter and the mark, nothing else */
