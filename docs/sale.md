@@ -111,8 +111,9 @@ envelope the wallet signed.
 The escrow of a contract sale goes to the browser's IndexedDB before the
 payment is sent. Once the payment lands, the record also keeps the network's
 result, so the salt opens again from the record alone. The record is deleted
-when the buyer closes the card that shows the salt, or on a definitive
-answer that the payment never lands. Nothing else removes it.
+when the buyer closes the card that shows the salt, once it was up for a
+second, or on a definitive answer that the payment never lands. Nothing else
+removes it.
 
 A tab closed during a contract sale is settled on the next visit: the page
 asks the network once about every pending escrow, and shows each salt that is

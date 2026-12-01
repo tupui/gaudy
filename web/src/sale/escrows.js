@@ -1,8 +1,8 @@
 // Pending C sales in IndexedDB, so a salt survives a closed tab. A record is
 // written when the buyer signs and gains the chain's answer once the payment
 // lands (`sale/contract.js`). It is deleted when the buyer closes the salt's
-// card, or when the chain says the payment never lands; nothing else
-// removes it.
+// card, up for a second or more, or when the chain says the payment never
+// lands; nothing else removes it.
 
 const DB = 'gaudy';
 const STORE = 'escrows';

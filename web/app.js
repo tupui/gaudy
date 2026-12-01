@@ -800,17 +800,19 @@ function paintWallet() {
   if (state.stage) paintAct();
 }
 
-/** Signs a sale's envelope in the wallet. Whatever stops the wallet is a cancel: nothing was signed. */
+/**
+ * Signs a sale's envelope in the wallet. Whatever stops the wallet is a
+ * cancel, with its own reason if it gives one: nothing was signed.
+ */
 async function signWith(envelope) {
-  const cancelled = Object.assign(new Error('nothing signed'), { name: 'cancelled' });
-  let signed;
+  let reason = '';
   try {
-    signed = await (await kit()).sign(envelope, { networkPassphrase: app.site.passphrase, address: state.wallet });
-  } catch {
-    throw cancelled;
+    const signed = await (await kit()).sign(envelope, { networkPassphrase: app.site.passphrase, address: state.wallet });
+    if (typeof signed === 'string' && signed) return signed;
+  } catch (error) {
+    if (typeof error?.message === 'string') reason = error.message;
   }
-  if (typeof signed !== 'string' || !signed) throw cancelled;
-  return signed;
+  throw Object.assign(new Error(reason), { name: 'cancelled' });
 }
 
 // ── the stage: buy ─────────────────────────────────────────────────────────
@@ -866,6 +868,9 @@ function setBehind(inert) {
   for (const n of document.querySelectorAll('.chrome, .feed-wrap, .legal')) n.inert = inert;
 }
 
+/** A salt's card closed sooner was not read, whatever closed it: the salt shows again on the next visit. */
+const READ_MS = 1000;
+
 /** Phases the stage can close in: none while a sale runs, so its answer always shows. */
 const CLOSABLE = new Set(['ready', 'connecting', 'lost', 'won']);
 
@@ -877,8 +882,10 @@ function closeStage() {
   drips.clear();
   el.body.classList.remove('is-staged');
   setBehind(false);
-  // The buyer has seen the salt.
-  if (s.phase === 'won' && s.sale.kind === 'C') app.escrows.delete(s.sale.hash).catch(() => {});
+  clearReceipt();
+  if (s.phase === 'won' && s.sale.kind === 'C' && performance.now() - s.wonAt >= READ_MS) {
+    app.escrows.delete(s.sale.hash).catch(() => {});
+  }
   drop(s.hit);
   if (s.from?.isConnected && !s.from.disabled) s.from.focus({ preventScroll: true });
   else el.feed.querySelector('.hit:not(:disabled)')?.focus({ preventScroll: true });
@@ -961,7 +968,7 @@ async function buy(s) {
     if (state.stage !== s) return;
     if (error.name === 'cancelled') {
       setPhase('ready');
-      say('Cancelled.');
+      say(error.message ? `Not signed: ${error.message.slice(0, 160)}` : 'Cancelled.');
       return;
     }
     if (error.name === 'unknown') {
@@ -1064,6 +1071,7 @@ async function copyText(text, button) {
 function win(result) {
   const s = state.stage;
   s.phase = 'won';
+  s.wonAt = performance.now();
   const hit = s.hit;
   slam('YOURS', 'is-yours');
   el.deal.hidden = true;
@@ -1144,6 +1152,7 @@ async function openShelf() {
 
 function closeShelf() {
   el.shelf.hidden = true;
+  clearReceipt();
   el.body.classList.remove('is-staged');
   setBehind(false);
   el.connect.focus({ preventScroll: true });
@@ -1217,10 +1226,11 @@ async function printReceipt(sale, button) {
   window.print();
 }
 
-window.addEventListener('afterprint', () => {
+/** With its card or BOUGHT, not once printed: a phone may say so before it lays out the page. */
+function clearReceipt() {
   el.receipt.hidden = true;
   el.body.classList.remove('has-receipt');
-});
+}
 
 // ── wiring ─────────────────────────────────────────────────────────────────
 

@@ -5,7 +5,7 @@
 // The tests run in order: each sale moves the wallet's sequence number.
 
 import { expect, test } from '@playwright/test';
-import { AT, Wallet, consentAndBuy, contractId, enter, expectOwned, horizon, huntAndGrab, line, short, site, stroops, stubKit } from './helpers';
+import { AT, Wallet, closeSalt, consentAndBuy, contractId, enter, expectOwned, horizon, huntAndGrab, line, short, site, stroops, stubKit } from './helpers';
 
 test.describe.configure({ mode: 'serial' });
 
@@ -42,8 +42,13 @@ test('buy a G account', async ({ page }) => {
   const shown = await page.locator('#price .amount').textContent();
   const price = stroops(shown!.match(/^([\d.]+)\s*XLM/)![1]);
 
+  // Refused in the wallet, the sale can be tried again.
   await funded;
+  buyer.refusal = 'The user rejected this request.';
   await consentAndBuy(page);
+  await expect(page.locator('#status')).toHaveText('Not signed: The user rejected this request.', { timeout: 15_000 });
+  expect(buyer.signs).toBe(0);
+  await page.locator('#act').click();
   await expect(page.locator('#stamp')).toHaveText('YOURS', { timeout: 30_000 });
 
   await expectOwned(address, buyer);
@@ -83,7 +88,7 @@ test('buy a C address by its end', async ({ page }) => {
   const salt = (await line(page, '#yours', 'SALT').textContent())!;
   expect(contractId(buyer.address, salt)).toBe(address);
   // Its record goes with its card, or the next page would open on it.
-  await page.locator('#stage-back').click();
+  await closeSalt(page);
 });
 
 test('buy a C address', async ({ page }) => {
@@ -112,8 +117,13 @@ test('buy a C address', async ({ page }) => {
   await enter(page);
   await expect(page.locator('#stamp')).toHaveText('YOURS', { timeout: 10_000 });
   await expect(line(page, '#yours', 'SALT')).toHaveText(salt);
-  // Closed, the record is done with: the next load opens on the feed.
+  // Closed before anyone could read it, it shows again on the next load.
   await page.locator('#stage-back').click();
+  await page.reload();
+  await enter(page);
+  await expect(line(page, '#yours', 'SALT')).toHaveText(salt, { timeout: 10_000 });
+  // Closed, the record is done with: the next load opens on the feed.
+  await closeSalt(page);
   await page.reload();
   await enter(page);
   await expect(page.locator('#feed .hit').first()).toBeVisible({ timeout: 10_000 });

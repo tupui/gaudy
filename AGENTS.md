@@ -59,7 +59,7 @@ The feed shows one find per window (`window_ms`): the highest tier, then the pri
 - Randomness comes from `vanity::random` alone, which lint enforces: `crypto.getRandomValues`, no seed, no clock. A generator that fails or is plainly broken stops the module, with no fallback.
 - The GPU only ever adds to the WebAssembly workers, which grind without it: phones and tablets never use theirs, and one that is missing, fails its probe, errs or keeps stalling is left out. It gets public data only and answers with positions. `?grind=cpu` leaves it alone, `?grind=gpu` runs it by itself.
 - Every network call goes through `web/src/net/`: lazy, cached for the source's interval, single-flight, with backoff. Watching the feed makes none. A price on screen (a quote, a find, the card) reads the live rate, two RPC calls per 5-minute oracle step; a `G` card reads the ledger for the funding (cached 60 s); a purchase reads the wallet's account and the address's existence, then sends and asks until the network answers; a visit reads each `C` sale a closed tab left, once; a receipt makes one rate call; BOUGHT reads the wallet's payments from Horizon once, again after a sale.
-- Only a definitive answer from the chain settles a sale (`docs/sale.md`). Once a sale is sent, an error says nothing about whether money moved: it never shows "nothing moved", and never deletes a `C` escrow. A landed one goes only once the buyer closes its salt's card, and every release opens the escrows of earlier ones.
+- Only a definitive answer from the chain settles a sale (`docs/sale.md`). Once a sale is sent, an error says nothing about whether money moved: it never shows "nothing moved", and never deletes a `C` escrow. A landed one goes only once the buyer closes its salt's card, up for a second or more, and every release opens the escrows of earlier ones.
 - Every sale carries a hash memo: the 32 raw bytes of the address it pays for. Payments to `PAY_TO` are the sales ledger on chain.
 - Only mainnet builds are deployed. Testnet is for local work: a deployed testnet page adds nothing.
 - Test wallets are throwaway testnet keys made by the tests. No secret lives in this repository; the escrow key in the config is public by design.
@@ -73,7 +73,7 @@ make lint        # clippy, for the browser's module too, and rustfmt --check
 make wasm        # the module into web/pkg/
 make web         # the deployable site into web/out/
 make smoke       # real G and C sales on testnet through the module and the page's sale code
-make e2e         # the page end to end on testnet, in a browser; its GPU tests fail without a real GPU
+make e2e         # the built site end to end on testnet, in a browser; its GPU tests fail without a real GPU
 make ledger-check  # gaudy ledger sync on testnet's sales
 make probe       # every RPC, Horizon and Kraken endpoint, CORS and each method, before a deploy
 make bench       # native kernel throughput
