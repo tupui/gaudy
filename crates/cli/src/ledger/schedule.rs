@@ -40,7 +40,9 @@ pub fn push(dir: &Path) -> Result<(), String> {
         ));
     }
     let upstream = git(dir, &["rev-parse", "--abbrev-ref", "main@{upstream}"])?;
-    let range = format!("{upstream}..main");
+    // The commit that is checked is the one pushed, whatever lands on `main` meanwhile.
+    let main = git(dir, &["rev-parse", "main"])?;
+    let range = format!("{upstream}..{main}");
     let count: usize = git(dir, &["rev-list", "--count", &range])?
         .parse()
         .map_err(|e| format!("git rev-list: {e}"))?;
@@ -56,7 +58,10 @@ pub fn push(dir: &Path) -> Result<(), String> {
     let (remote, branch) = upstream
         .split_once('/')
         .ok_or_else(|| format!("main's upstream is {upstream}, not a remote branch"))?;
-    git(dir, &["push", "--quiet", remote, &format!("main:{branch}")])?;
+    git(
+        dir,
+        &["push", "--quiet", remote, &format!("{main}:refs/heads/{branch}")],
+    )?;
     println!(
         "pushed {count} commit{} to {upstream}",
         if count == 1 { "" } else { "s" }
