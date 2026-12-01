@@ -127,7 +127,10 @@ browser does.
 RECEIPT prints the sale: the seller, the item, the price with its VAT, and
 the consent to immediate delivery. It is on the YOURS card, and on every row
 of BOUGHT, which lists the wallet's sales of the last year, read from Horizon.
-The page saves no file of its own.
+The page saves no file of its own. A phone may ignore a print that waited for
+the network, and an installed app any print, so a phone shows the receipt
+instead. One button there shares its text, or prints it in a browser that
+cannot share.
 
 A receipt is priced when it is opened. The rate is XLM in USD over EUR in
 USD, read from Reflector's oracles at the time of the sale, through

@@ -211,7 +211,8 @@ button, input { font: inherit; color: inherit; border-radius: 0; }
 .rate { margin: 0; color: var(--ash); white-space: nowrap; }
 .rate b { color: var(--bone); font: 700 var(--t-m)/1 var(--data); }
 
-/* PAUSE and CONNECT: one frame, one size */
+/* PAUSE and CONNECT: one frame, one size; on a phone PAUSE is its icon's
+   square, so CONNECT has room for its longest label */
 .acts { display: flex; gap: 8px; }
 .acts .btn { width: 136px; }
 .btn-pause .icon { width: 18px; height: 18px; fill: currentColor; }
@@ -485,7 +486,7 @@ button, input { font: inherit; color: inherit; border-radius: 0; }
    too short for even a small address scrolls. */
 #stage {
   display: grid;
-  grid-template-rows: auto minmax(30svh, 1fr);
+  grid-template-rows: auto minmax(112px, 1fr);
   grid-auto-rows: auto;
   padding-bottom: 32px;
 }
@@ -503,8 +504,8 @@ button, input { font: inherit; color: inherit; border-radius: 0; }
   max-width: 1600px;
 }
 
-/* 14 characters a row, four rows (8 a row, seven rows on a tall phone): the
-   address set like a poster, as large as its box allows both ways */
+/* 14 characters a row, four rows, or 8 a row, seven rows, whichever is larger:
+   the address set like a poster, as large as its box allows both ways */
 .hero {
   --per: 14;
   --rows: 4;
@@ -516,6 +517,10 @@ button, input { font: inherit; color: inherit; border-radius: 0; }
   color: var(--bone);
   word-break: break-all;
   outline: none;
+}
+/* narrower than 17:12, seven rows are the larger */
+@container (max-aspect-ratio: 17/12) {
+  .hero { --per: 8; --rows: 7; }
 }
 .hero .w { color: var(--acid); }
 .hero.is-lost { color: var(--rot); }
@@ -564,7 +569,7 @@ button, input { font: inherit; color: inherit; border-radius: 0; }
   top: auto;
   bottom: -0.35em;
   color: var(--acid);
-  font-size: clamp(32px, 7cqi, 96px);
+  font-size: clamp(min(32px, 22cqb), 7cqi, 96px);
   --at: translate(0, 0);
 }
 @keyframes slam {
@@ -578,8 +583,6 @@ button, input { font: inherit; color: inherit; border-radius: 0; }
   align-items: end;
   gap: 16px 48px;
   max-width: 1600px;
-  padding-top: 24px;
-  border-top: 2px solid var(--rot);
 }
 
 /* XLM large, the euro small beside it, the funding a G buyer adds under them */
@@ -668,7 +671,6 @@ button, input { font: inherit; color: inherit; border-radius: 0; }
   display: grid;
   margin: 0;
   max-width: 1600px;
-  border-top: 2px solid var(--acid);
 }
 .yours > div {
   display: grid;
@@ -687,12 +689,7 @@ button, input { font: inherit; color: inherit; border-radius: 0; }
 .btn-copy { height: 36px; padding: 0 12px; }
 .yours-act { display: flex; gap: 8px; max-width: 1600px; }
 
-/* ── the receipt: on paper only, black on white, one A4 page ──────────── */
-
-/* Never on screen. RECEIPT fills it, lifts `hidden` and prints. */
-@media screen {
-  .receipt { display: none !important; }
-}
+/* ── the receipt: black on white, one A4 page ─────────────────────────── */
 
 @media print {
   @page { size: A4; margin: 18mm 16mm; }
@@ -703,14 +700,27 @@ button, input { font: inherit; color: inherit; border-radius: 0; }
     min-height: 0;
     overflow: visible;
     background: #fff;
-    color: #000;
-    font: 400 9.5pt/1.4 'Helvetica Neue', Helvetica, Arial, sans-serif;
   }
   body.has-receipt::after { display: none; }
-  body.has-receipt > :not(.receipt) { display: none !important; }
+  body.has-receipt > :not(.receipt),
+  .receipt .stage-top { display: none !important; }
+  /* it prints `hidden` too: only a phone lifts that, to show it */
+  body.has-receipt > .receipt {
+    display: block !important;
+    position: static;
+    padding: 0;
+    overflow: visible;
+    background: none;
+  }
 }
 
-.receipt { max-width: 178mm; color: #000; }
+/* on a phone's screen: a slip of paper on the dark, its terms in a narrower column */
+@media screen {
+  .paper { flex: none; width: 100%; padding: 24px 16px; background: var(--bone); }
+  .paper .rc-lines > div { grid-template-columns: 7.5em minmax(0, 1fr); gap: 12px; }
+}
+
+.paper { max-width: 178mm; color: #000; font: 400 9.5pt/1.4 'Helvetica Neue', Helvetica, Arial, sans-serif; }
 .rc-mark { margin: 0 0 7mm; font: 400 22pt/1 var(--display); letter-spacing: 0.02em; }
 .rc-title { margin: 0 0 4mm; font-size: 13pt; font-weight: 700; letter-spacing: 0.24em; }
 .rc-seller { margin-bottom: 5mm; }
@@ -767,7 +777,7 @@ button, input { font: inherit; color: inherit; border-radius: 0; }
   .rate { grid-area: rate; align-self: start; font-size: var(--t-s); }
   .rate b { font-size: var(--t-s); }
   .acts { grid-area: acts; }
-  .acts .btn { width: 112px; padding: 0 8px; }
+  .acts .btn-pause { width: var(--h); padding: 0; }
   .frozen { position: sticky; top: 76px; z-index: 9; --box: 36px; padding-block: 6px; }
   .frozen-word { padding: 0 10px; font-size: 20px; }
   .frozen-count { gap: 8px; padding: 0 10px; font-size: 10px; }
@@ -791,19 +801,27 @@ button, input { font: inherit; color: inherit; border-radius: 0; }
   .addr { width: calc(28ch + 1px); }
   .hit, .ghost { gap: 12px; }
 
-  .stage { gap: 24px; }
+  .stage { gap: 16px; }
+  #stage { padding-bottom: 16px; }
   .deal { grid-template-columns: minmax(0, 1fr); grid-template-areas: 'price' 'consent' 'act' 'status'; }
   .shelf-row { grid-template-columns: 2ch minmax(0, 1fr); }
   .shelf-row > :nth-child(n + 3) { grid-column: 2; justify-self: start; }
-  .btn-big { width: 100%; }
+  /* SIGN IN YOUR WALLET, its longest label, fits the narrowest phone */
+  .btn-big { width: 100%; padding: 0; font-size: min(5vw, 20px); }
 
-  .yours > div { grid-template-columns: minmax(0, 1fr) auto; }
-  .yours dt { grid-column: 1 / -1; }
+  /* paid: the card fits a phone, each term over its value with COPY beside both */
+  .yours > div { grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 16px; padding: 8px 0; }
+  .yours dt, .yours dd { grid-column: 1; line-height: 1.2; }
+  .yours .btn-copy { grid-area: 1 / 2 / span 2; }
+  .yours .v { font-size: var(--t-s); line-height: 1.3; }
+  /* a command nobody reads on a phone: one line of it, COPY takes it all */
+  .yours .is-wide .v { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: var(--t-s); }
 }
 
-/* a phone tall enough for seven rows sets them; a shorter one keeps four, which fit larger */
-@media (max-width: 520px) and (min-height: 720px) {
-  .hero { --per: 8; --rows: 7; }
+/* the narrowest phones: BOUGHT's bar still holds its three things */
+@media (max-width: 374px) {
+  .shelf .stage-top { gap: 8px; }
+  .shelf .stage-top .btn { padding: 0 8px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

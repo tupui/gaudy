@@ -13,6 +13,7 @@ import { painterArt } from './art-painter.js';
 import { createDrips } from './drips.js';
 import { reloadIfPending, startReload } from './reload.js';
 import { createGrinder } from './src/grind/grinder.js';
+import { handheld } from './src/grind/pool.js';
 import { createCache } from './src/net/cache.js';
 import { createHorizon } from './src/net/horizon.js';
 import { createLiveRate } from './src/net/rate.js';
@@ -47,7 +48,8 @@ const el = {
   yours: $('yours'), yoursAct: $('yours-act'), print: $('print'),
   shelf: $('shelf'), shelfList: $('shelf-list'), shelfBack: $('shelf-back'), shelfMsg: $('shelf-msg'),
   shelfWallet: $('shelf-wallet'), disconnect: $('disconnect'),
-  receipt: $('receipt'), rcSeller: $('rc-seller'), rcLines: $('rc-lines'),
+  receipt: $('receipt'), receiptBack: $('receipt-back'), receiptOut: $('receipt-out'),
+  paper: $('paper'), rcSeller: $('rc-seller'), rcLines: $('rc-lines'),
 };
 
 const drips = createDrips(el.hero, $('drips'));
@@ -100,6 +102,8 @@ const state = {
   sales: [],
   /** Salts of sales closed tabs left, waiting for their card. */
   recovered: [],
+  /** The receipt asked for last, and the button that asked; none once its card or BOUGHT closes. */
+  receipt: null,
 };
 
 // ── small things ───────────────────────────────────────────────────────────
@@ -457,7 +461,8 @@ document.addEventListener('keydown', (e) => {
     e.preventDefault();
     // A held key would close the next salt's card too, and its record with it.
     if (e.repeat) return;
-    if (el.stage.hidden) closeShelf();
+    if (!el.receipt.hidden) closeReceipt();
+    else if (el.stage.hidden) closeShelf();
     else closeStage();
     return;
   }
@@ -882,7 +887,7 @@ function closeStage() {
   drips.clear();
   el.body.classList.remove('is-staged');
   setBehind(false);
-  clearReceipt();
+  dropReceipt();
   if (s.phase === 'won' && s.sale.kind === 'C' && performance.now() - s.wonAt >= READ_MS) {
     app.escrows.delete(s.sale.hash).catch(() => {});
   }
@@ -1144,7 +1149,7 @@ async function openShelf() {
     );
     const b = node('button', 'btn', 'RECEIPT');
     b.type = 'button';
-    b.addEventListener('click', () => printReceipt(sale, b));
+    b.addEventListener('click', () => openReceipt(sale, b));
     li.append(b);
     return li;
   }));
@@ -1152,14 +1157,14 @@ async function openShelf() {
 
 function closeShelf() {
   el.shelf.hidden = true;
-  clearReceipt();
+  dropReceipt();
   el.body.classList.remove('is-staged');
   setBehind(false);
   el.connect.focus({ preventScroll: true });
   if (!showRecovered()) reloadIfPending();
 }
 
-// ── the receipt: printed, never shown ─────────────────────────────────────
+// ── the receipt: printed, shown first on a phone ──────────────────────────
 
 function receiptLine(term, ...values) {
   const parts = values.filter((v) => v != null && v !== '');
@@ -1209,26 +1214,58 @@ function fillReceipt(r, sale) {
   receiptLine('Consent', 'Before buying, you agreed to immediate delivery and acknowledged that you lose your right of withdrawal once the transaction confirms.');
 }
 
-/** RECEIPT: priced on click (Reflector, or Kraken for an old sale), filled and printed. */
-async function printReceipt(sale, button) {
+/**
+ * RECEIPT: priced on click (Reflector, or Kraken for an old sale), filled and
+ * printed. A phone may ignore a print that waited for the rate, and an
+ * installed app any print, so a phone shows the receipt instead.
+ */
+async function openReceipt(sale, button) {
+  const asked = { button };
+  state.receipt = asked;
   let r;
   button.disabled = true;
+  button.textContent = 'LOADING';
   try {
     r = await receiptFor({ gaudy, rpc: app.rpc, sale });
   } catch {
     r = gaudy.receipt(sale.price);
   } finally {
     button.disabled = false;
+    button.textContent = 'RECEIPT';
   }
+  // Its card or BOUGHT has closed, or another receipt was asked for.
+  if (state.receipt !== asked) return;
   fillReceipt(r, sale);
-  el.receipt.hidden = false;
   el.body.classList.add('has-receipt');
-  window.print();
+  if (!handheld()) return window.print();
+  el.stage.inert = true;
+  el.shelf.inert = true;
+  el.receipt.hidden = false;
+  el.receipt.scrollTop = 0;
+  el.receiptBack.focus({ preventScroll: true });
+}
+
+/** A phone's receipt goes out on a tap of its own: shared, or printed by a browser that cannot share. */
+function sendReceipt() {
+  if (!navigator.share) return window.print();
+  // Closing the share sheet rejects too.
+  navigator.share({ title: 'GAUDY receipt', text: el.paper.innerText }).catch(() => {});
+}
+
+function closeReceipt() {
+  const { button } = state.receipt;
+  dropReceipt();
+  // The card is up again only now: a second tap on BACK lands on its FEED, and must not delete a salt.
+  if (state.stage) state.stage.wonAt = performance.now();
+  button.focus({ preventScroll: true });
 }
 
 /** With its card or BOUGHT, not once printed: a phone may say so before it lays out the page. */
-function clearReceipt() {
+function dropReceipt() {
+  state.receipt = null;
   el.receipt.hidden = true;
+  el.stage.inert = false;
+  el.shelf.inert = false;
   el.body.classList.remove('has-receipt');
 }
 
@@ -1272,7 +1309,10 @@ function wire() {
   // A double click's second click may land on the next salt's card.
   el.back.addEventListener('click', (e) => { if (e.detail < 2) closeStage(); });
   el.lostBack.addEventListener('click', closeStage);
-  el.print.addEventListener('click', () => state.stage?.sale && printReceipt(state.stage.sale, el.print));
+  el.print.addEventListener('click', () => state.stage?.sale && openReceipt(state.stage.sale, el.print));
+  el.receiptOut.textContent = navigator.share ? 'SHARE' : 'PRINT';
+  el.receiptOut.addEventListener('click', sendReceipt);
+  el.receiptBack.addEventListener('click', closeReceipt);
   el.lostRetry.addEventListener('click', () => {
     const s = state.stage;
     if (!s) return;

@@ -158,13 +158,19 @@
   <ol id="shelf-list" class="shelf-list"></ol>
 </section>
 
-<!-- Printed, never shown: RECEIPT fills it and prints, and print hides the rest. -->
-<article id="receipt" class="receipt" hidden>
-  <p class="rc-mark">GAUDY</p>
-  <h2 class="rc-title">RECEIPT</h2>
-  <div id="rc-seller" class="rc-seller"></div>
-  <dl id="rc-lines" class="rc-lines"></dl>
-</article>
+<!-- RECEIPT fills it and prints it, and print hides the rest. Only a phone shows it, over the card or BOUGHT. -->
+<section id="receipt" class="stage receipt" hidden role="dialog" aria-modal="true" aria-labelledby="rc-title">
+  <div class="stage-top">
+    <button id="receipt-back" class="btn" type="button">BACK</button>
+    <button id="receipt-out" class="btn" type="button"></button>
+  </div>
+  <article id="paper" class="paper">
+    <p class="rc-mark">GAUDY</p>
+    <h2 id="rc-title" class="rc-title">RECEIPT</h2>
+    <div id="rc-seller" class="rc-seller"></div>
+    <dl id="rc-lines" class="rc-lines"></dl>
+  </article>
+</section>
 
 </body>
 </html>

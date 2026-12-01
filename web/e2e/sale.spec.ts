@@ -1,11 +1,12 @@
 // A buyer on testnet with one friendbot wallet: a G account and a C salt, each
-// found by its start and then by its end, bought through the page, then all
-// four on the BOUGHT shelf, and a receipt. No GPU here: Playwright's headless
+// found by its start and then by its end, bought through the page, the last
+// two on a small phone, then all four on the BOUGHT shelf, and a receipt, on a
+// phone and off one. No GPU here: Playwright's headless
 // shell has none, so the CPU workers find everything (gpu.spec.ts has one).
 // The tests run in order: each sale moves the wallet's sequence number.
 
 import { expect, test } from '@playwright/test';
-import { AT, Wallet, closeSalt, consentAndBuy, contractId, enter, expectOwned, horizon, huntAndGrab, line, short, site, stroops, stubKit } from './helpers';
+import { AT, PHONE, Wallet, closeSalt, consentAndBuy, contractId, enter, expectFits, expectOwned, horizon, huntAndGrab, line, short, site, stroops, stubKit } from './helpers';
 
 test.describe.configure({ mode: 'serial' });
 
@@ -62,33 +63,59 @@ test('buy a G account', async ({ page }) => {
   bought.g = address;
 });
 
-test('buy a G account by its end', async ({ page }) => {
-  await enter(page);
-  await page.locator('#connect').click();
-  await expect(page.locator('#connect')).toHaveText(short(buyer.address));
-  const address = await huntAndGrab(page, 'QZ7A', AT.end);
-  expect(address).toMatch(/^G.*QZ7A$/);
-  await funded;
-  await consentAndBuy(page);
-  await expect(page.locator('#stamp')).toHaveText('YOURS', { timeout: 30_000 });
-  await expectOwned(address, buyer);
-});
+test.describe('on a small phone', () => {
+  test.use(PHONE);
 
-test('buy a C address by its end', async ({ page }) => {
-  await enter(page);
-  await page.locator('#connect').click();
-  await expect(page.locator('#connect')).toHaveText(short(buyer.address));
-  await page.locator('.mode [data-mode="C"]').click();
-  await page.locator('#use-wallet').click();
-  const address = await huntAndGrab(page, 'QZ7A', AT.end);
-  expect(address).toMatch(/^C.*QZ7A$/);
-  await funded;
-  await consentAndBuy(page);
-  await expect(page.locator('#stamp')).toHaveText('YOURS', { timeout: 30_000 });
-  const salt = (await line(page, '#yours', 'SALT').textContent())!;
-  expect(contractId(buyer.address, salt)).toBe(address);
-  // Its record goes with its card, or the next page would open on it.
-  await closeSalt(page);
+  test('buy a G account by its end', async ({ page }) => {
+    await enter(page);
+    await page.locator('#connect').click();
+    await expect(page.locator('#connect')).toHaveText(short(buyer.address));
+    const address = await huntAndGrab(page, 'QZ7A', AT.end);
+    expect(address).toMatch(/^G.*QZ7A$/);
+    await expectFits(page, '#stage');
+    await funded;
+    await consentAndBuy(page);
+    await expect(page.locator('#stamp')).toHaveText('YOURS', { timeout: 30_000 });
+    await expectFits(page, '#stage');
+    await expectOwned(address, buyer);
+  });
+
+  test('buy a C address by its end, and share its receipt', async ({ page }) => {
+    await enter(page);
+    await page.locator('#connect').click();
+    await expect(page.locator('#connect')).toHaveText(short(buyer.address));
+    await page.locator('.mode [data-mode="C"]').click();
+    await page.locator('#use-wallet').click();
+    const address = await huntAndGrab(page, 'QZ7A', AT.end);
+    expect(address).toMatch(/^C.*QZ7A$/);
+    await funded;
+    await consentAndBuy(page);
+    await expect(page.locator('#stamp')).toHaveText('YOURS', { timeout: 30_000 });
+    await expectFits(page, '#stage');
+    const salt = (await line(page, '#yours', 'SALT').textContent())!;
+    expect(contractId(buyer.address, salt)).toBe(address);
+
+    // A phone shows the receipt, which goes out on a tap of its own.
+    await page.waitForTimeout(1_100);
+    await page.locator('#print').click();
+    await expect(page.locator('#receipt')).toBeVisible({ timeout: 15_000 });
+    await expect(line(page, '#rc-lines', 'Salt')).toHaveText(salt);
+    await page.getByRole('button', { name: 'SHARE' }).click();
+    const shared = await page.evaluate(() => (window as any).e2eShared);
+    expect(shared).toContain(address);
+    expect(shared).toContain(salt);
+    expect(await page.evaluate(() => (window as any).e2ePrints)).toBeUndefined();
+
+    // FEED is where BACK was: a second tap closes the card, but deletes no salt.
+    await page.locator('#receipt-back').click();
+    await page.locator('#stage-back').click();
+    await expect(page.locator('#stage')).toBeHidden();
+    await page.reload();
+    await enter(page);
+    await expect(line(page, '#yours', 'SALT')).toHaveText(salt, { timeout: 10_000 });
+    // Its record goes with its card, or the next page would open on it.
+    await closeSalt(page);
+  });
 });
 
 test('buy a C address', async ({ page }) => {

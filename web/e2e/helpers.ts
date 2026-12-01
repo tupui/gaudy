@@ -3,7 +3,7 @@
 
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { expect, type BrowserContext, type Page } from '@playwright/test';
+import { devices, expect, type BrowserContext, type Page } from '@playwright/test';
 import { Address, Keypair, StrKey, TransactionBuilder, hash, xdr } from '@stellar/stellar-sdk';
 
 import { initSync, site as siteOf } from '../pkg/gaudy.js';
@@ -43,7 +43,7 @@ export class Wallet {
 /**
  * Serves a stub in place of the wallet kit (web/wallet.js) on every tab of
  * `context`, with the same three exports, and stubs window.print to count its
- * calls.
+ * calls and navigator.share to keep what it was given.
  */
 export async function stubKit(context: BrowserContext, wallet: Wallet) {
   await context.exposeFunction('e2eSign', (unsigned: string) => wallet.sign(unsigned));
@@ -59,7 +59,18 @@ export async function disconnect() {}`,
     window.print = () => {
       (window as any).e2ePrints = ((window as any).e2ePrints ?? 0) + 1;
     };
+    Object.defineProperty(navigator, 'share', { value: async ({ text }: ShareData) => { (window as any).e2eShared = text; } });
   });
+}
+
+/** The smallest phone a sale has to fit: an iPhone SE, under Safari's bars. */
+export const PHONE = { viewport: { width: 375, height: 553 }, userAgent: devices['iPhone SE'].userAgent, isMobile: true, hasTouch: true };
+
+/** Nothing inside `selector` sticks out of it or has to be scrolled to. */
+export async function expectFits(page: Page, selector: string) {
+  await expect
+    .poll(() => page.locator(selector).evaluate((n) => [n.scrollWidth - n.clientWidth, n.scrollHeight - n.clientHeight]))
+    .toEqual([0, 0]);
 }
 
 /** Loads the page, at `query` if any, and leaves the splash for the drop. */

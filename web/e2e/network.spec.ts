@@ -3,7 +3,7 @@
 // before the wallet is asked to sign.
 
 import { expect, test } from '@playwright/test';
-import { Wallet, consentAndBuy, enter, site, stubKit } from './helpers';
+import { Wallet, consentAndBuy, enter, expectFits, site, stubKit } from './helpers';
 
 test('no call leaves the page before a grab', async ({ page, context }) => {
   // Every request of the context, the grind workers' included.
@@ -32,6 +32,9 @@ test('CONNECT opens the real wallet picker', async ({ page }) => {
   await expect(page.getByText('Connect Wallet', { exact: true })).toBeVisible({ timeout: 15_000 });
   await expect(page.getByText('xBull', { exact: true })).toBeVisible();
   await expect(page.locator('#connect')).toHaveText('CONNECTING…');
+  // Its longest label fits it on the narrowest phone.
+  await page.setViewportSize({ width: 320, height: 568 });
+  await expectFits(page, '#connect');
 });
 
 test('every RPC down: an error stamp and nothing signed', async ({ page, context }) => {
