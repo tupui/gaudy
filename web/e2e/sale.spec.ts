@@ -60,6 +60,14 @@ test('buy a G account', async ({ page }) => {
   const paid = ops._embedded.records.filter((op: any) => op.type === 'payment' && op.to === site.payTo);
   expect(paid.map((op: any) => stroops(op.amount))).toEqual([price]);
 
+  // YOURS opens the account on Skychart with its words, all of it after the #.
+  const watch = new URL((await page.locator('#yours a[href*="skychart"]').getAttribute('href'))!);
+  expect(watch.origin + watch.pathname + watch.search).toBe('https://skychart.dev/');
+  const link = new URLSearchParams(watch.hash.slice(1));
+  expect(link.getAll('add')).toEqual([address]);
+  expect(link.getAll('word')).toContain('DEGEN');
+  for (const word of link.getAll('word')) expect(address).toContain(word);
+
   bought.g = address;
 });
 

@@ -25,7 +25,7 @@ GAUDY sells vanity Stellar addresses as a live drop. The site is static: the vis
 - `crates/cli`: `gaudy`, the operator's command line: `grind`, `quote`, `rates`, and `ledger` (the books, `docs/bookkeeping.md`).
 - `ledger/`: the mainnet books, written by `gaudy ledger sync` and committed and pushed by its 6-hourly job (`scripts/launchd/`). Sales are never edited: `void` takes one out of the totals.
 - `web/`: the page, vanilla JS and one CSS.
-  - `app.js`: the drop. It sets classes and text; every visual decision lives in `theme.css`.
+  - `app.js`: the drop. It sets classes and text; every visual decision lives in `theme.css`. YOURS links a bought account to Skychart as `#add=G…&word=…`, which Skychart's `src/lib/gaudy-link.ts` reads.
   - `drips.js`: the goo under an address on its card.
   - `pkg/`: the module (`make wasm`, not committed), about 187 KB gzipped. `[profile.web]` leaves link-time optimisation off on purpose (`docs/browser.md`).
   - `src/grind/`: the engine workers, their pool and protocol, and `grinder.js`, which merges their slices and gives each find the engine that sells it. `gpu.js` and `shader.js` (WGSL): one more worker that grinds `G` on the GPU, on desktops with WebGPU.

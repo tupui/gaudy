@@ -1045,6 +1045,15 @@ function explorer(path) {
   } catch { return null; }
 }
 
+/**
+ * Skychart watches the account, its words lit, once the buyer says yes there.
+ * Both come after the #: the browser sends neither to a server.
+ */
+function skychart({ address, words }) {
+  const lit = words.map(({ start, len }) => ['word', address.slice(start, start + len)]);
+  return `https://skychart.dev/#${new URLSearchParams([['add', address], ...lit])}`;
+}
+
 function line(term, value, { href, copy, wide } = {}) {
   const d = node('div', wide ? 'is-wide' : null);
   d.append(node('dt', null, term));
@@ -1093,6 +1102,7 @@ function win(result) {
   } else {
     line('ACCOUNT', hit.address, { href: explorer(`account/${hit.address}`), copy: hit.address });
     line('SIGNER', result.wallet);
+    line('WATCH IT', 'skychart.dev', { href: skychart(hit) });
   }
   el.yours.hidden = false;
   s.sale = {
