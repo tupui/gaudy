@@ -40,7 +40,8 @@ for (const { what, broken, why } of [
   { what: 'cannot compile the shader', broken: ['@compute', '@computer'], why: /Grinding without the GPU/ },
 ]) {
   test(`a GPU that ${what} is left out, and the page grinds on`, async ({ page }) => {
-    await page.route('**/src/grind/shader.js', async (route) => {
+    // The shader is in the workers' bundle.
+    await page.route(/\/worker-[^/]+\.js$/, async (route) => {
       const response = await route.fetch();
       const source = await response.text();
       expect(source).toContain(broken[0]);

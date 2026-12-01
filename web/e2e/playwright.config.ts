@@ -1,8 +1,9 @@
-// The page end to end in headless Chromium, on testnet, with a stub wallet
-// (helpers.ts). One worker: the sales share one wallet and run in order. The
-// headless shell has no GPU; gpu.spec.ts runs in the full browser, which does.
+// The built site end to end in headless Chromium, under its CSP, on testnet,
+// with a stub wallet (helpers.ts). One worker: the sales share one wallet and
+// run in order. The headless shell has no GPU; gpu.spec.ts runs in the full
+// browser, which does.
 //
-//   make e2e      (or: cd web/e2e && bun install && bunx playwright test)
+//   make e2e      (builds the site, then: cd web/e2e && bunx playwright test)
 
 import { defineConfig, devices } from '@playwright/test';
 
@@ -27,6 +28,8 @@ export default defineConfig({
   use: {
     baseURL: url,
     headless: true,
+    // It would answer before the tests' own routes.
+    serviceWorkers: 'block',
   },
-  webServer: { command: 'bun ../dev.ts', url, reuseExistingServer: true, env: { PORT: port } },
+  webServer: { command: 'bun ../dev.ts out', url, reuseExistingServer: true, env: { PORT: port } },
 });

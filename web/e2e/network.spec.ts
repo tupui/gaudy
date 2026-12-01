@@ -1,5 +1,6 @@
-// Network discipline: the drop grinds without calling the network, and with
-// every RPC down a sale stops before the wallet is asked to sign.
+// The site as it is served: nothing its CSP refuses, no network call while the
+// drop grinds, and the real wallet kit. With every RPC down, a sale stops
+// before the wallet is asked to sign.
 
 import { expect, test } from '@playwright/test';
 import { Wallet, consentAndBuy, enter, site, stubKit } from './helpers';
@@ -8,6 +9,9 @@ test('no call leaves the page before a grab', async ({ page, context }) => {
   // Every request of the context, the grind workers' included.
   const requests: string[] = [];
   context.on('request', (request) => requests.push(request.url()));
+  const errors: string[] = [];
+  page.on('console', (message) => message.type() === 'error' && errors.push(message.text()));
+  page.on('pageerror', (error) => errors.push(error.message));
   await enter(page);
   await expect(page.locator('#feed .hit').first()).toBeVisible({ timeout: 10_000 });
 
@@ -15,10 +19,19 @@ test('no call leaves the page before a grab', async ({ page, context }) => {
   await page.waitForTimeout(3_000);
 
   // The listener saw the page load its module, so an empty list means something.
-  expect(requests.some((url) => url.endsWith('/pkg/gaudy_bg.wasm'))).toBe(true);
+  expect(requests.some((url) => /\/pkg\/gaudy_bg[^/]*\.wasm$/.test(url))).toBe(true);
   // No RPC, Horizon or Kraken host, nor any other: everything stays on localhost.
   const origin = new URL(page.url()).origin;
   expect(requests.filter((url) => /^https?:/.test(url) && new URL(url).origin !== origin)).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
+test('CONNECT opens the real wallet picker', async ({ page }) => {
+  await enter(page);
+  await page.locator('#connect').click();
+  await expect(page.getByText('Connect Wallet', { exact: true })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText('xBull', { exact: true })).toBeVisible();
+  await expect(page.locator('#connect')).toHaveText('CONNECTING…');
 });
 
 test('every RPC down: an error stamp and nothing signed', async ({ page, context }) => {

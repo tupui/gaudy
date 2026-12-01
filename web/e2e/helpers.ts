@@ -1,5 +1,5 @@
 // What the specs share: the build's own network settings, a throwaway testnet
-// wallet behind a stub of dist/wallet.js, and the few steps every flow takes.
+// wallet behind a stub of the wallet kit, and the few steps every flow takes.
 
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -17,12 +17,17 @@ if (site.network !== 'testnet') throw new Error(`the e2e suite buys on testnet, 
 export class Wallet {
   keys = Keypair.random();
   signs = 0;
+  /** Why it refuses to sign the next time, if it does. */
+  refusal = '';
 
   get address() {
     return this.keys.publicKey();
   }
 
   sign(unsigned: string) {
+    const { refusal } = this;
+    this.refusal = '';
+    if (refusal) throw new Error(refusal);
     this.signs++;
     const tx = TransactionBuilder.fromXDR(unsigned, site.passphrase);
     tx.sign(this.keys);
@@ -36,12 +41,13 @@ export class Wallet {
 }
 
 /**
- * Serves a stub kit in place of dist/wallet.js on every tab of `context`, with
- * the same three exports, and stubs window.print to count its calls.
+ * Serves a stub in place of the wallet kit (web/wallet.js) on every tab of
+ * `context`, with the same three exports, and stubs window.print to count its
+ * calls.
  */
 export async function stubKit(context: BrowserContext, wallet: Wallet) {
   await context.exposeFunction('e2eSign', (unsigned: string) => wallet.sign(unsigned));
-  await context.route('**/dist/wallet.js', (route) =>
+  await context.route(/\/wallet-[^/]+\.js$/, (route) =>
     route.fulfill({
       contentType: 'text/javascript',
       body: `export async function connect() { return ${JSON.stringify(wallet.address)}; }
@@ -99,6 +105,12 @@ export async function consentAndBuy(page: Page) {
   await page.locator('#consent-box').check();
   await expect(act).toHaveAttribute('aria-disabled', 'false');
   await act.click();
+}
+
+/** Closes a salt's card once it was up long enough to be read: its record goes with it. */
+export async function closeSalt(page: Page) {
+  await page.waitForTimeout(1_100);
+  await page.locator('#stage-back').click();
 }
 
 /** The value of a `<dt>term</dt><dd>…</dd>` line in the list `dl` (#yours, #rc-lines). */

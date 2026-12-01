@@ -19,11 +19,12 @@
     },
     {
       "name": "out",
-      "runtimeExecutable": "python3",
+      "runtimeExecutable": "bun",
       "runtimeArgs": [
-        "-m", "http.server", "8645", "--bind", "127.0.0.1", "--directory", "web/out"
+        "web/dev.ts",
+        "out"
       ],
-      "port": 8645
+      "port": 8644
     }
   ]
 }

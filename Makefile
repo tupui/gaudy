@@ -120,8 +120,9 @@ smoke: wasm
 ledger-check:
 	cargo test -p gaudy-cli --test ledger -- --ignored
 
-# The page end to end in headless Chromium on testnet, with a stub wallet:
-# G and C bought at either end, BOUGHT and RECEIPT, no call before a grab,
-# every RPC down; and the GPU, its finds sold, or left out when it is wrong.
-e2e: wasm
+# The built site end to end in headless Chromium, under its CSP, on testnet:
+# G and C bought at either end with a stub wallet, BOUGHT and RECEIPT, the
+# real wallet picker, no call before a grab, every RPC down; and the GPU, its
+# finds sold, or left out when it is wrong.
+e2e: wasm web
 	cd web/e2e && bun install && bunx playwright test
