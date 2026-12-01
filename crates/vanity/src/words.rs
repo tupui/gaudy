@@ -223,8 +223,8 @@ impl WordIndex {
     /// `false` means no suffix word that shows can end an address with this
     /// tail ([`layout::tail`]).
     #[inline(always)]
-    pub fn tail(&self, tail: u32) -> bool {
-        self.use_suffix && get(&self.tails, tail)
+    pub fn tail(&self, tail: u64) -> bool {
+        self.use_suffix && get(&self.tails, tail as u32 & 0xf_ffff)
     }
 
     /// The highest tier among the listed words a hunt spells out: its whole
@@ -342,7 +342,7 @@ mod tests {
                     if index.shows(len as u32, tier) {
                         let payload = payload_with(kind, LEN - len, &word[..len - 3], noise);
                         assert!(target.may(0, Some(layout::end(&payload))), "{word} at the end");
-                        assert!(index.tail(key(&word.as_bytes()[len - 4..])), "{word} at the end");
+                        assert!(index.tail(key(&word.as_bytes()[len - 4..]).into()), "{word} at the end");
                         placed[3] += 1;
                     }
                 }

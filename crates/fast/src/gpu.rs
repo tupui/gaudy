@@ -252,7 +252,8 @@ pub fn filters(target: &Target) -> Vec<u32> {
     let mut out: Vec<u32> = target.words.iter().flat_map(|w| w.head_bitmaps()).collect();
     out.resize(3 << 15, 0);
     out.extend(layout::account_checksums());
-    out.push(layout::TOP_BIT_TAIL);
+    // It only tests the last four characters.
+    out.push(layout::TOP_BIT_TAIL as u32 & 0xf_ffff);
     out
 }
 

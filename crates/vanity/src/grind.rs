@@ -134,7 +134,7 @@ impl Target {
     /// [`layout::tail`] if [`Target::tails`] says to compute it. A `G` kernel
     /// asks once for each sign of `x`.
     #[inline(always)]
-    pub fn want(&self, head: u64, tail: Option<u32>) -> bool {
+    pub fn want(&self, head: u64, tail: Option<u64>) -> bool {
         let words = self.words.as_ref().is_some_and(|w| {
             w.head(head)
                 || match tail {

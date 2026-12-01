@@ -182,19 +182,22 @@ pub(crate) fn end_bits(k: usize, ch: u8) -> (u32, u32) {
     }
 }
 
-/// The last four characters of the address as a 20-bit key, five bits per
-/// character, the first of them highest: the key [`crate::words`] builds from
-/// a word's last four letters. It needs the whole payload and its checksum.
+/// The last 64 bits of the address: its last 12 characters, all that a
+/// hunt's suffix can fix, five bits each, the last lowest. The lowest 20 bits
+/// are the key [`crate::words`] builds from a word's last four letters. It
+/// needs the whole payload and its checksum.
 #[inline(always)]
-pub fn tail(kind: Kind, payload: &[u8; 32]) -> u32 {
-    let crc = checksum(kind, payload);
-    u32::from(payload[31] & 0x0f) << 16 | u32::from(crc.swap_bytes())
+pub fn tail(kind: Kind, payload: &[u8; 32]) -> u64 {
+    let mut bytes = [0u8; 8];
+    bytes[..6].copy_from_slice(&payload[26..]);
+    bytes[6..].copy_from_slice(&checksum(kind, payload).to_le_bytes());
+    u64::from_be_bytes(bytes)
 }
 
 /// What flipping the payload's top bit, the sign of `x` in a `G`, does to
 /// its [`tail`]: the checksum is linear, so it XORs a constant. A `G`
 /// kernel gets the tails of `P` and `-P`, which share `y`, from one checksum.
-pub const TOP_BIT_TAIL: u32 = CRC_AT[31][0x80].swap_bytes() as u32;
+pub const TOP_BIT_TAIL: u64 = 0x80 << 16 | CRC_AT[31][0x80].swap_bytes() as u64;
 
 /// [`CRC_AT`] for a `G`, one entry per word and the version's share in the
 /// first byte's, so the XOR of 32 entries is the checksum: the GPU's table.
@@ -249,8 +252,8 @@ pub struct Pattern {
     suffix: Vec<u8>,
     head_mask: u64,
     head_value: u64,
-    tail_mask: u32,
-    tail_value: u32,
+    tail_mask: u64,
+    tail_value: u64,
     end_mask: u32,
     end_value: u32,
     bits: u32,
@@ -296,12 +299,12 @@ impl Pattern {
         if bits == 0 {
             return Err(PatternError::Empty);
         }
-        // The last four characters, last one lowest, as `tail` keys them.
-        let (mut tail_mask, mut tail_value) = (0u32, 0u32);
-        for (k, &ch) in suffix.iter().rev().take(4).enumerate() {
+        // The last one lowest, as in `tail`.
+        let (mut tail_mask, mut tail_value) = (0u64, 0u64);
+        for (k, &ch) in suffix.iter().rev().enumerate() {
             if ch != ANY {
                 tail_mask |= 31 << (5 * k);
-                tail_value |= u32::from(index(ch).expect("checked")) << (5 * k);
+                tail_value |= u64::from(index(ch).expect("checked")) << (5 * k);
             }
         }
         let (end_mask, end_value) = suffix
@@ -362,21 +365,22 @@ impl Pattern {
         end & self.end_mask == self.end_value
     }
 
-    /// `false` means no address with this tail ([`tail`]) can match.
+    /// Whether an address with this tail ([`tail`]) ends as the pattern does.
     #[inline(always)]
-    pub fn tail(&self, tail: u32) -> bool {
+    pub fn tail(&self, tail: u64) -> bool {
         tail & self.tail_mask == self.tail_value
     }
 
     /// The pattern as the GPU's kernel tests it: a mask and a value for the
-    /// payload's first 32 bits, and for its [`tail`]. `None` when they test
+    /// payload's first 32 bits, and for its last four characters. `None` when they test
     /// under 10 of its bits, unless it has no more: so many keys would pass
     /// that a job could not report them all. The other workers hunt it.
     pub fn gpu(&self) -> Option<[u32; 4]> {
         let front = |head: u64| (head >> FRONT.trailing_zeros()) as u32;
-        let mask = front(self.head_mask);
-        let told = mask.count_ones() + self.tail_mask.count_ones();
-        (told >= self.bits.min(10)).then_some([mask, front(self.head_value), self.tail_mask, self.tail_value])
+        let last_four = |tail: u64| tail as u32 & 0xf_ffff;
+        let masks = [front(self.head_mask), last_four(self.tail_mask)];
+        let told = masks[0].count_ones() + masks[1].count_ones();
+        (told >= self.bits.min(10)).then_some([masks[0], front(self.head_value), masks[1], last_four(self.tail_value)])
     }
 
     pub fn has_suffix(&self) -> bool {
