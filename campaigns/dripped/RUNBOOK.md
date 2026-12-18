@@ -1,6 +1,6 @@
 # Running the campaign
 
-The campaign's contracts and server, from a fresh contract to the site that sells through it. Each step was run on testnet on 2026-12-18 with the commands below, `testnet` for `mainnet`. On mainnet, the keys and the contract were made on 2026-12-19 (`CCI6QVWUAHPMZRKXDZL35MGYYGFWJXTSPK3IZS3FMBYIUVU6SJUW4VMU`, 23 XLM); no sale has run there yet.
+The campaign's contracts and server, from a fresh contract to the site that sells through it. Each step was run on testnet on 2026-12-18 with the commands below, `testnet` for `mainnet`. On mainnet, the keys and the contract were made on 2026-12-19 (`CCI6QVWUAHPMZRKXDZL35MGYYGFWJXTSPK3IZS3FMBYIUVU6SJUW4VMU`, 23 XLM); the first two sales, a `G` and a `C`, were delivered that day with their NFTs and names.
 
 ## Before anything (the owner)
 

@@ -18,7 +18,7 @@ Built and run on testnet (2026-12-18):
 - **The splash**: GAUDY the painter, his coat faded out, and under him one member of each crew, Sepp the ibex and Nix the anglerfish, taking his acid in turn, with the campaign's lore and the live find. Seen in a browser at a desktop's size and two phones'. Once it shows its find the grinders rest until ENTER (`web/e2e/network.spec.ts`).
 - **The name before any wallet**: a card asks the registry whether its name is taken, and says so; after a sale, another visitor's card of the word says it is (`campaign.spec.ts`).
 
-Not built: the closing screen (sold out says the end message on the card); YOURS and BOUGHT reading the token from the chain (YOURS links its picture on the gateway); a real wallet's auth entry (Varial untried). The mainnet contract stands since 2026-12-19, and no sale has run on it yet. The legal parts are research, not legal advice.
+Not built: the closing screen (sold out says the end message on the card); YOURS and BOUGHT reading the token from the chain (YOURS links its picture on the gateway). The mainnet contract stands since 2026-12-19, and its first two sales, a `G` and a `C` from a real wallet, were delivered with their NFTs and names. The legal parts are research, not legal advice.
 
 ## What is here
 
