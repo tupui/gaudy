@@ -901,6 +901,29 @@ pub fn draw_token(seed: &[u8], kind_letter: &str, level: u32, tier_name: &str) -
     ]))
 }
 
+/// Every network the campaign runs on, for its server, which serves them all:
+/// `[{network, passphrase, payTo, rpc, horizon, nft, registry}]`.
+#[cfg(feature = "render")]
+#[wasm_bindgen]
+pub fn networks() -> Array {
+    nft::NETWORKS
+        .iter()
+        .filter_map(|&(name, contract, registry)| {
+            let n = [&site::TESTNET, &site::MAINNET].into_iter().find(|n| n.name == name)?;
+            let rpc: Array = n.rpc.iter().map(|s| JsValue::from_str(s)).collect();
+            Some(JsValue::from(object(&[
+                ("network", n.name.into()),
+                ("passphrase", n.passphrase.into()),
+                ("payTo", g(&n.pay_to).into()),
+                ("rpc", rpc.into()),
+                ("horizon", n.horizon.into()),
+                ("nft", contract.into()),
+                ("registry", registry.into()),
+            ])))
+        })
+        .collect()
+}
+
 /// The files a campaign token is pinned as, made from what it records: its
 /// `seed`, the `kind` letter of its address, `level` and tier, the `word` on
 /// its patch, and the `address` it is bound to. `{image, imageCid, imageCar,

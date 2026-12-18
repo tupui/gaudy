@@ -27,7 +27,7 @@ async function onChain(address: string) {
   return response.ok;
 }
 
-let operator = kept.OPERATOR_SECRET ? Keypair.fromSecret(kept.OPERATOR_SECRET) : null;
+let operator = kept.TESTNET_OPERATOR_SECRET ? Keypair.fromSecret(kept.TESTNET_OPERATOR_SECRET) : null;
 if (!operator || !(await onChain(operator.publicKey()))) {
   operator = Keypair.random();
   const funded = await fetch(`https://friendbot.stellar.org?addr=${operator.publicKey()}`);
@@ -50,6 +50,6 @@ if (!operators.includes(operator.publicKey())) {
   nft('gaudy-admin-testnet', true, 'set_operators', '--operators', JSON.stringify([...operators, operator.publicKey()]));
   console.log(`operator ${operator.publicKey()} added to ${campaign.nft}`);
 }
-const luck = kept.LUCK_KEY || Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('hex');
-writeFileSync(vars, `# Written by make campaign-dev: testnet only, throwaway keys.\nOPERATOR_SECRET=${operator.secret()}\nLUCK_KEY=${luck}\n# More sessions a day than deployed, for playing locally; the smoke still reaches the limit.\nSESSIONS_PER_DAY=40\n`, { mode: 0o600 });
+const luck = kept.TESTNET_LUCK_KEY || Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('hex');
+writeFileSync(vars, `# Written by make campaign-dev: testnet only, throwaway keys.\nTESTNET_OPERATOR_SECRET=${operator.secret()}\nTESTNET_LUCK_KEY=${luck}\n# More sessions a day than deployed, for playing locally; the smoke still reaches the limit.\nSESSIONS_PER_DAY=40\n`, { mode: 0o600 });
 console.log(`worker/.dev.vars: operator ${operator.publicKey()} of ${campaign.nft}`);

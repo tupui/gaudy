@@ -20,27 +20,31 @@ import {
   type Transaction,
 } from "@stellar/stellar-sdk";
 
-import { site } from "./module";
+import type { Net } from "./module";
 
 /**
- * The build's RPC endpoints, one client each per isolate (they hold no
+ * Each network's RPC endpoints, one client each per isolate (they hold no
  * request's state). Calls go to the one that last answered; one that fails
  * to answer at all hands the call to the next.
  */
-const servers = site.rpc.map((url) => new rpc.Server(url));
-let current = 0;
-function rpcServer(): rpc.Server {
-  return servers[current]!;
+const endpoints = new Map<string, { servers: rpc.Server[]; current: number }>();
+function endpointsOf(net: Net) {
+  let known = endpoints.get(net.network);
+  if (!known) endpoints.set(net.network, (known = { servers: net.rpc.map((url) => new rpc.Server(url)), current: 0 }));
+  return known;
 }
 
-/** `ask` of the current endpoint, then of each other in turn while they fail to answer. */
-async function failover<T>(ask: (server: rpc.Server) => Promise<T>): Promise<T> {
+/** `ask` of the network's current endpoint, then of each other in turn while they fail to answer. */
+async function failover<T>(net: Net, ask: (server: rpc.Server) => Promise<T>): Promise<T> {
+  const known = endpointsOf(net);
+  const { servers } = known;
+  const first = known.current;
   let last: unknown;
   for (let k = 0; k < servers.length; k++) {
-    const at = (current + k) % servers.length;
+    const at = (first + k) % servers.length;
     try {
       const answer = await ask(servers[at]!);
-      current = at;
+      known.current = at;
       return answer;
     } catch (error) {
       // A contract's or the network's answer is an answer: only silence moves on.
@@ -75,18 +79,18 @@ function refusal(message: string): never {
 
 const FEE = "1000000";
 
-async function build(source: string, op: xdr.Operation, sequence?: string): Promise<Transaction> {
-  const account = sequence === undefined ? await failover((s) => s.getAccount(source)) : new Account(source, sequence);
-  return new TransactionBuilder(account, { fee: FEE, networkPassphrase: site.passphrase })
+async function build(net: Net, source: string, op: xdr.Operation, sequence?: string): Promise<Transaction> {
+  const account = sequence === undefined ? await failover(net, (s) => s.getAccount(source)) : new Account(source, sequence);
+  return new TransactionBuilder(account, { fee: FEE, networkPassphrase: net.passphrase })
     .addOperation(op)
     .setTimeout(120)
     .build();
 }
 
 /** What `method` of `contract` answers, by simulation. */
-export async function read(contract: string, method: string, args: xdr.ScVal[] = []): Promise<unknown> {
-  const tx = await build(site.payTo, Operation.invokeContractFunction({ contract, function: method, args }), "0");
-  const sim = await failover((s) => s.simulateTransaction(tx));
+export async function read(net: Net, contract: string, method: string, args: xdr.ScVal[] = []): Promise<unknown> {
+  const tx = await build(net, net.payTo, Operation.invokeContractFunction({ contract, function: method, args }), "0");
+  const sim = await failover(net, (s) => s.simulateTransaction(tx));
   if (rpc.Api.isSimulationError(sim)) refusal(sim.error);
   return sim.result ? scValToNative(sim.result.retval) : undefined;
 }
@@ -96,6 +100,7 @@ export async function read(contract: string, method: string, args: xdr.ScVal[] =
  * pays its fee; returns the call's value once it applied.
  */
 export async function invoke(
+  net: Net,
   operator: Keypair,
   contract: string,
   method: string,
@@ -106,8 +111,8 @@ export async function invoke(
   const op = (entries: xdr.SorobanAuthorizationEntry[]) =>
     Operation.invokeContractFunction({ contract, function: method, args, auth: entries });
   if (!auth) {
-    const draft = await build(source, op([]), "0");
-    const recorded = await failover((s) => s.simulateTransaction(draft));
+    const draft = await build(net, source, op([]), "0");
+    const recorded = await failover(net, (s) => s.simulateTransaction(draft));
     if (rpc.Api.isSimulationError(recorded)) refusal(recorded.error);
     auth = (recorded.result?.auth ?? []).filter(
       (entry) => entry.credentials.type === "sorobanCredentialsSourceAccount",
@@ -115,16 +120,16 @@ export async function invoke(
   }
   let tx: Transaction;
   try {
-    const unprepared = await build(source, op(auth!));
-    tx = await failover((s) => s.prepareTransaction(unprepared));
+    const unprepared = await build(net, source, op(auth!));
+    tx = await failover(net, (s) => s.prepareTransaction(unprepared));
   } catch (error) {
     refusal(error instanceof Error ? error.message : String(error));
   }
   tx.sign(operator);
-  const sent = await failover((s) => s.sendTransaction(tx));
+  const sent = await failover(net, (s) => s.sendTransaction(tx));
   if (sent.status === "ERROR") throw new Error(`the network refused ${sent.hash}`);
   for (let k = 0; k < 60; k++) {
-    const got = await rpcServer().getTransaction(sent.hash);
+    const got = await failover(net, (s) => s.getTransaction(sent.hash));
     if (got.status === rpc.Api.GetTransactionStatus.SUCCESS) {
       return got.returnValue ? scValToNative(got.returnValue) : undefined;
     }
@@ -134,18 +139,18 @@ export async function invoke(
   throw new Error(`no answer for ${sent.hash}`);
 }
 
-export async function latestLedger(): Promise<number> {
-  return (await failover((s) => s.getLatestLedger())).sequence;
+export async function latestLedger(net: Net): Promise<number> {
+  return (await failover(net, (s) => s.getLatestLedger())).sequence;
 }
 
 /** An account's XLM, in stroops. */
-export async function balance(account: string): Promise<number> {
-  const got = await failover((s) => s.getAccountEntry(account));
+export async function balance(net: Net, account: string): Promise<number> {
+  const got = await failover(net, (s) => s.getAccountEntry(account));
   return Number(got.balance.toString());
 }
 
 /** Whether a `G` account or a `C` contract instance is on chain. */
-export async function exists(address: string): Promise<boolean> {
+export async function exists(net: Net, address: string): Promise<boolean> {
   const key = address.startsWith("G")
     ? xdr.LedgerKey.account(new xdr.LedgerKeyAccount({ accountId: Keypair.fromPublicKey(address).xdrAccountId() }))
     : xdr.LedgerKey.contractData(
@@ -155,7 +160,7 @@ export async function exists(address: string): Promise<boolean> {
           durability: xdr.ContractDataDurability.persistent,
         }),
       );
-  return (await failover((s) => s.getLedgerEntries(key))).entries.length > 0;
+  return (await failover(net, (s) => s.getLedgerEntries(key))).entries.length > 0;
 }
 
 /** What a sale's transaction paid, as the chain holds it. */
@@ -179,38 +184,38 @@ const LAG_POLL_MS = 2_000;
  * PAY_TO. `null` while the chain has no answer, or for a
  * transaction that failed or is no sale. A fee bump is looked through.
  */
-export async function payment(txHash: string): Promise<Payment | null> {
-  let got = await failover((s) => s.getTransaction(txHash));
+export async function payment(net: Net, txHash: string): Promise<Payment | null> {
+  let got = await failover(net, (s) => s.getTransaction(txHash));
   for (let waited = 0; got.status === rpc.Api.GetTransactionStatus.NOT_FOUND && waited < LAG_MS; waited += LAG_POLL_MS) {
     await new Promise((done) => setTimeout(done, LAG_POLL_MS));
-    got = await failover((s) => s.getTransaction(txHash));
+    got = await failover(net, (s) => s.getTransaction(txHash));
   }
-  if (got.status === rpc.Api.GetTransactionStatus.NOT_FOUND) return older(txHash);
+  if (got.status === rpc.Api.GetTransactionStatus.NOT_FOUND) return older(net, txHash);
   if (got.status !== rpc.Api.GetTransactionStatus.SUCCESS) return null;
-  return sale(TransactionBuilder.fromXDR(got.envelopeXdr, site.passphrase), Number(got.createdAt));
+  return sale(net, TransactionBuilder.fromXDR(got.envelopeXdr, net.passphrase), Number(got.createdAt));
 }
 
 /**
  * A sale older than RPC keeps (days), from Horizon, which keeps every
  * transaction: a page that sends its payment late still gets its token.
  */
-async function older(txHash: string): Promise<Payment | null> {
-  const response = await fetch(`${site.horizon}/transactions/${txHash}`, { signal: AbortSignal.timeout(15_000) });
+async function older(net: Net, txHash: string): Promise<Payment | null> {
+  const response = await fetch(`${net.horizon}/transactions/${txHash}`, { signal: AbortSignal.timeout(15_000) });
   if (response.status === 404) return null;
   if (!response.ok) throw new Error(`Horizon answered ${response.status} for ${txHash}`);
   const tx = (await response.json()) as { successful: boolean; envelope_xdr: string; created_at: string };
   if (!tx.successful) return null;
-  return sale(TransactionBuilder.fromXDR(tx.envelope_xdr, site.passphrase), Date.parse(tx.created_at) / 1000);
+  return sale(net, TransactionBuilder.fromXDR(tx.envelope_xdr, net.passphrase), Date.parse(tx.created_at) / 1000);
 }
 
-function sale(envelope: Transaction | FeeBumpTransaction, time: number): Payment | null {
+function sale(net: Net, envelope: Transaction | FeeBumpTransaction, time: number): Payment | null {
   let tx = envelope;
   if (tx instanceof FeeBumpTransaction) tx = tx.innerTransaction;
   if (tx.memo.type !== "hash" || !(tx.memo.value instanceof Uint8Array)) return null;
   let paid = 0;
   for (const op of tx.operations) {
     if (op.type !== "payment" || (op.source ?? tx.source) !== tx.source) continue;
-    if (op.destination === site.payTo && op.asset.equals(Asset.native())) {
+    if (op.destination === net.payTo && op.asset.equals(Asset.native())) {
       paid += Math.round(Number(op.amount) * 1e7);
     }
   }
@@ -223,14 +228,14 @@ export function raw(address: string): string {
   return Buffer.from(bytes).toString("hex");
 }
 
-/** The contract `deployer` deploys with `salt` on this network. */
-export function deploysAt(deployer: string, salt: Uint8Array): string {
+/** The contract the campaign's NFT contract deploys with `salt`. */
+export function deploysAt(net: Net, salt: Uint8Array): string {
   const preimage = xdr.HashIdPreimage.envelopeTypeContractId(
     new xdr.HashIdPreimageContractId({
-      networkId: hash(Buffer.from(site.passphrase)),
+      networkId: hash(Buffer.from(net.passphrase)),
       contractIdPreimage: xdr.ContractIdPreimage.contractIdPreimageFromAddress(
         new xdr.ContractIdPreimageFromAddress({
-          address: Address.fromString(deployer).toScAddress(),
+          address: Address.fromString(net.nft).toScAddress(),
           salt: Buffer.from(salt),
         }),
       ),

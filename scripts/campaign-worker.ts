@@ -1,7 +1,8 @@
-// Readies the campaign's deployed server (worker/, `wrangler deploy --env
-// <network>`) for its NFT contract: a fresh operator, which the contract's
+// Readies the campaign's deployed server (worker/, `wrangler deploy`) for a
+// network's NFT contract: a fresh operator, which the contract's
 // admin (the Stellar CLI identity gaudy-admin-<network>) adds, a fresh luck
-// key, and the Filebase token, all three handed to `wrangler secret bulk` on
+// key, and the Filebase token, all three, the first two under the network's
+// name, handed to `wrangler secret bulk` on
 // its standard input, never printed nor written to a file of the repository.
 //
 // The operator's and the luck key's secrets go into the Keychain first (item
@@ -27,10 +28,8 @@ const network = process.argv[2];
 if (network !== 'testnet' && network !== 'mainnet') throw new Error('usage: bun campaign-worker.ts testnet|mainnet');
 const root = join(import.meta.dir, '..');
 initSync({ module: readFileSync(join(root, 'worker/pkg/gaudy_bg.wasm')) });
-const site = gaudy.site();
-const campaign = gaudy.campaign();
-if (site.network !== network) throw new Error(`worker/pkg is a ${site.network} build: GAUDY_NETWORK=${network} make worker-wasm`);
-if (!campaign) throw new Error(`no campaign runs on ${network} in worker/pkg`);
+const net = gaudy.networks().find((n: { network: string }) => n.network === network);
+if (!net) throw new Error(`the campaign has no contracts on ${network} in worker/pkg: campaign.toml, then make worker-wasm`);
 
 /** A secret of the Keychain item gaudy, or null. */
 function keychain(account: string): string | null {
@@ -64,7 +63,7 @@ const token = filebase && JSON.parse(Buffer.from(filebase, 'base64').toString())
 if (!token) throw new Error('no Filebase token in the Keychain (item gaudy, account production)');
 
 // The operator pays every delivery's fees: it must exist.
-if (!(await fetch(`${site.horizon}/accounts/${operator.publicKey()}`)).ok) {
+if (!(await fetch(`${net.horizon}/accounts/${operator.publicKey()}`)).ok) {
   if (network === 'mainnet') {
     console.log(`Send the operator ${operator.publicKey()} its XLM (100 covers a thousand deliveries), then run this again.`);
     process.exit(2);
@@ -74,19 +73,20 @@ if (!(await fetch(`${site.horizon}/accounts/${operator.publicKey()}`)).ok) {
 
 const admin = `gaudy-admin-${network}`;
 const nft = (send: boolean, ...args: string[]) =>
-  stellar('contract', 'invoke', '--id', campaign.nft, '--source', admin, '--network', network, `--send=${send ? 'yes' : 'no'}`, '--', ...args);
+  stellar('contract', 'invoke', '--id', net.nft, '--source', admin, '--network', network, `--send=${send ? 'yes' : 'no'}`, '--', ...args);
 const operators: string[] = JSON.parse(nft(false, 'operators'));
 if (!operators.includes(operator.publicKey())) {
   nft(true, 'set_operators', '--operators', JSON.stringify([...operators, operator.publicKey()]));
-  console.log(`operator ${operator.publicKey()} added to ${campaign.nft}`);
+  console.log(`operator ${operator.publicKey()} added to ${net.nft}`);
 }
 
-const bulk = Bun.spawn(['bunx', 'wrangler', 'secret', 'bulk', '--env', network], {
+const prefix = network.toUpperCase();
+const bulk = Bun.spawn(['bunx', 'wrangler', 'secret', 'bulk'], {
   cwd: join(root, 'worker'),
-  stdin: new Blob([JSON.stringify({ OPERATOR_SECRET: operatorSecret, LUCK_KEY: luck, FILEBASE_TOKEN: token })]),
+  stdin: new Blob([JSON.stringify({ [`${prefix}_OPERATOR_SECRET`]: operatorSecret, [`${prefix}_LUCK_KEY`]: luck, FILEBASE_TOKEN: token })]),
   stdout: 'inherit',
   stderr: 'inherit',
 });
 if ((await bulk.exited) !== 0) throw new Error('wrangler secret bulk failed');
 const hash = new Bun.CryptoHasher('sha256').update(Buffer.from(luck, 'hex')).digest('hex');
-console.log(`secrets set on the ${network} worker; its /about should publish the luck key's hash ${hash}`);
+console.log(`${network}'s secrets set on the server; its /about?network=${network} should publish the luck key's hash ${hash}`);

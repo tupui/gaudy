@@ -1,19 +1,19 @@
 {
   // The campaign's server (campaigns/dripped/PLAN.md, The server): sessions
   // and their luck, claims, the payment check, and the operator's calls that
-  // deliver a sale's token, name and C placeholder. Everything the network,
-  // the prices and the campaign are comes from its own build of the page's
-  // module (worker/pkg, `make worker-wasm`), compiled for one network: a
-  // deploy names it (`--env testnet` or `--env mainnet`) and the server
-  // refuses to answer if NETWORK and the module disagree. Without an env, the
-  // local server of `make campaign-dev`, on testnet.
+  // deliver a sale's token, name and C placeholder. One server for every
+  // network the campaign runs on: each call names its own with `?network=`,
+  // and each network has its contracts (campaign.toml, compiled into
+  // worker/pkg by `make worker-wasm`), its keys and its Desk. `make
+  // campaign-dev` readies the same server locally, on testnet.
   //
   // Secrets (.dev.vars locally, `bun scripts/campaign-worker.ts <network>` deployed):
-  // OPERATOR_SECRET, an operator of the NFT contract, which pays the fees of
-  // its calls; LUCK_KEY, 64 hex digits, whose SHA-256 GET /about publishes
-  // and the key itself when the campaign ends; FILEBASE_TOKEN, the IPFS RPC
-  // token of the bucket that pins the tokens' files.
-  "name": "gaudy-campaign-local",
+  // <NETWORK>_OPERATOR_SECRET, an operator of that network's NFT contract, which
+  // pays the fees of its calls; <NETWORK>_LUCK_KEY, 64 hex digits, whose SHA-256
+  // GET /about publishes and the key itself when the campaign ends;
+  // FILEBASE_TOKEN, the IPFS RPC token of the bucket that pins the tokens'
+  // files. A network is served once both its keys are set.
+  "name": "gaudy-campaign",
   "main": "src/index.ts",
   "compatibility_date": "2026-12-01",
   "compatibility_flags": ["nodejs_compat"],
@@ -21,11 +21,10 @@
   // request: the Privacy notice says no log of visits is kept.
   "observability": { "enabled": true, "head_sampling_rate": 1, "logs": { "enabled": true, "invocation_logs": false } },
   // Each client's calls a minute (src/index.ts).
-  "ratelimits": [{ "name": "RATE", "namespace_id": "1001", "simple": { "limit": 120, "period": 60 } }],
+  "ratelimits": [{ "name": "RATE", "namespace_id": "8645", "simple": { "limit": 120, "period": 60 } }],
   "vars": {
-    "NETWORK": "testnet",
     // Where the page is served from: CORS answers only these.
-    "APP_ORIGINS": "http://localhost:8644,http://127.0.0.1:8644",
+    "APP_ORIGINS": "https://gaudy.dev,https://consulting-manao.radicle.page,http://localhost:8644,http://127.0.0.1:8644",
     // New draws of luck a client may open a day; past them, its latest again.
     "SESSIONS_PER_DAY": "6",
     // How long a session's draw lasts, in hours.
@@ -35,36 +34,4 @@
     "bindings": [{ "name": "DESK", "class_name": "Desk" }],
   },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Desk"] }],
-  "env": {
-    // gaudy.dev/?network=testnet: everything on testnet, to try the campaign
-    // end to end where it runs.
-    "testnet": {
-      "name": "gaudy-campaign-testnet",
-      "ratelimits": [{ "name": "RATE", "namespace_id": "1002", "simple": { "limit": 120, "period": 60 } }],
-      "vars": {
-        "NETWORK": "testnet",
-        "APP_ORIGINS": "https://gaudy.dev,https://consulting-manao.radicle.page,http://localhost:8644,http://127.0.0.1:8644",
-        "SESSIONS_PER_DAY": "6",
-        "SESSION_HOURS": "12",
-      },
-      "durable_objects": {
-        "bindings": [{ "name": "DESK", "class_name": "Desk" }],
-      },
-      "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Desk"] }],
-    },
-    "mainnet": {
-      "name": "gaudy-campaign",
-      "ratelimits": [{ "name": "RATE", "namespace_id": "1003", "simple": { "limit": 60, "period": 60 } }],
-      "vars": {
-        "NETWORK": "mainnet",
-        "APP_ORIGINS": "https://gaudy.dev,https://consulting-manao.radicle.page",
-        "SESSIONS_PER_DAY": "6",
-        "SESSION_HOURS": "12",
-      },
-      "durable_objects": {
-        "bindings": [{ "name": "DESK", "class_name": "Desk" }],
-      },
-      "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Desk"] }],
-    },
-  },
 }

@@ -1,7 +1,8 @@
 // The page's own module, built for the server (worker/pkg, `make worker-wasm`):
 // the same code as the page's, so that a claim, a price and a draw are what
 // the card showed, plus a token's picture and metadata from the art compiled
-// in. It is compiled for one network, which the deploy checks (NETWORK).
+// in. Claims, prices and draws are the same on every network; what differs is in
+// `networks`.
 
 import wasm from "../pkg/gaudy_bg.wasm";
 import * as gaudy from "../pkg/gaudy.js";
@@ -11,20 +12,22 @@ gaudy.initSync({ module: wasm });
 export type Tier = "plain" | "cool" | "legendary";
 export const TIERS: Tier[] = ["plain", "cool", "legendary"];
 
-export interface Site {
+/** A network the campaign runs on: `?network=` names it. */
+export interface Net {
   network: string;
   passphrase: string;
   payTo: string;
   rpc: string[];
   horizon: string;
+  /** The campaign's NFT contract, also the deployer of its C addresses. */
+  nft: string;
+  registry: string;
 }
 
 export interface Campaign {
   name: string;
   supply: number;
   levels: string[];
-  nft: string;
-  registry: string;
   prefix: string;
   manifestHash: string;
   gateway: string;
@@ -59,7 +62,7 @@ export interface Draw {
   layers: (string | null)[];
 }
 
-export const site = gaudy.site() as Site;
+export const networks = gaudy.networks() as Net[];
 
 const running = gaudy.campaign() as Campaign | null;
 if (!running) throw new Error("no campaign runs in this build of the module");

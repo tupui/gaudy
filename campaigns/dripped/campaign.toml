@@ -15,6 +15,13 @@ Sepp the ibex lives on ledges where the air runs thin. Nix the anglerfish lives 
 GAUDY, the painter who drips acid on chain, pours on whatever it finds: an ibex of the Last Hut for an account, an anglerfish of the Bottom Feeders for a contract. A short word barely splashes it. Every letter more is work your machine did, and he pours more for it, until it melts. The one you buy, you minted.
 """
 supply = 1000
+# The campaign's server (worker/), one for every network: the page asks it with
+# `?network=`, and the CSP allows it. A local build (make dev, make
+# campaign-dev) points the page at the server on this machine instead
+# (GAUDY_CAMPAIGN_SERVER).
+server = "https://gaudy-campaign.tansu-964.workers.dev"
+# The IPFS gateway a token's links go through.
+gateway = "https://ipfs.filebase.io/ipfs/"
 
 # The crew of each kind of address: a folder in art/.
 [crews]
@@ -50,12 +57,8 @@ registry = "unverified"
 prefix = ""
 
 # Per network: the NFT contract, also the deployer of every campaign C
-# address, the registry's contract, and the campaign's server (worker/),
-# which the page asks and the CSP allows. On a network missing here the
-# campaign does not run. A local build (make dev, make campaign-dev) points the
-# page at the server on this machine instead (GAUDY_CAMPAIGN_SERVER).
+# address, and the registry's contract. On a network missing here the campaign
+# does not run.
 [network.testnet]
 nft = "CAA24AC5O5X57PIGDQ6LHLGTY5UC5EUOU4MOFCFIK6MPZHBXF22CVRLQ"
 registry = "CDBL7MNO7UI5OAAIC67UIWKQ4P3S6RVQSFCQXUHUW6TOFCXSYRPNHY4S"
-server = "https://gaudy-campaign-testnet.tansu-964.workers.dev"
-gateway = "https://ipfs.filebase.io/ipfs/"

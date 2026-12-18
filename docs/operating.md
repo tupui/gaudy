@@ -39,8 +39,8 @@ cargo run --release -p gaudy-cli -- rates --keys-per-sec 180e6
 ## Builds
 
 The page holds both networks' modules: it runs on mainnet, and on testnet with
-`?network=testnet`. `GAUDY_NETWORK` picks the network of the command line and
-of the campaign's server, testnet unless it says `mainnet`. `make` reads it
+`?network=testnet`. `GAUDY_NETWORK` picks the network of the command line,
+testnet unless it says `mainnet`; the campaign's server serves both. `make` reads it
 from `.env` (copy `.env.example`). Cargo alone reads only the environment, and
 the command line takes `--network`.
 

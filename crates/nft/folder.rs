@@ -23,6 +23,10 @@ struct CampaignToml {
     end: String,
     lore: String,
     supply: u32,
+    /// The campaign's server (worker/): an https URL, or http on localhost.
+    server: String,
+    /// The IPFS gateway a token's links go through: `https://…/ipfs/`.
+    gateway: String,
     crews: BTreeMap<String, String>,
     levels: Vec<LevelToml>,
     names: NamesToml,
@@ -50,10 +54,6 @@ struct NamesToml {
 struct NetworkToml {
     nft: String,
     registry: String,
-    /// The campaign's server (worker/): an https URL, or http on localhost.
-    server: String,
-    /// The IPFS gateway a token's links go through: `https://…/ipfs/`.
-    gateway: String,
 }
 
 #[derive(Deserialize)]
@@ -123,9 +123,11 @@ pub struct Folder {
     /// The NFT contract and the registry on the build's network.
     pub nft: String,
     pub registry: String,
-    /// The campaign's server on the build's network.
+    /// Every network the campaign runs on: `(name, NFT contract, registry)`.
+    pub networks: Vec<(String, String, String)>,
+    /// The campaign's server, one for every network.
     pub server: String,
-    /// The IPFS gateway a token's links go through, on the build's network.
+    /// The IPFS gateway a token's links go through.
     pub gateway: String,
     /// The `G` crew, then the `C` crew.
     pub crews: [Crew; 2],
@@ -268,30 +270,30 @@ pub fn read(root: &Path, active: &str, network: &str, deny: &[String]) -> Result
         .network
         .get(network)
         .ok_or_else(|| format!("campaign.toml: no [network.{network}]: the campaign has no contracts there"))?;
-    for id in [&net.nft, &net.registry] {
+    for id in campaign.network.values().flat_map(|n| [&n.nft, &n.registry]) {
         if id.len() != 56 || !id.starts_with('C') {
             return Err(format!("campaign.toml: '{id}' is not a contract id"));
         }
     }
     let local = ["http://localhost:", "http://127.0.0.1:"]
         .iter()
-        .any(|p| net.server.starts_with(p));
-    if !(net.server.starts_with("https://") || local)
-        || net.server.ends_with('/')
-        || net.server.contains(char::is_whitespace)
+        .any(|p| campaign.server.starts_with(p));
+    if !(campaign.server.starts_with("https://") || local)
+        || campaign.server.ends_with('/')
+        || campaign.server.contains(char::is_whitespace)
     {
         return Err(format!(
             "campaign.toml: the server '{}' is no https URL, nor http on localhost, without a trailing /",
-            net.server
+            campaign.server
         ));
     }
-    if !net.gateway.starts_with("https://")
-        || !net.gateway.ends_with("/ipfs/")
-        || net.gateway.contains(char::is_whitespace)
+    if !campaign.gateway.starts_with("https://")
+        || !campaign.gateway.ends_with("/ipfs/")
+        || campaign.gateway.contains(char::is_whitespace)
     {
         return Err(format!(
             "campaign.toml: the gateway '{}' is no https URL ending in /ipfs/",
-            net.gateway
+            campaign.gateway
         ));
     }
     if campaign.crews.keys().map(String::as_str).ne(["C", "G"]) {
@@ -601,10 +603,15 @@ pub fn read(root: &Path, active: &str, network: &str, deny: &[String]) -> Result
         levels,
         registry_name: campaign.names.registry,
         prefix: campaign.names.prefix,
+        networks: campaign
+            .network
+            .iter()
+            .map(|(name, n)| (name.clone(), n.nft.clone(), n.registry.clone()))
+            .collect(),
         nft: net.nft.clone(),
         registry: net.registry.clone(),
-        server: net.server.clone(),
-        gateway: net.gateway.clone(),
+        server: campaign.server,
+        gateway: campaign.gateway,
         font_sha256: Sha256::digest(
             fs::read(root.join("crates/nft").join(FONT)).map_err(|e| format!("the patch's font, {FONT}: {e}"))?,
         )

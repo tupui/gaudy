@@ -40,13 +40,14 @@ export class ServerSaid extends Error {
 }
 
 export function createCampaign({ gaudy, server }) {
-  const key = `gaudy-campaign-session-${gaudy.site().network}`;
+  const { network } = gaudy.site();
+  const key = `gaudy-campaign-session-${network}`;
   let session = kept(key) ? Promise.resolve(kept(key)) : null;
 
   async function ask(method, path, body) {
     let response;
     try {
-      response = await fetch(`${server}${path}`, {
+      response = await fetch(`${server}${path}?network=${network}`, {
         method,
         headers: body ? { 'content-type': 'application/json' } : {},
         body: body && JSON.stringify(body),

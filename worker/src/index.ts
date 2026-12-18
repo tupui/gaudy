@@ -12,6 +12,8 @@
 //     can say the sale is paid first. `consent` is the wallet's signature of
 //     the claim's `consent`.
 // - GET /sale/:address: what a paid sale got, or is still waiting for.
+// Every call names its network, `?network=testnet` or `?network=mainnet`: each
+// has its own contracts, keys and desk (networks.ts).
 // - GET /about: the network, the contract, the art's manifest and the hash of
 //   the luck key, published so that every seed can be checked once the key is.
 // A refusal answers `{error}` with a name the page tells apart.
@@ -23,11 +25,12 @@ import { cors } from "hono/cors";
 
 import { Refused, deploysAt, exists, latestLedger, payment, raw, read } from "./chain";
 import { CONSENT_LEDGERS, CONSENT_SPARE, consentNonce, preimage, signedConsent } from "./consent";
-import { TIERS, campaign, claim, draw, site, tokenSeed, type Hunt } from "./module";
+import { TIERS, campaign, claim, draw, tokenSeed, type Hunt, type Net } from "./module";
+import { serves, settings } from "./networks";
 
 export { Desk } from "./desk";
 
-type App = { Bindings: Env };
+type App = { Bindings: Env; Variables: { net: Net } };
 const app = new Hono<App>();
 
 const HEX32 = /^[0-9a-f]{64}$/;
@@ -43,9 +46,10 @@ app.use(
   }),
 );
 app.use("*", bodyLimit({ maxSize: 8 * 1024 }));
-// A server compiled for one network answers only as that network's.
 app.use("*", async (c, next) => {
-  if (c.env.NETWORK !== site.network) return refuse(c, 503, "config", `a ${site.network} module deployed as ${c.env.NETWORK}`);
+  const net = serves(c.env, c.req.query("network"));
+  if (!net) return refuse(c, 400, "network", "?network= names a network the campaign runs on");
+  c.set("net", net);
   await next();
 });
 // Each client a share of calls a minute: the chain reads each call makes stay bounded.
@@ -56,7 +60,8 @@ app.use("*", async (c, next) => {
   await next();
 });
 
-const desk = (env: Env) => env.DESK.getByName("desk");
+/** The network's own desk: no sale, session or delivery of one network is in another's. */
+const desk = (c: Context<App>) => c.env.DESK.getByName(c.var.net.network);
 const refuse = (c: Context<App>, status: 400 | 403 | 404 | 409 | 410 | 429 | 503, error: string, detail?: string) =>
   c.json({ error, detail }, status);
 
@@ -86,16 +91,17 @@ function huntOf(v: unknown): Hunt | undefined {
 app.post("/session", async (c) => {
   const nonce = text((await body(c)).nonce);
   if (!HEX32.test(nonce)) return refuse(c, 400, "input", "a nonce is 64 hex digits");
-  const seed = await desk(c.env).open(nonce, client(c), Date.now());
+  const seed = await desk(c).open(nonce, client(c), Date.now());
   return c.json({ seed });
 });
 
 app.post("/claim", async (c) => {
+  const net = c.var.net;
   const b = await body(c);
   const [nonce, address, buyer] = [text(b.nonce), text(b.address), text(b.buyer)];
   if (!HEX32.test(nonce) || !StrKey.isValidEd25519PublicKey(buyer)) return refuse(c, 400, "input");
   if (!StrKey.isValidEd25519PublicKey(address) && !StrKey.isValidContract(address)) return refuse(c, 400, "input");
-  const session = await desk(c.env).session(nonce, Date.now());
+  const session = await desk(c).session(nonce, Date.now());
   if (!session) return refuse(c, 409, "session", "the session is unknown or over");
   let claimed;
   let seed: string;
@@ -109,16 +115,16 @@ app.post("/claim", async (c) => {
   let reads;
   try {
     reads = await Promise.all([
-      read(campaign.nft, "next"),
-      read(campaign.nft, "max"),
-      read(campaign.nft, "token_of_word", [xdr.ScVal.scvString(claimed.word)]),
-      read(campaign.nft, "manifest"),
-      read(campaign.registry, "fetch_account_id", [xdr.ScVal.scvString(claimed.name)]).catch((error) => {
+      read(net, net.nft, "next"),
+      read(net, net.nft, "max"),
+      read(net, net.nft, "token_of_word", [xdr.ScVal.scvString(claimed.word)]),
+      read(net, net.nft, "manifest"),
+      read(net, net.registry, "fetch_account_id", [xdr.ScVal.scvString(claimed.name)]).catch((error) => {
         if (error instanceof Refused) return null;
         throw error;
       }),
-      exists(address),
-      latestLedger(),
+      exists(net, address),
+      latestLedger(net),
     ]);
   } catch (error) {
     return refuse(c, 503, "chain", String(error));
@@ -138,7 +144,7 @@ app.post("/claim", async (c) => {
   if (taken) return refuse(c, 409, "taken", "the address is on chain already");
   if (next >= max) return refuse(c, 410, "over", "every token is minted: the campaign is over");
   // Paid sales not yet minted hold their word and their token already.
-  const pending = await desk(c.env).pending(claimed.word);
+  const pending = await desk(c).pending(claimed.word);
   const left = Math.max(0, max - next - pending.count);
   const token = left > 0 && wordToken == null && !pending.word;
   const named = token && nameHolder === null && claimed.nameable;
@@ -146,13 +152,13 @@ app.post("/claim", async (c) => {
   const tier = TIERS.indexOf(claimed.tier);
   // The wallet's claim of the address again keeps the consent it offered, so a
   // signature of the first one still holds, unless that consent nears its end.
-  const earlier = named && address.startsWith("G") ? await desk(c.env).claimOf(address, buyer, nonce) : null;
+  const earlier = named && address.startsWith("G") ? await desk(c).claimOf(address, buyer, nonce) : null;
   const kept =
     earlier?.consent_nonce != null && earlier.consent_until != null && earlier.name === claimed.name && earlier.consent_until > ledger + CONSENT_SPARE
       ? { nonce: BigInt(earlier.consent_nonce), until: earlier.consent_until }
       : null;
   const consent = named && address.startsWith("G") ? (kept ?? { nonce: consentNonce(), until: ledger + CONSENT_LEDGERS }) : null;
-  const stored = await desk(c.env).claim({
+  const stored = await desk(c).claim({
     address,
     buyer,
     nonce,
@@ -180,13 +186,14 @@ app.post("/claim", async (c) => {
     named,
     left,
     draw: token ? draw(Buffer.from(seed, "hex"), address[0]!, claimed.level, claimed.tier) : null,
-    consent: consent ? preimage(address, claimed.name, consent.nonce, consent.until) : null,
+    consent: consent ? preimage(net, address, claimed.name, consent.nonce, consent.until) : null,
     consentNonce: consent ? consent.nonce.toString() : null,
     consentUntil: consent?.until ?? null,
   });
 });
 
 app.post("/paid", async (c) => {
+  const net = c.var.net;
   const b = await body(c);
   const [nonce, address, hash, salt, consent] = [text(b.nonce), text(b.address), text(b.hash), text(b.salt), text(b.consent)];
   if (!HEX32.test(nonce) || !HEX32.test(hash) || (!StrKey.isValidEd25519PublicKey(address) && !StrKey.isValidContract(address))) {
@@ -194,17 +201,17 @@ app.post("/paid", async (c) => {
   }
   let paid;
   try {
-    paid = await payment(hash);
+    paid = await payment(net, hash);
   } catch (error) {
     return refuse(c, 503, "chain", String(error));
   }
   if (!paid) return refuse(c, 404, "unpaid", "the chain holds no such sale, or it failed");
   if (paid.memo !== raw(address)) return refuse(c, 403, "mismatch", "the sale paid for another address");
   const contract = address.startsWith("C");
-  if (contract && !(HEX32.test(salt) && deploysAt(campaign.nft, Buffer.from(salt, "hex")) === address)) {
+  if (contract && !(HEX32.test(salt) && deploysAt(net, Buffer.from(salt, "hex")) === address)) {
     return refuse(c, 400, "salt", "the salt does not deploy at the address");
   }
-  const claimed = await desk(c.env).claimOf(address, paid.buyer, nonce);
+  const claimed = await desk(c).claimOf(address, paid.buyer, nonce);
   const refused = !claimed
     ? { error: "unclaimed", detail: "no claim of this address by this session and the wallet that paid" }
     : paid.paid < claimed.due
@@ -224,26 +231,26 @@ app.post("/paid", async (c) => {
     }
     if (paid.paid < own.price) return refuse(c, 403, "price", "the sale paid less than the address's price");
     const { word, name, level, price: due } = own;
-    const queued = await desk(c.env).payAddress({ address, buyer: paid.buyer, nonce, word, name, level, tier: TIERS.indexOf(own.tier), due }, hash, salt);
+    const queued = await desk(c).payAddress({ address, buyer: paid.buyer, nonce, word, name, level, tier: TIERS.indexOf(own.tier), due }, hash, salt);
     if (!queued) return refuse(c, 409, "taken", "the address's sale was paid by another transaction");
     return c.json({ state: "paid", consent: false });
   }
   try {
-    if (!contract && !(await exists(address))) return refuse(c, 409, "unsold", "the sale created no account");
+    if (!contract && !(await exists(net, address))) return refuse(c, 409, "unsold", "the sale created no account");
   } catch (error) {
     return refuse(c, 503, "chain", String(error));
   }
   const offered = consent && claimed.consent_nonce !== null && claimed.consent_until !== null;
   const kept = offered
-    ? await signedConsent(address, claimed.name, BigInt(claimed.consent_nonce!), claimed.consent_until!, paid.buyer, consent)
+    ? await signedConsent(net, address, claimed.name, BigInt(claimed.consent_nonce!), claimed.consent_until!, paid.buyer, consent)
     : null;
-  const queued = await desk(c.env).pay(address, paid.buyer, nonce, hash, salt || null, kept);
+  const queued = await desk(c).pay(address, paid.buyer, nonce, hash, salt || null, kept);
   if (!queued) return refuse(c, 409, "taken", "the address's sale was paid by another transaction");
   return c.json({ state: "paid", consent: kept !== null });
 });
 
 app.get("/sale/:address", async (c) => {
-  const sale = await desk(c.env).sale(c.req.param("address"));
+  const sale = await desk(c).sale(c.req.param("address"));
   if (!sale) return refuse(c, 404, "unpaid");
   const { state, token, named, note, tries, word, name, level, tier, hash, image_cid, meta_cid } = sale;
   return c.json({
@@ -263,11 +270,12 @@ app.get("/sale/:address", async (c) => {
 });
 
 app.get("/about", async (c) => {
-  const luck = await crypto.subtle.digest("SHA-256", Buffer.from(c.env.LUCK_KEY, "hex"));
+  const net = c.var.net;
+  const luck = await crypto.subtle.digest("SHA-256", Buffer.from(settings(c.env, net).luckKey, "hex"));
   return c.json({
-    network: site.network,
-    nft: campaign.nft,
-    registry: campaign.registry,
+    network: net.network,
+    nft: net.nft,
+    registry: net.registry,
     manifest: campaign.manifestHash,
     luckKeyHash: Buffer.from(luck).toString("hex"),
   });

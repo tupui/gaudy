@@ -165,9 +165,15 @@ fn main() {
         manifest,
         hash,
     );
-    // The worker's build (feature `art`) carries every layer and the font, to
-    // render a token without asking anyone for them.
+    // The worker's build (feature `art`) serves every network the campaign runs
+    // on, and carries every layer and the font, to render a token without
+    // asking anyone for them.
     if env::var_os("CARGO_FEATURE_ART").is_some() {
+        let _ = writeln!(
+            rs,
+            "/// Every network the campaign runs on: its name, NFT contract and registry.\npub static NETWORKS: &[(&str, &str, &str)] = &{:?};",
+            campaign.networks
+        );
         let mut files: Vec<&str> = Vec::new();
         for crew in &campaign.crews {
             let options = crew
@@ -205,7 +211,7 @@ fn no_campaign(out: &Path, why: &str, landing: &str) {
         "/// {why}\npub static CAMPAIGN: Option<&Campaign> = None;\n/// The page's landing.\npub static LANDING: Option<&Landing> = {landing};\n"
     );
     if env::var_os("CARGO_FEATURE_ART").is_some() {
-        rs += "pub static ART: &[(&str, &[u8])] = &[];\npub static FONT_TTF: &[u8] = &[];\n";
+        rs += "pub static NETWORKS: &[(&str, &str, &str)] = &[];\npub static ART: &[(&str, &[u8])] = &[];\npub static FONT_TTF: &[u8] = &[];\n";
     }
     fs::write(out, rs).expect("OUT_DIR is writable");
 }

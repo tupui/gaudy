@@ -1,6 +1,6 @@
-// The campaign's one desk: sessions and their luck, claims, and the queue of
-// paid sales it delivers. One object, because one operator account sends
-// every call in turn: its sequence numbers would make parallel senders fail.
+// A network's desk: sessions and their luck, claims, and the queue of paid
+// sales it delivers. One object per network, named after it, because one
+// operator account sends every call in turn: its sequence numbers would make parallel senders fail.
 // Paid claims wait in SQLite until delivered; the alarm delivers one at a
 // time, the one waiting longest first, and a sale that fails waits longer
 // before its next try without holding up the others, so an outage, a pause
@@ -11,6 +11,8 @@ import { Keypair } from "@stellar/stellar-sdk";
 
 import { balance } from "./chain";
 import { deliver } from "./deliver";
+import type { Net } from "./module";
+import { serves, settings } from "./networks";
 
 /** A claim as the desk keeps it: one per address, wallet and session. */
 export type ClaimRow = {
@@ -62,7 +64,7 @@ const CLAIM_DAYS = 30;
 /** Below this, in stroops, the operator's balance is reported at every delivery. */
 const LOW_BALANCE = 50_0000000;
 /** The schema of the tables. A change adds a step in the constructor that keeps the paid sales. */
-const SCHEMA = 3;
+const SCHEMA = 1;
 
 function hex(bytes: ArrayBuffer | Uint8Array): string {
   return Buffer.from(bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes)).toString("hex");
@@ -70,15 +72,19 @@ function hex(bytes: ArrayBuffer | Uint8Array): string {
 
 export class Desk extends DurableObject<Env> {
   private readonly sql: SqlStorage;
+  private readonly net: Net;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     this.sql = ctx.storage.sql;
-    // A Durable Object may not set SQLite's user_version: the schema's lives in a table.
-    this.sql.exec("CREATE TABLE IF NOT EXISTS schema (version INTEGER NOT NULL)");
-    const version = this.sql.exec<{ version: number }>("SELECT version FROM schema").toArray()[0]?.version ?? 0;
-    // Before 3 only testnet's desk existed, before any launch: not worth carrying over.
-    if (version < 3) this.sql.exec("DROP TABLE IF EXISTS claims; DROP TABLE IF EXISTS sessions");
+    // A Durable Object may not set SQLite's user_version: the schema's lives in
+    // a table, with the network, since an alarm may not be told the object's name.
+    this.sql.exec("CREATE TABLE IF NOT EXISTS desk (network TEXT NOT NULL, schema INTEGER NOT NULL)");
+    const kept = this.sql.exec<{ network: string }>("SELECT network FROM desk").toArray()[0]?.network;
+    if (!kept && ctx.id.name) this.sql.exec("INSERT INTO desk (network, schema) VALUES (?, ?)", ctx.id.name, SCHEMA);
+    const net = serves(env, kept ?? ctx.id.name);
+    if (!net) throw new Error(`this server does not serve the desk's network, ${kept ?? ctx.id.name}`);
+    this.net = net;
     this.sql.exec(`
       CREATE TABLE IF NOT EXISTS sessions (
         nonce TEXT PRIMARY KEY,
@@ -122,8 +128,6 @@ export class Desk extends DurableObject<Env> {
       CREATE INDEX IF NOT EXISTS claims_waiting ON claims (state, next_at);
       CREATE INDEX IF NOT EXISTS claims_by_word ON claims (word, state);
     `);
-    this.sql.exec("DELETE FROM schema");
-    this.sql.exec("INSERT INTO schema (version) VALUES (?)", SCHEMA);
   }
 
   /**
@@ -160,7 +164,7 @@ export class Desk extends DurableObject<Env> {
 
   private async draw(nonce: string): Promise<{ origin: string; seed: string }> {
     const origin = await crypto.subtle.digest("SHA-256", Buffer.from(nonce, "hex"));
-    const key = await crypto.subtle.importKey("raw", Buffer.from(this.env.LUCK_KEY, "hex"), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+    const key = await crypto.subtle.importKey("raw", Buffer.from(settings(this.env, this.net).luckKey, "hex"), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
     return { origin: hex(origin), seed: hex(await crypto.subtle.sign("HMAC", key, origin)) };
   }
 
@@ -320,10 +324,10 @@ export class Desk extends DurableObject<Env> {
       .exec<ClaimRow>("SELECT * FROM claims WHERE state = 'paid' AND next_at <= ? ORDER BY next_at LIMIT 1", now)
       .toArray()[0];
     if (claim) {
-      const operator = Keypair.fromSecret(this.env.OPERATOR_SECRET);
+      const operator = Keypair.fromSecret(settings(this.env, this.net).operatorSecret);
       const where = [claim.address, claim.buyer, claim.nonce] as const;
       try {
-        const got = await deliver(claim, operator, this.env, (cids) =>
+        const got = await deliver(this.net, claim, operator, this.env, (cids) =>
           this.sql.exec(
             "UPDATE claims SET image_cid = ?, meta_cid = ? WHERE address = ? AND buyer = ? AND nonce = ?",
             cids.image,
@@ -338,7 +342,7 @@ export class Desk extends DurableObject<Env> {
           got.note,
           ...where,
         );
-        console.log(JSON.stringify({ delivered: claim.address, ...got }));
+        console.log(JSON.stringify({ network: this.net.network, delivered: claim.address, ...got }));
       } catch (error) {
         const tries = claim.tries + 1;
         this.sql.exec(
@@ -348,10 +352,10 @@ export class Desk extends DurableObject<Env> {
           now + Math.min(RETRY_MS * 2 ** (tries - 1), RETRY_MAX),
           ...where,
         );
-        console.error(JSON.stringify({ undelivered: claim.address, tries, error: String(error) }));
+        console.error(JSON.stringify({ network: this.net.network, undelivered: claim.address, tries, error: String(error) }));
       }
-      const left = await balance(operator.publicKey()).catch(() => null);
-      if (left !== null && left < LOW_BALANCE) console.error(JSON.stringify({ operatorLow: operator.publicKey(), stroops: left }));
+      const left = await balance(this.net, operator.publicKey()).catch(() => null);
+      if (left !== null && left < LOW_BALANCE) console.error(JSON.stringify({ network: this.net.network, operatorLow: operator.publicKey(), stroops: left }));
     }
     await this.wake();
   }

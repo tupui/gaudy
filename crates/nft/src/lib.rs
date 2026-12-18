@@ -26,7 +26,7 @@ pub struct Campaign {
     /// registry's contract, on the build's network.
     pub nft: &'static str,
     pub registry: &'static str,
-    /// The campaign's server (worker/), which delivers each sale's token.
+    /// The campaign's server (worker/), which delivers each sale's token on every network.
     pub server: &'static str,
     /// The IPFS gateway a token's links go through: `https://…/ipfs/`.
     pub gateway: &'static str,

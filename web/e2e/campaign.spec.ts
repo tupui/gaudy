@@ -152,14 +152,14 @@ test('a sale whose tab closed before it told the server is delivered on the next
   await page.close();
   const server = campaign!.server.replace(/\/$/, '');
   // Paid on chain, but the server knows only the claim.
-  expect((await fetch(`${server}/sale/${address}`)).status).toBe(404);
+  expect((await fetch(`${server}/sale/${address}?network=testnet`)).status).toBe(404);
   // The next visit, in the same browser, tells it with what the closed tab kept.
   const next = await context.newPage();
   await next.goto(TESTNET);
   await expect
-    .poll(async () => (await (await fetch(`${server}/sale/${address}`)).json()).state ?? null, { timeout: 180_000, intervals: [3_000] })
+    .poll(async () => (await (await fetch(`${server}/sale/${address}?network=testnet`)).json()).state ?? null, { timeout: 180_000, intervals: [3_000] })
     .toBe('done');
-  const sale = await (await fetch(`${server}/sale/${address}`)).json();
+  const sale = await (await fetch(`${server}/sale/${address}?network=testnet`)).json();
   expect(sale.token).not.toBeNull();
   expect(sale.named).toBe(true);
 });
@@ -193,9 +193,9 @@ test('a sale whose tab closed at once survives a visit that cannot read the chai
   const next = await context.newPage();
   await next.goto(TESTNET);
   await expect
-    .poll(async () => (await (await fetch(`${server}/sale/${address}`)).json()).state ?? null, { timeout: 180_000, intervals: [3_000] })
+    .poll(async () => (await (await fetch(`${server}/sale/${address}?network=testnet`)).json()).state ?? null, { timeout: 180_000, intervals: [3_000] })
     .toBe('done');
-  expect((await (await fetch(`${server}/sale/${address}`)).json()).token).not.toBeNull();
+  expect((await (await fetch(`${server}/sale/${address}?network=testnet`)).json()).token).not.toBeNull();
 });
 
 test('a server that asks the wallet to sign another consent gets no signature', async ({ page }) => {
@@ -260,6 +260,6 @@ test('testnet sales stay on testnet: the page on mainnet neither sees nor settle
   const back = await context.newPage();
   await back.goto(TESTNET);
   await expect
-    .poll(async () => (await (await fetch(`${server}/sale/${address}`)).json()).state ?? null, { timeout: 180_000, intervals: [3_000] })
+    .poll(async () => (await (await fetch(`${server}/sale/${address}?network=testnet`)).json()).state ?? null, { timeout: 180_000, intervals: [3_000] })
     .toBe('done');
 });

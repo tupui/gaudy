@@ -1,7 +1,6 @@
 .PHONY: dev test lint bench web wasm worker-wasm wasm-bench wasm-check bench-web probe smoke ledger-check e2e contracts nft-smoke campaign-dev campaign-smoke campaign-e2e
 
-# GAUDY_NETWORK picks the network of the command line and of the campaign's
-# server: testnet unless .env says mainnet. The page has both networks'
+# GAUDY_NETWORK picks the network of the command line: testnet unless .env says mainnet. The page has both networks'
 # modules, always.
 -include .env
 export GAUDY_NETWORK
@@ -59,11 +58,12 @@ wasm:
 	cp target/mainnet/pkg/gaudy_bg.wasm web/pkg/mainnet_bg.wasm
 	@printf 'web/pkg/gaudy_bg.wasm %d bytes, %d gzipped\n' $$(wc -c < web/pkg/gaudy_bg.wasm) $$(gzip -9c web/pkg/gaudy_bg.wasm | wc -c)
 
-# The campaign server's module (worker/pkg/): the page's, plus a token's
-# picture and metadata from the art compiled in. Its own target directory, so
-# it can never end up in web/pkg/.
+# The campaign server's module (worker/pkg/): the page's, plus the settings of
+# every network the campaign runs on (`networks`), and a token's picture and
+# metadata from the art compiled in. Its own target directory, so it can never
+# end up in web/pkg/.
 worker-wasm:
-	$(call module,--features render --target-dir target/worker,worker/pkg,target/worker)
+	$(call module,--features render --target-dir target/worker,worker/pkg,target/worker,GAUDY_NETWORK=testnet)
 	@printf 'worker/pkg/gaudy_bg.wasm %d bytes\n' $$(wc -c < worker/pkg/gaudy_bg.wasm)
 
 # The same module with the bench's exports, in a target directory of its own,

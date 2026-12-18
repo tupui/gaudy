@@ -76,7 +76,7 @@ function check(ok: unknown, what: string) {
 }
 
 async function ask(method: 'GET' | 'POST', path: string, body?: object) {
-  const response = await fetch(`${SERVER}${path}`, {
+  const response = await fetch(`${SERVER}${path}?network=testnet`, {
     method,
     // Cloudflare refuses a request that names its own client: only the local server takes one.
     headers: { 'content-type': 'application/json', ...(LOCAL ? { 'cf-connecting-ip': CLIENT } : {}) },
@@ -368,7 +368,7 @@ check(seeds.length < 63 && seeds.slice(-4).every((x) => x === seeds.at(-1)), 'pa
 
 // Once the luck key is published, every token's luck can be checked, a session's that repeated an earlier one's too.
 if (LOCAL) {
-  const key = readFileSync(join(import.meta.dir, '../worker/.dev.vars'), 'utf8').match(/^LUCK_KEY="?([0-9a-f]{64})/m)![1]!;
+  const key = readFileSync(join(import.meta.dir, '../worker/.dev.vars'), 'utf8').match(/^TESTNET_LUCK_KEY="?([0-9a-f]{64})/m)![1]!;
   const rSession = nonce();
   const repeated = (await ask('POST', '/session', { nonce: rSession })).seed;
   check(repeated === seeds.at(-1), 'one more session repeats the luck');

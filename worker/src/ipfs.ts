@@ -4,13 +4,15 @@
 // The answer must name that very id with no pin error, and the pin must then
 // be listed, before the mint records it.
 
+import { secret } from "./networks";
+
 const RPC = "https://rpc.filebase.io/api/v0";
 const TIMEOUT_MS = 60_000;
 
 async function call(env: Env, path: string, body?: FormData): Promise<string> {
   const response = await fetch(`${RPC}${path}`, {
     method: "POST",
-    headers: { authorization: `Bearer ${env.FILEBASE_TOKEN}` },
+    headers: { authorization: `Bearer ${secret(env, "FILEBASE_TOKEN")}` },
     body,
     signal: AbortSignal.timeout(TIMEOUT_MS),
   });

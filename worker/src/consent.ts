@@ -8,15 +8,15 @@
 
 import { Address, Keypair, authorizeEntry, hash, nativeToScVal, xdr } from "@stellar/stellar-sdk";
 
-import { campaign, site } from "./module";
+import type { Net } from "./module";
 
-/** How long a consent stays valid, in ledgers: about six days, far longer than a delivery takes. */
 /** Ledgers a consent must still have before the server offers it again: about a day. */
 export const CONSENT_SPARE = 17_280;
 
+/** How long a consent stays valid, in ledgers: about six days, far longer than a delivery takes. */
 export const CONSENT_LEDGERS = 100_000;
 
-function entry(address: string, name: string, nonce: bigint): xdr.SorobanAuthorizationEntry {
+function entry(net: Net, address: string, name: string, nonce: bigint): xdr.SorobanAuthorizationEntry {
   return new xdr.SorobanAuthorizationEntry({
     credentials: xdr.SorobanCredentials.sorobanCredentialsAddress(
       new xdr.SorobanAddressCredentials({
@@ -29,12 +29,12 @@ function entry(address: string, name: string, nonce: bigint): xdr.SorobanAuthori
     rootInvocation: new xdr.SorobanAuthorizedInvocation({
       function: xdr.SorobanAuthorizedFunction.sorobanAuthorizedFunctionTypeContractFn(
         new xdr.InvokeContractArgs({
-          contractAddress: Address.fromString(campaign.registry).toScAddress(),
+          contractAddress: Address.fromString(net.registry).toScAddress(),
           functionName: "preauthorize_account",
           args: [
             nativeToScVal(name, { type: "string" }),
             Address.fromString(address).toScVal(),
-            Address.fromString(campaign.nft).toScVal(),
+            Address.fromString(net.nft).toScVal(),
           ],
         }),
       ),
@@ -49,13 +49,13 @@ export function consentNonce(): bigint {
 }
 
 /** What the wallet signs (its `signAuthEntry`): the preimage, in base64. */
-export function preimage(address: string, name: string, nonce: bigint, until: number): string {
+export function preimage(net: Net, address: string, name: string, nonce: bigint, until: number): string {
   return xdr.HashIdPreimage.envelopeTypeSorobanAuthorization(
     new xdr.HashIdPreimageSorobanAuthorization({
-      networkId: hash(Buffer.from(site.passphrase)),
+      networkId: hash(Buffer.from(net.passphrase)),
       nonce,
       signatureExpirationLedger: until,
-      invocation: entry(address, name, nonce).rootInvocation,
+      invocation: entry(net, address, name, nonce).rootInvocation,
     }),
   ).toXDR("base64");
 }
@@ -71,6 +71,7 @@ function signatureBytes(text: string): Buffer | null {
  * base64; `null` unless `signature` is the wallet's over this very preimage.
  */
 export async function signedConsent(
+  net: Net,
   address: string,
   name: string,
   nonce: bigint,
@@ -80,13 +81,13 @@ export async function signedConsent(
 ): Promise<string | null> {
   const bytes = signatureBytes(signature);
   if (!bytes) return null;
-  const payload = hash(Buffer.from(preimage(address, name, nonce, until), "base64"));
+  const payload = hash(Buffer.from(preimage(net, address, name, nonce, until), "base64"));
   if (!Keypair.fromPublicKey(wallet).verify(payload, bytes)) return null;
   const signed = await authorizeEntry(
-    entry(address, name, nonce),
+    entry(net, address, name, nonce),
     async () => ({ signature: bytes, publicKey: wallet }),
     until,
-    site.passphrase,
+    net.passphrase,
   );
   return signed.toXDR("base64");
 }

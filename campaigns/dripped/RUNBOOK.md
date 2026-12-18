@@ -4,7 +4,7 @@ The campaign's contracts and server, from a fresh contract to the site that sell
 
 ## Before anything (the owner)
 
-- **Cloudflare: Workers Paid ($5 a month) before mainnet.** The testnet server runs on the Free plan, and every testnet delivery landed at its first try there. But a token's render takes 140 to 260 ms of CPU, far over the Free plan's stated 10 ms, so testnet works on a limit Cloudflare does not promise.
+- **Cloudflare: nothing to buy.** A token is rendered from the layers compiled into the server, in its Durable Object's alarm: 140 to 260 ms of CPU, where a Durable Object has 30 s, with no lower figure given for the Free plan ([limits](https://developers.cloudflare.com/durable-objects/platform/limits/)).
 - **Filebase.** The bucket that pins the tokens' files, and its IPFS RPC token in the Keychain: item `gaudy`, account `production`, as base64 of `{"FILEBASE_TOKEN": "…"}`. Nothing reads it but `worker/dev.ts` and `scripts/campaign-worker.ts`, which hand it on without printing it. The pins must outlive the campaign: a paid plan, or a second pinning service.
 - **The admin.** A Stellar CLI identity `gaudy-admin-mainnet`, funded. Its key never leaves the CLI. It deploys the contract, sets its manifest and its operators, and can pause it.
 - **The registry.** Check that names for accounts are live on mainnet (v0.8.0), and the registry's contract id there.
@@ -13,7 +13,7 @@ The campaign's contracts and server, from a fresh contract to the site that sell
 
 ## 1. The contract
 
-1. In `campaign.toml`, add `[network.mainnet]`: the registry's id, `server = "https://gaudy-campaign.tansu-964.workers.dev"`, `gateway = "https://ipfs.filebase.io/ipfs/"`, and for `nft` any contract id for now (the testnet one): the next step writes the real one.
+1. In `campaign.toml`, add `[network.mainnet]`: the registry's id, and for `nft` any contract id for now (the testnet one): the next step writes the real one.
 2. Build the module for mainnet and the contracts, then deploy:
 
    ```bash
@@ -26,20 +26,22 @@ The campaign's contracts and server, from a fresh contract to the site that sell
 
 ## 2. The server
 
+One server, `gaudy-campaign`, serves both networks. Deploying it again with mainnet's contracts in `campaign.toml` leaves testnet as it was; mainnet is served once its keys are set.
+
 ```bash
-GAUDY_NETWORK=mainnet make worker-wasm
-cd worker && bunx wrangler deploy --env mainnet && cd ..
+make worker-wasm
+cd worker && bunx wrangler deploy && cd ..
 bun scripts/campaign-worker.ts mainnet
 ```
 
-The last makes the operator and the luck key and keeps them in the Keychain (accounts `operator-mainnet`, `luck-mainnet`). On mainnet it stops at the operator's address: send it its XLM (100 covers about a thousand deliveries), and run it again. It then has the admin add the operator to the contract and hands the operator, the luck key and the Filebase token to `wrangler secret bulk`. macOS asks before each Keychain read.
+The last makes the operator and the luck key and keeps them in the Keychain (accounts `operator-mainnet`, `luck-mainnet`). On mainnet it stops at the operator's address: send it its XLM (100 covers about a thousand deliveries), and run it again. It then has the admin add the operator to the contract and hands them, as `MAINNET_OPERATOR_SECRET` and `MAINNET_LUCK_KEY`, with the Filebase token to `wrangler secret bulk`. macOS asks before each Keychain read.
 
-Check it: `curl https://gaudy-campaign.tansu-964.workers.dev/about` names the network, the contract and the manifest, and the luck key's hash the script printed. Publish that hash with the launch.
+Check it: `curl https://gaudy-campaign.tansu-964.workers.dev/about?network=mainnet` names the network, the contract and the manifest, and the luck key's hash the script printed. Publish that hash with the launch.
 
 ## 3. The site
 
 ```bash
-make campaign-e2e   # the built site in a browser with ?network=testnet, on the deployed testnet server
+make campaign-e2e   # the built site in a browser with ?network=testnet, on the deployed server
 make probe      # every RPC, Horizon and Kraken endpoint the pages call
 ```
 
@@ -47,8 +49,8 @@ Then commit, and `make deploy-pages`, then `make live`. A mainnet campaign also 
 
 ## While it runs
 
-- The server logs an operator balance under 50 XLM at every delivery: `bunx wrangler tail gaudy-campaign`.
-- `GET /sale/<address>` says what a sale got; a delivery that keeps failing shows its `tries` and its `note`, and the server keeps trying, up to every 15 minutes.
+- The server logs an operator balance under 50 XLM at every delivery, with its network: `bunx wrangler tail gaudy-campaign`.
+- `GET /sale/<address>?network=mainnet` says what a sale got; a delivery that keeps failing shows its `tries` and its `note`, and the server keeps trying, up to every 15 minutes.
 - Pausing the contract (`pause`, by the admin) stops every mint and deploy; paid sales wait and are delivered once it resumes.
 
 ## The end

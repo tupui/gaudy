@@ -15,7 +15,7 @@ import { Address, nativeToScVal, xdr, type Keypair } from "@stellar/stellar-sdk"
 import { Refused, exists, invoke, read } from "./chain";
 import type { ClaimRow } from "./desk";
 import { pin } from "./ipfs";
-import { campaign, tokenFiles, TIERS } from "./module";
+import { tokenFiles, TIERS, type Net } from "./module";
 
 const str = (s: string) => nativeToScVal(s, { type: "string" });
 const u32 = (n: number) => nativeToScVal(n, { type: "u32" });
@@ -46,6 +46,7 @@ export interface Delivered {
 }
 
 export async function deliver(
+  net: Net,
   claim: ClaimRow,
   operator: Keypair,
   env: Env,
@@ -53,9 +54,9 @@ export async function deliver(
 ): Promise<Delivered> {
   const op = operator.publicKey();
   const notes: string[] = [];
-  if (claim.address.startsWith("C") && !(await exists(claim.address))) {
+  if (claim.address.startsWith("C") && !(await exists(net, claim.address))) {
     try {
-      await invoke(operator, campaign.nft, "deploy", [
+      await invoke(net, operator, net.nft, "deploy", [
         addr(op),
         bytes(claim.salt!),
         addr(claim.buyer),
@@ -68,7 +69,7 @@ export async function deliver(
     }
   }
   if (!claim.token_offered) return { token: null, named: false, note: "the address alone, without an NFT" };
-  let token = (await read(campaign.nft, "token_of", [addr(claim.address)])) as number | null | undefined;
+  let token = (await read(net, net.nft, "token_of", [addr(claim.address)])) as number | null | undefined;
   if (token == null) {
     let metadata = claim.meta_cid;
     if (!metadata) {
@@ -81,14 +82,14 @@ export async function deliver(
     if (claim.consent) {
       const entry = xdr.SorobanAuthorizationEntry.fromXDR(claim.consent, "base64");
       try {
-        await invoke(operator, campaign.registry, "preauthorize_account", [str(claim.name), addr(claim.address), addr(campaign.nft)], [entry]);
+        await invoke(net, operator, net.registry, "preauthorize_account", [str(claim.name), addr(claim.address), addr(net.nft)], [entry]);
       } catch (error) {
         if (!(error instanceof Refused)) throw error;
         notes.push("the wallet's consent was refused");
       }
     }
     try {
-      token = (await invoke(operator, campaign.nft, "mint", [
+      token = (await invoke(net, operator, net.nft, "mint", [
         addr(op),
         addr(claim.address),
         str(claim.word),
@@ -100,19 +101,19 @@ export async function deliver(
       ])) as number;
     } catch (error) {
       if (!(error instanceof Refused)) throw error;
-      if (error.code === NO_ACCOUNT && claim.tries >= GONE_TRIES && !(await exists(claim.address))) {
+      if (error.code === NO_ACCOUNT && claim.tries >= GONE_TRIES && !(await exists(net, claim.address))) {
         return { token: null, named: false, note: "the account is gone" };
       }
       if (!MINT_REFUSALS[error.code]) throw error;
       // An earlier try's mint may have landed after it stopped waiting.
-      token = (await read(campaign.nft, "token_of", [addr(claim.address)])) as number | null | undefined;
+      token = (await read(net, net.nft, "token_of", [addr(claim.address)])) as number | null | undefined;
       if (token == null) {
         notes.push(MINT_REFUSALS[error.code]!);
         return { token: null, named: false, note: notes.join("; ") };
       }
     }
   }
-  const held = (await read(campaign.nft, "token", [u32(token)])) as { named: boolean };
+  const held = (await read(net, net.nft, "token", [u32(token)])) as { named: boolean };
   if (!held.named) notes.push("no name");
   return { token, named: held.named, note: notes.join("; ") || null };
 }
