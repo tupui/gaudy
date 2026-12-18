@@ -2,27 +2,69 @@
   // The campaign's server (campaigns/dripped/PLAN.md, The server): sessions
   // and their luck, claims, the payment check, and the operator's calls that
   // deliver a sale's token, name and C placeholder. Everything the network,
-  // the prices and the campaign are comes from the page's own module
-  // (web/pkg, `make wasm`), compiled for GAUDY_NETWORK.
-  "name": "gaudy-campaign",
+  // the prices and the campaign are comes from its own build of the page's
+  // module (worker/pkg, `make worker-wasm`), compiled for one network: a
+  // deploy names it (`--env testnet` or `--env mainnet`) and the server
+  // refuses to answer if NETWORK and the module disagree. Without an env, the
+  // local server of `make campaign-dev`, on testnet.
+  //
+  // Secrets (.dev.vars locally, `bun scripts/campaign-worker.ts <network>` deployed):
+  // OPERATOR_SECRET, an operator of the NFT contract, which pays the fees of
+  // its calls; LUCK_KEY, 64 hex digits, whose SHA-256 GET /about publishes
+  // and the key itself when the campaign ends; FILEBASE_TOKEN, the IPFS RPC
+  // token of the bucket that pins the tokens' files.
+  "name": "gaudy-campaign-local",
   "main": "src/index.ts",
   "compatibility_date": "2026-12-01",
   "compatibility_flags": ["nodejs_compat"],
-  "observability": { "enabled": true, "head_sampling_rate": 1 },
+  // The server's own lines (a delivery, a failure, a low balance), not each
+  // request: the Privacy notice says no log of visits is kept.
+  "observability": { "enabled": true, "head_sampling_rate": 1, "logs": { "enabled": true, "invocation_logs": false } },
+  // Each client's calls a minute (src/index.ts).
+  "ratelimits": [{ "name": "RATE", "namespace_id": "1001", "simple": { "limit": 120, "period": 60 } }],
   "vars": {
+    "NETWORK": "testnet",
     // Where the page is served from: CORS answers only these.
-    "APP_ORIGINS": "https://gaudy.dev,http://localhost:8644,http://127.0.0.1:8644",
-    // New sessions, each a draw of luck, a client may open a day.
+    "APP_ORIGINS": "http://localhost:8644,http://127.0.0.1:8644",
+    // New draws of luck a client may open a day; past them, its latest again.
     "SESSIONS_PER_DAY": "6",
     // How long a session's draw lasts, in hours.
     "SESSION_HOURS": "12",
   },
-  // Secrets (.dev.vars locally, `wrangler secret put` deployed):
-  // OPERATOR_SECRET, an operator of the NFT contract, which pays the fees of
-  // its calls; LUCK_KEY, 64 hex digits, whose SHA-256 is published at launch
-  // and the key itself when the campaign ends.
   "durable_objects": {
     "bindings": [{ "name": "DESK", "class_name": "Desk" }],
   },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Desk"] }],
+  "env": {
+    // gaudy.dev/?network=testnet: everything on testnet, to try the campaign
+    // end to end where it runs.
+    "testnet": {
+      "name": "gaudy-campaign-testnet",
+      "ratelimits": [{ "name": "RATE", "namespace_id": "1002", "simple": { "limit": 120, "period": 60 } }],
+      "vars": {
+        "NETWORK": "testnet",
+        "APP_ORIGINS": "https://gaudy.dev,https://consulting-manao.radicle.page,http://localhost:8644,http://127.0.0.1:8644",
+        "SESSIONS_PER_DAY": "6",
+        "SESSION_HOURS": "12",
+      },
+      "durable_objects": {
+        "bindings": [{ "name": "DESK", "class_name": "Desk" }],
+      },
+      "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Desk"] }],
+    },
+    "mainnet": {
+      "name": "gaudy-campaign",
+      "ratelimits": [{ "name": "RATE", "namespace_id": "1003", "simple": { "limit": 60, "period": 60 } }],
+      "vars": {
+        "NETWORK": "mainnet",
+        "APP_ORIGINS": "https://gaudy.dev,https://consulting-manao.radicle.page",
+        "SESSIONS_PER_DAY": "6",
+        "SESSION_HOURS": "12",
+      },
+      "durable_objects": {
+        "bindings": [{ "name": "DESK", "class_name": "Desk" }],
+      },
+      "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Desk"] }],
+    },
+  },
 }

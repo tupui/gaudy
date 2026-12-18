@@ -5,8 +5,10 @@
 //! function that would move a token refuses. Only an operator, Gaudy's
 //! server, mints, once it has seen the payment on chain. A token carries what
 //! the work earned (the word, its level and tier) and the luck the buyer saw
-//! before paying (the session's nonce and its seed); `token_uri` points at
-//! its metadata on IPFS.
+//! before paying (the hash of the session's nonce, and its seed), and the IPFS content id
+//! of its metadata, pinned before the mint: `token_uri` is that id behind the
+//! base the admin sets, a gateway's `https://…/ipfs/` while wallets read only
+//! https, `ipfs://` once they read it.
 //!
 //! The contract also stands behind every vanity `C` address of the campaign:
 //! they are ground for it as deployer, and `deploy` puts the placeholder
@@ -32,8 +34,10 @@ const TTL_THRESHOLD: u32 = TTL_EXTEND_TO - DAY;
 const TOKEN_TTL: u32 = 365 * DAY;
 /// The longest registry name.
 const MAX_NAME: usize = 64;
-/// The longest `token_uri`.
-const MAX_URI: u32 = 128;
+/// The longest base of `token_uri`.
+const MAX_BASE: u32 = 64;
+/// A content id: CIDv1 in base32, `b` and its lowercase letters and digits.
+const MAX_CID: u32 = 100;
 const ALWAYS_SET: &str = "written by the constructor";
 
 #[contracterror]
@@ -60,11 +64,11 @@ pub enum Error {
     ManifestFrozen = 11,
     /// Nothing mints before the art's manifest is set.
     NoManifest = 12,
-    /// A token's URI is set once.
-    UriSet = 13,
+    /// A content id is CIDv1 in base32: `b`, then a–z and 2–7.
+    BadCid = 13,
     /// The placeholder would not land at the claimed address.
     WrongAddress = 14,
-    /// A URI is `ipfs://…`, at most 128 bytes.
+    /// The base is `ipfs://` or `https://…/`, at most 64 bytes.
     BadUri = 15,
     BadLevel = 16,
     BadTier = 17,
@@ -88,6 +92,7 @@ enum DataKey {
     Manifest,
     Registry,
     Prefix,
+    UriBase,
 }
 
 #[contracttype]
@@ -110,7 +115,8 @@ pub struct Token {
     pub tier: u32,
     pub nonce: BytesN<32>,
     pub seed: BytesN<32>,
-    pub uri: String,
+    /// The IPFS content id of the token's metadata.
+    pub cid: String,
     /// Whether the mint registered the address's name.
     pub named: bool,
 }
@@ -121,13 +127,6 @@ pub struct Token {
 pub struct Mint {
     #[topic]
     pub to: Address,
-    pub token_id: u32,
-}
-
-/// SEP-50: a token's metadata changed. Only when its URI follows its mint.
-#[contractevent(topics = ["metadata"], data_format = "single-value")]
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct Metadata {
     pub token_id: u32,
 }
 
@@ -145,7 +144,8 @@ pub struct GaudyNft;
 impl GaudyNft {
     /// `max` tokens at most. `placeholder` is the hash of the placeholder's
     /// uploaded Wasm. `registry` names the addresses, `prefix` heading each
-    /// name; without a registry, nothing is named.
+    /// name; without a registry, nothing is named. `uri_base` heads every
+    /// `token_uri`.
     #[allow(clippy::too_many_arguments)]
     pub fn __constructor(
         e: Env,
@@ -157,8 +157,11 @@ impl GaudyNft {
         placeholder: BytesN<32>,
         registry: Option<Address>,
         prefix: String,
+        uri_base: String,
     ) {
+        check_base(&e, &uri_base);
         let instance = e.storage().instance();
+        instance.set(&DataKey::UriBase, &uri_base);
         instance.set(&DataKey::Admin, &admin);
         instance.set(&DataKey::Operators, &operators);
         instance.set(&DataKey::Max, &max);
@@ -212,10 +215,15 @@ impl GaudyNft {
         e.storage().instance().get(&DataKey::Symbol).expect(ALWAYS_SET)
     }
 
-    /// `ipfs://<CID>` of the token's metadata, or empty until the operator
-    /// sets it, when its image could not be rendered at mint.
+    /// The token's metadata: the base the admin set, then its content id.
     pub fn token_uri(e: Env, token_id: u32) -> String {
-        token(&e, token_id).uri
+        let cid = token(&e, token_id).cid;
+        let base: String = e.storage().instance().get(&DataKey::UriBase).expect(ALWAYS_SET);
+        let (b, c) = (base.len() as usize, cid.len() as usize);
+        let mut buf = [0u8; (MAX_BASE + MAX_CID) as usize];
+        base.copy_into_slice(&mut buf[..b]);
+        cid.copy_into_slice(&mut buf[b..b + c]);
+        String::from_bytes(&e, &buf[..b + c])
     }
 
     // ── the campaign ────────────────────────────────────────────────────────
@@ -224,7 +232,8 @@ impl GaudyNft {
     /// for `word`, which must stand in its address. With a registry set, it
     /// also registers the address's name, as its owner: the address must have
     /// preauthorized that name for this contract. A refused name leaves the
-    /// token unnamed. Returns the token id.
+    /// token unnamed. `cid` is the content id of the token's metadata, pinned
+    /// before. Returns the token id.
     #[allow(clippy::too_many_arguments)]
     pub fn mint(
         e: Env,
@@ -235,7 +244,7 @@ impl GaudyNft {
         tier: u32,
         nonce: BytesN<32>,
         seed: BytesN<32>,
-        uri: String,
+        cid: String,
     ) -> u32 {
         require_operator(&e, &operator);
         let instance = e.storage().instance();
@@ -253,7 +262,7 @@ impl GaudyNft {
         if tier > 2 {
             panic_with_error!(e, Error::BadTier)
         }
-        check_uri(&e, &uri);
+        check_cid(&e, &cid);
         let crew = crew(&e, &to, &word);
         let storage = e.storage().persistent();
         let owner_key = TokenKey::Owner(to.clone());
@@ -294,7 +303,7 @@ impl GaudyNft {
                 tier,
                 nonce,
                 seed,
-                uri,
+                cid,
                 named,
             },
         );
@@ -321,19 +330,6 @@ impl GaudyNft {
         RegistryClient::new(&e, &registry).register_account(&name, &token.owner, &e.current_contract_address());
         token.named = true;
         e.storage().persistent().set(&TokenKey::Token(token_id), &token);
-    }
-
-    /// Sets a token's URI once, when its image could not be rendered at mint.
-    pub fn set_token_uri(e: Env, operator: Address, token_id: u32, uri: String) {
-        require_operator(&e, &operator);
-        check_uri(&e, &uri);
-        let mut token = token(&e, token_id);
-        if !token.uri.is_empty() {
-            panic_with_error!(e, Error::UriSet)
-        }
-        token.uri = uri;
-        e.storage().persistent().set(&TokenKey::Token(token_id), &token);
-        Metadata { token_id }.publish(&e);
     }
 
     /// Puts the placeholder at `(this contract, salt)` for `admin`, the payer,
@@ -406,6 +402,11 @@ impl GaudyNft {
         paused(&e)
     }
 
+    /// What every `token_uri` starts with.
+    pub fn uri_base(e: Env) -> String {
+        e.storage().instance().get(&DataKey::UriBase).expect(ALWAYS_SET)
+    }
+
     // ── the admin ───────────────────────────────────────────────────────────
 
     pub fn admin(e: Env) -> Address {
@@ -414,6 +415,21 @@ impl GaudyNft {
 
     pub fn operators(e: Env) -> Vec<Address> {
         e.storage().instance().get(&DataKey::Operators).expect(ALWAYS_SET)
+    }
+
+    /// Hands the contract to `admin`, who signs too: no admin is set by mistake.
+    pub fn set_admin(e: Env, admin: Address) {
+        require_admin(&e);
+        admin.require_auth();
+        e.storage().instance().set(&DataKey::Admin, &admin);
+    }
+
+    /// Moves every token's metadata behind another base: another gateway, or
+    /// `ipfs://` once wallets read it. The content ids do not change.
+    pub fn set_uri_base(e: Env, uri_base: String) {
+        require_admin(&e);
+        check_base(&e, &uri_base);
+        e.storage().instance().set(&DataKey::UriBase, &uri_base);
     }
 
     pub fn set_operators(e: Env, operators: Vec<Address>) {
@@ -499,18 +515,36 @@ fn token(e: &Env, token_id: u32) -> Token {
         .unwrap_or_else(|| panic_with_error!(e, Error::NoSuchToken))
 }
 
-fn check_uri(e: &Env, uri: &String) {
-    if uri.is_empty() {
-        return;
-    }
-    let len = uri.len();
-    let mut buf = [0u8; MAX_URI as usize];
-    if !(8..=MAX_URI).contains(&len) {
+/// `ipfs://`, or an https URL ending in `/`, at most [`MAX_BASE`] bytes.
+fn check_base(e: &Env, base: &String) {
+    let len = base.len();
+    if len > MAX_BASE {
         panic_with_error!(e, Error::BadUri)
     }
-    uri.copy_into_slice(&mut buf[..len as usize]);
-    if !buf.starts_with(b"ipfs://") {
+    let mut buf = [0u8; MAX_BASE as usize];
+    let b = &mut buf[..len as usize];
+    base.copy_into_slice(b);
+    let https = b.starts_with(b"https://") && b.len() > 9 && b.ends_with(b"/");
+    if !(b == b"ipfs://" || https) || b.iter().any(|c| !c.is_ascii_graphic()) {
         panic_with_error!(e, Error::BadUri)
+    }
+}
+
+/// CIDv1 in base32: `b`, then lowercase letters and 2–7, at most [`MAX_CID`].
+fn check_cid(e: &Env, cid: &String) {
+    let len = cid.len();
+    if !(10..=MAX_CID).contains(&len) {
+        panic_with_error!(e, Error::BadCid)
+    }
+    let mut buf = [0u8; MAX_CID as usize];
+    let c = &mut buf[..len as usize];
+    cid.copy_into_slice(c);
+    if c[0] != b'b'
+        || !c[1..]
+            .iter()
+            .all(|x| x.is_ascii_lowercase() || (b'2'..=b'7').contains(x))
+    {
+        panic_with_error!(e, Error::BadCid)
     }
 }
 

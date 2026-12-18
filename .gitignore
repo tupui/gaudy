@@ -9,8 +9,11 @@ web/node_modules
 web/dist
 web/pkg
 web/bench/pkg
+worker/pkg
 web/out
 web/e2e/node_modules
 web/e2e/test-results
 web/e2e/playwright-report
 .DS_Store
+.ruff_cache
+campaigns/*/tools/studio/sheets

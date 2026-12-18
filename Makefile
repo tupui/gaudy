@@ -1,9 +1,14 @@
-.PHONY: dev test lint bench web wasm wasm-bench wasm-check bench-web probe smoke ledger-check e2e contracts nft-smoke campaign-dev campaign-smoke
+.PHONY: dev test lint bench web wasm worker-wasm wasm-bench wasm-check bench-web probe smoke ledger-check e2e contracts nft-smoke campaign-dev campaign-smoke campaign-e2e
 
-# GAUDY_NETWORK picks the network a build compiles in: testnet unless .env
-# says mainnet. Deployed builds are always mainnet.
+# GAUDY_NETWORK picks the network of the command line and of the campaign's
+# server: testnet unless .env says mainnet. The page has both networks'
+# modules, always.
 -include .env
 export GAUDY_NETWORK
+# The campaign's server the page of a local build asks: the one on this
+# machine (make campaign-dev), for these targets and the module they build
+# only. Every other build keeps the server campaign.toml names.
+dev campaign-dev: export GAUDY_CAMPAIGN_SERVER ?= http://localhost:8645
 
 # The page on http://localhost:8644/, and what it needs: the module and the wallet kit.
 dev: wasm
@@ -34,20 +39,32 @@ web:
 	cd web && bun install && bun build.ts
 
 # Builds the browser module, 32-bit limbs and SIMD128 (.cargo/config.toml):
-# $(call module,<cargo flags>,<output directory>).
+# $(call module,<cargo flags>,<output directory>,<target directory>,<environment>).
 wasm_features := --enable-bulk-memory --enable-multivalue --enable-mutable-globals \
 	--enable-nontrapping-float-to-int --enable-reference-types --enable-sign-ext --enable-simd
 define module
-cargo build -q --profile web --target wasm32-unknown-unknown -p gaudy-web $(1)
+$(4) cargo build -q --profile web --target wasm32-unknown-unknown -p gaudy-web $(1)
 wasm-bindgen --target web --no-typescript --out-name gaudy --out-dir $(2) \
 	$(or $(3),target)/wasm32-unknown-unknown/web/gaudy_web.wasm
 wasm-opt -O3 $(wasm_features) $(2)/gaudy_bg.wasm -o $(2)/gaudy_bg.wasm
 endef
 
-# The shipped module, into web/pkg/ for the page, its workers and the tests.
+# The shipped modules, into web/pkg/ for the page and its workers: testnet's,
+# which the tests and scripts read too, and mainnet's (mainnet_bg.wasm), behind
+# the same glue.
 wasm:
-	$(call module,,web/pkg)
+	$(call module,,web/pkg,,GAUDY_NETWORK=testnet)
+	$(call module,--target-dir target/mainnet,target/mainnet/pkg,target/mainnet,GAUDY_NETWORK=mainnet GAUDY_CAMPAIGN_SERVER=)
+	cmp target/mainnet/pkg/gaudy.js web/pkg/gaudy.js
+	cp target/mainnet/pkg/gaudy_bg.wasm web/pkg/mainnet_bg.wasm
 	@printf 'web/pkg/gaudy_bg.wasm %d bytes, %d gzipped\n' $$(wc -c < web/pkg/gaudy_bg.wasm) $$(gzip -9c web/pkg/gaudy_bg.wasm | wc -c)
+
+# The campaign server's module (worker/pkg/): the page's, plus a token's
+# picture and metadata from the art compiled in. Its own target directory, so
+# it can never end up in web/pkg/.
+worker-wasm:
+	$(call module,--features render --target-dir target/worker,worker/pkg,target/worker)
+	@printf 'worker/pkg/gaudy_bg.wasm %d bytes\n' $$(wc -c < worker/pkg/gaudy_bg.wasm)
 
 # The same module with the bench's exports, in a target directory of its own,
 # so that it can never end up in web/pkg/.
@@ -72,13 +89,10 @@ bench-web: wasm-bench
 # serves at gaudy.dev and consulting-manao.radicle.page/gaudy/. That branch is
 # checked out once as an orphan worktree in `pages/`, so a deployment is the
 # build in web/out copied there, committed and pushed. The build holds only
-# what is served, and only a mainnet build is published: the check loads the
-# built module and asks it its network.
+# what is served: one page, on mainnet, and on testnet with ?network=testnet.
+# web/build.ts refuses modules of any other pair.
 pages_dir := pages
 site ?= https://gaudy.dev/
-out_network = cd web/out && bun -e 'const [glue] = new Bun.Glob("gaudy-*.js").scanSync(), \
-	[wasm] = new Bun.Glob("pkg/*.wasm").scanSync(); const m = await import("./" + glue); \
-	m.initSync({ module: await Bun.file(wasm).bytes() }); console.log(m.site().network)'
 
 .PHONY: pages-init deploy-pages live
 
@@ -95,8 +109,6 @@ deploy-pages:
 	@test -z "$$(git status --porcelain)" \
 		|| { echo "commit first: a publish names the commit it was built from"; exit 1; }
 	$(MAKE) wasm web
-	@net=$$($(out_network)) && test "$$net" = mainnet \
-		|| { echo "web/out is a $$net build: run 'make deploy-pages GAUDY_NETWORK=mainnet'"; exit 1; }
 	find $(pages_dir) -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
 	cp -R web/out/. $(pages_dir)/
 	git -C $(pages_dir) add -A
@@ -146,9 +158,16 @@ campaign-smoke:
 ledger-check:
 	cargo test -p gaudy-cli --test ledger -- --ignored
 
-# The built site end to end in headless Chromium, under its CSP, on testnet:
-# G and C bought at either end with a stub wallet, BOUGHT and RECEIPT, the
-# real wallet picker, no call before a grab, every RPC down; and the GPU, its
-# finds sold, or left out when it is wrong.
+# The built site end to end in headless Chromium, under its CSP, on testnet,
+# without a campaign, as mainnet sells: G and C bought at either end with a
+# stub wallet, BOUGHT and RECEIPT, the real wallet picker, no call before a
+# grab, every RPC down; and the GPU, its finds sold, or left out when it is wrong.
+e2e: export GAUDY_CAMPAIGN = off
 e2e: wasm web
 	cd web/e2e && bun install && bunx playwright test
+
+# The site as it deploys, in a browser against the deployed campaign server:
+# the campaign's sales and the network stories with ?network=testnet, and a
+# testnet sale that the page never shows on mainnet.
+campaign-e2e: wasm web
+	cd web/e2e && bun install && bunx playwright test campaign.spec.ts network.spec.ts --project chromium

@@ -5,22 +5,22 @@
 /**
  * The tab keeps its session across reloads (sessionStorage), so a reload
  * shows the same luck and opens no new session; closing the tab forgets it.
+ * One per network: a tab that moves between them keeps each its own.
  */
-const KEY = 'gaudy-campaign-session';
 
-function kept() {
+function kept(key) {
   try {
-    const s = JSON.parse(sessionStorage.getItem(KEY) ?? 'null');
+    const s = JSON.parse(sessionStorage.getItem(key) ?? 'null');
     return typeof s?.nonce === 'string' && typeof s?.seed === 'string' ? s : null;
   } catch {
     return null;
   }
 }
 
-function keep(s) {
+function keep(key, s) {
   try {
-    if (s) sessionStorage.setItem(KEY, JSON.stringify(s));
-    else sessionStorage.removeItem(KEY);
+    if (s) sessionStorage.setItem(key, JSON.stringify(s));
+    else sessionStorage.removeItem(key);
   } catch {
     // A browser that keeps nothing opens a session per page.
   }
@@ -40,7 +40,8 @@ export class ServerSaid extends Error {
 }
 
 export function createCampaign({ gaudy, server }) {
-  let session = kept() ? Promise.resolve(kept()) : null;
+  const key = `gaudy-campaign-session-${gaudy.site().network}`;
+  let session = kept(key) ? Promise.resolve(kept(key)) : null;
 
   async function ask(method, path, body) {
     let response;
@@ -64,7 +65,7 @@ export function createCampaign({ gaudy, server }) {
     session ??= (async () => {
       const nonce = gaudy.nonce();
       const { seed } = await ask('POST', '/session', { nonce });
-      keep({ nonce, seed });
+      keep(key, { nonce, seed });
       return { nonce, seed };
     })().catch((error) => {
       session = null;
@@ -82,9 +83,13 @@ export function createCampaign({ gaudy, server }) {
       return ask('POST', '/claim', { nonce, address, buyer, hunt });
     },
 
-    /** The sale landed: the server checks it on chain and delivers. */
-    paid({ address, hash, salt, consent }) {
-      return ask('POST', '/paid', { address, hash, salt, consent });
+    /**
+     * The sale landed: the server checks it on chain and delivers. `nonce`:
+     * the session that claimed it; `hunt`: as claimed, so that a C address is
+     * deployed even when the server no longer has the claim.
+     */
+    paid({ nonce, address, hash, salt, hunt, consent }) {
+      return ask('POST', '/paid', { nonce, address, hash, salt, hunt, consent });
     },
 
     /** A sale's delivery as the server has it. */
@@ -95,7 +100,7 @@ export function createCampaign({ gaudy, server }) {
     /** A session the server no longer knows (it lasts hours): the next ask opens another, with new luck. */
     forget() {
       session = null;
-      keep(null);
+      keep(key, null);
     },
   };
 }

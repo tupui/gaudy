@@ -4,7 +4,12 @@
    index.html's head: the CSP allows no inline script. */
 (() => {
   const d = document.documentElement;
-  if (new URLSearchParams(location.search).has('card')) { d.dataset.splash = 'card'; return; }
+  const params = new URLSearchParams(location.search);
+  // ?network=testnet: the same page on testnet, with its module (app.js) and
+  // its marker. Without it, the network the page was served with: mainnet.
+  const network = params.get('network');
+  if (network === 'testnet' || network === 'mainnet') d.dataset.network = network;
+  if (params.has('card')) { d.dataset.splash = 'card'; return; }
   d.dataset.splash = 'on';
   const art = document.createElement('link');
   art.rel = 'preload';

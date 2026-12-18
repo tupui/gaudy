@@ -1,20 +1,25 @@
 // The campaign's one desk: sessions and their luck, claims, and the queue of
 // paid sales it delivers. One object, because one operator account sends
 // every call in turn: its sequence numbers would make parallel senders fail.
-// Paid claims wait in SQLite until delivered; the alarm delivers them in
-// order and tries again later after a failure, so an outage or a restart
-// loses nothing.
+// Paid claims wait in SQLite until delivered; the alarm delivers one at a
+// time, the one waiting longest first, and a sale that fails waits longer
+// before its next try without holding up the others, so an outage, a pause
+// of the contract or a restart loses nothing.
 
 import { DurableObject } from "cloudflare:workers";
 import { Keypair } from "@stellar/stellar-sdk";
 
+import { balance } from "./chain";
 import { deliver } from "./deliver";
 
-/** A claim as the desk keeps it. */
+/** A claim as the desk keeps it: one per address, wallet and session. */
 export type ClaimRow = {
   address: string;
   buyer: string;
+  /** The session whose card showed it: only that page knows it, so only it can say the sale is paid. */
   nonce: string;
+  /** What the token stores of the session: the hash its luck was drawn from, never the nonce, which is the session's secret. */
+  origin: string;
   seed: string;
   word: string;
   name: string;
@@ -24,7 +29,7 @@ export type ClaimRow = {
   due: number;
   /** Milliseconds. */
   claimed: number;
-  /** `claimed`, `paid`, then `done`, or `stuck` after `MAX_TRIES` failures. */
+  /** `claimed`, `paid`, then `done`. */
   state: string;
   hash: string | null;
   salt: string | null;
@@ -33,19 +38,31 @@ export type ClaimRow = {
   consent_until: number | null;
   /** The signed consent, once paid. */
   consent: string | null;
+  /** Whether the NFT comes with it: not when the card said so, nor when a C sale is delivered without its claim. */
+  token_offered: number;
+  /** The pinned picture and metadata, before the mint that records the metadata. */
+  image_cid: string | null;
+  meta_cid: string | null;
   token: number | null;
   named: number | null;
-  /** What a delivered sale did not get, and why. */
+  /** What a delivered sale did not get, and why; or the last failure. */
   note: string | null;
   tries: number;
+  /** Milliseconds: when the next delivery try may run. */
+  next_at: number;
 };
 
-/** After a failed delivery, the next try waits this long, doubling to `RETRY_MAX`. */
+/** After a failed delivery, the next try waits this long, doubling to `RETRY_MAX`: it never gives up. */
 const RETRY_MS = 15_000;
 const RETRY_MAX = 15 * 60_000;
-const DAY_MS = 86_400_000;
-/** A sale that failed this often is set aside as `stuck`, for the operator, so that it holds up no other. */
-const MAX_TRIES = 8;
+const HOUR_MS = 3_600_000;
+const DAY_MS = 24 * HOUR_MS;
+/** How long a claim nobody said was paid is kept. */
+const CLAIM_DAYS = 30;
+/** Below this, in stroops, the operator's balance is reported at every delivery. */
+const LOW_BALANCE = 50_0000000;
+/** The schema of the tables. A change adds a step in the constructor that keeps the paid sales. */
+const SCHEMA = 3;
 
 function hex(bytes: ArrayBuffer | Uint8Array): string {
   return Buffer.from(bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes)).toString("hex");
@@ -57,19 +74,27 @@ export class Desk extends DurableObject<Env> {
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     this.sql = ctx.storage.sql;
+    // A Durable Object may not set SQLite's user_version: the schema's lives in a table.
+    this.sql.exec("CREATE TABLE IF NOT EXISTS schema (version INTEGER NOT NULL)");
+    const version = this.sql.exec<{ version: number }>("SELECT version FROM schema").toArray()[0]?.version ?? 0;
+    // Before 3 only testnet's desk existed, before any launch: not worth carrying over.
+    if (version < 3) this.sql.exec("DROP TABLE IF EXISTS claims; DROP TABLE IF EXISTS sessions");
     this.sql.exec(`
       CREATE TABLE IF NOT EXISTS sessions (
         nonce TEXT PRIMARY KEY,
+        origin TEXT NOT NULL,
         seed TEXT NOT NULL,
         client TEXT NOT NULL,
         opened INTEGER NOT NULL,
-        used INTEGER NOT NULL DEFAULT 0
+        -- 1: past its client's share, the client's latest luck again
+        again INTEGER NOT NULL DEFAULT 0
       );
       CREATE INDEX IF NOT EXISTS sessions_by_client ON sessions (client, opened);
       CREATE TABLE IF NOT EXISTS claims (
         address TEXT NOT NULL,
         buyer TEXT NOT NULL,
         nonce TEXT NOT NULL,
+        origin TEXT NOT NULL,
         seed TEXT NOT NULL,
         word TEXT NOT NULL,
         name TEXT NOT NULL,
@@ -80,72 +105,121 @@ export class Desk extends DurableObject<Env> {
         state TEXT NOT NULL DEFAULT 'claimed',
         hash TEXT UNIQUE,
         salt TEXT,
+        consent_nonce TEXT,
+        consent_until INTEGER,
         consent TEXT,
+        token_offered INTEGER NOT NULL DEFAULT 1,
+        image_cid TEXT,
+        meta_cid TEXT,
         token INTEGER,
         named INTEGER,
         note TEXT,
         tries INTEGER NOT NULL DEFAULT 0,
-        PRIMARY KEY (address, buyer)
+        next_at INTEGER NOT NULL DEFAULT 0,
+        PRIMARY KEY (address, buyer, nonce)
       );
       CREATE UNIQUE INDEX IF NOT EXISTS one_sale ON claims (address) WHERE state != 'claimed';
+      CREATE INDEX IF NOT EXISTS claims_waiting ON claims (state, next_at);
+      CREATE INDEX IF NOT EXISTS claims_by_word ON claims (word, state);
     `);
-    // Columns added since the table was first made.
-    const columns = new Set(this.sql.exec<{ name: string }>("PRAGMA table_info(claims)").toArray().map((c) => c.name));
-    if (!columns.has("consent_nonce")) this.sql.exec("ALTER TABLE claims ADD COLUMN consent_nonce TEXT");
-    if (!columns.has("consent_until")) this.sql.exec("ALTER TABLE claims ADD COLUMN consent_until INTEGER");
+    this.sql.exec("DELETE FROM schema");
+    this.sql.exec("INSERT INTO schema (version) VALUES (?)", SCHEMA);
   }
 
   /**
-   * The seed of the session `nonce`, opened now if new: HMAC-SHA256 of the
-   * nonce under the luck key. `null` when `client` has opened its day's share.
+   * The seed of the session `nonce`, opened now if new: HMAC-SHA256, under the
+   * luck key, of the nonce's hash, its origin. Tokens store the origin, so
+   * the published key checks their luck while the nonce stays the page's
+   * secret. Past its day's share, a client's new session gets its latest luck
+   * again, origin included: no new draw, but a sale is never refused.
    */
-  async open(nonce: string, client: string, now: number): Promise<string | null> {
+  async open(nonce: string, client: string, now: number): Promise<string> {
+    this.prune(now);
     const known = this.sql.exec<{ seed: string }>("SELECT seed FROM sessions WHERE nonce = ?", nonce).toArray()[0];
     if (known) return known.seed;
-    const { n } = this.sql
-      .exec<{ n: number }>("SELECT count(*) AS n FROM sessions WHERE client = ? AND opened > ?", client, now - DAY_MS)
-      .one();
-    if (n >= Number(this.env.SESSIONS_PER_DAY)) return null;
-    const key = await crypto.subtle.importKey(
-      "raw",
-      Buffer.from(this.env.LUCK_KEY, "hex"),
-      { name: "HMAC", hash: "SHA-256" },
-      false,
-      ["sign"],
+    const drawn = this.sql
+      .exec<{ origin: string; seed: string }>(
+        "SELECT origin, seed FROM sessions WHERE client = ? AND opened > ? AND again = 0 ORDER BY opened DESC",
+        client,
+        now - DAY_MS,
+      )
+      .toArray();
+    const again = drawn.length >= Number(this.env.SESSIONS_PER_DAY) ? drawn[0] : undefined;
+    const { origin, seed } = again ?? (await this.draw(nonce));
+    this.sql.exec(
+      "INSERT INTO sessions (nonce, origin, seed, client, opened, again) VALUES (?, ?, ?, ?, ?, ?)",
+      nonce,
+      origin,
+      seed,
+      client,
+      now,
+      again ? 1 : 0,
     );
-    const seed = hex(await crypto.subtle.sign("HMAC", key, Buffer.from(nonce, "hex")));
-    this.sql.exec("INSERT INTO sessions (nonce, seed, client, opened) VALUES (?, ?, ?, ?)", nonce, seed, client, now);
     return seed;
   }
 
-  /** The seed of a session still open, or null. A sale does not use it up: an address shows the same NFT all session. */
-  session(nonce: string, now: number): string | null {
-    const row = this.sql
-      .exec<{ seed: string; opened: number }>("SELECT seed, opened FROM sessions WHERE nonce = ?", nonce)
-      .toArray()[0];
-    const lasts = Number(this.env.SESSION_HOURS) * 3_600_000;
-    return row && row.opened + lasts > now ? row.seed : null;
+  private async draw(nonce: string): Promise<{ origin: string; seed: string }> {
+    const origin = await crypto.subtle.digest("SHA-256", Buffer.from(nonce, "hex"));
+    const key = await crypto.subtle.importKey("raw", Buffer.from(this.env.LUCK_KEY, "hex"), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+    return { origin: hex(origin), seed: hex(await crypto.subtle.sign("HMAC", key, origin)) };
   }
 
   /**
-   * Keeps what a card showed until its sale pays, replacing the buyer's
-   * earlier claim of the address. False once the address is sold.
+   * Forgets what is no longer needed: sessions, and their client, once over
+   * and counted; claims nobody said were paid after `CLAIM_DAYS`, by when a
+   * page that closed before telling has had its visits to tell. Paid sales
+   * stay: they are the campaign's record.
    */
-  claim(c: Omit<ClaimRow, "state" | "hash" | "salt" | "consent" | "token" | "named" | "note" | "tries">): boolean {
+  private prune(now: number): void {
+    const lasts = Number(this.env.SESSION_HOURS) * HOUR_MS;
+    this.sql.exec("DELETE FROM sessions WHERE opened < ?", now - Math.max(lasts, DAY_MS));
+    this.sql.exec("DELETE FROM claims WHERE state = 'claimed' AND claimed < ?", now - CLAIM_DAYS * DAY_MS);
+  }
+
+  /** A session still open, or null. A sale does not use it up: an address shows the same NFT all session. */
+  session(nonce: string, now: number): { origin: string; seed: string } | null {
+    const row = this.sql
+      .exec<{ origin: string; seed: string; opened: number }>("SELECT origin, seed, opened FROM sessions WHERE nonce = ?", nonce)
+      .toArray()[0];
+    const lasts = Number(this.env.SESSION_HOURS) * HOUR_MS;
+    return row && row.opened + lasts > now ? { origin: row.origin, seed: row.seed } : null;
+  }
+
+  /** Paid sales not yet delivered: whether one holds `word`, and how many there are. */
+  pending(word: string): { word: boolean; count: number } {
+    const held = this.sql
+      .exec("SELECT 1 FROM claims WHERE word = ? AND state = 'paid' AND token_offered = 1", word)
+      .toArray();
+    const { n } = this.sql.exec<{ n: number }>("SELECT count(*) AS n FROM claims WHERE state = 'paid' AND token_offered = 1").one();
+    return { word: held.length > 0, count: n };
+  }
+
+  /**
+   * Keeps what a card showed until its sale pays, replacing the same
+   * session's earlier claim of the address. False once the address is sold.
+   */
+  claim(
+    c: Pick<
+      ClaimRow,
+      "address" | "buyer" | "nonce" | "origin" | "seed" | "word" | "name" | "level" | "tier" | "due" | "claimed" | "consent_nonce" | "consent_until" | "token_offered"
+    >,
+  ): boolean {
     const sold = this.sql.exec("SELECT 1 FROM claims WHERE address = ? AND state != 'claimed'", c.address).toArray();
     if (sold.length) return false;
     this.sql.exec(
-      // A wallet's claim again keeps its first time: a payment it made since is not "early".
-      `INSERT INTO claims (address, buyer, nonce, seed, word, name, level, tier, due, claimed, consent_nonce, consent_until)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-       ON CONFLICT (address, buyer) DO UPDATE SET
-         nonce = excluded.nonce, seed = excluded.seed, word = excluded.word, name = excluded.name,
+      // The session's claim again keeps its first time: a payment it made since is not "early".
+      `INSERT INTO claims (address, buyer, nonce, origin, seed, word, name, level, tier, due, claimed, consent_nonce, consent_until, token_offered)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT (address, buyer, nonce) DO UPDATE SET
+         origin = excluded.origin, seed = excluded.seed, word = excluded.word, name = excluded.name,
          level = excluded.level, tier = excluded.tier, due = excluded.due,
          claimed = MIN(claims.claimed, excluded.claimed),
-         consent_nonce = excluded.consent_nonce, consent_until = excluded.consent_until`,
+         consent_nonce = excluded.consent_nonce, consent_until = excluded.consent_until,
+         token_offered = excluded.token_offered`,
       c.address,
       c.buyer,
       c.nonce,
+      c.origin,
       c.seed,
       c.word,
       c.name,
@@ -155,12 +229,17 @@ export class Desk extends DurableObject<Env> {
       c.claimed,
       c.consent_nonce,
       c.consent_until,
+      c.token_offered,
     );
     return true;
   }
 
-  claimOf(address: string, buyer: string): ClaimRow | null {
-    return this.sql.exec<ClaimRow>("SELECT * FROM claims WHERE address = ? AND buyer = ?", address, buyer).toArray()[0] ?? null;
+  claimOf(address: string, buyer: string, nonce: string): ClaimRow | null {
+    return (
+      this.sql
+        .exec<ClaimRow>("SELECT * FROM claims WHERE address = ? AND buyer = ? AND nonce = ?", address, buyer, nonce)
+        .toArray()[0] ?? null
+    );
   }
 
   /** The address's sale, once paid: what it got, or is still waiting for. */
@@ -169,62 +248,111 @@ export class Desk extends DurableObject<Env> {
   }
 
   /**
-   * Records that the claim was paid by `hash`, and queues its delivery.
-   * `false` if the claim is gone or the hash paid for another.
+   * Records that the session's claim was paid by `hash`, and queues its
+   * delivery. `false` if the claim is gone or another payment bought the
+   * address. The same payment told again changes nothing.
    */
-  async pay(address: string, buyer: string, hash: string, salt: string | null, consent: string | null): Promise<boolean> {
-    const other = this.sql.exec("SELECT 1 FROM claims WHERE hash = ? AND address != ?", hash, address).toArray();
-    if (other.length) return false;
-    const claim = this.claimOf(address, buyer);
-    if (!claim) return false;
-    if (claim.state === "claimed") {
-      this.sql.exec(
-        "UPDATE claims SET state = 'paid', hash = ?, salt = ?, consent = ? WHERE address = ? AND buyer = ?",
-        hash,
-        salt,
-        consent,
-        address,
-        buyer,
-      );
-    } else if (claim.hash !== hash) {
-      return false;
-    }
-    await this.ctx.storage.setAlarm(Date.now());
+  async pay(address: string, buyer: string, nonce: string, hash: string, salt: string | null, consent: string | null): Promise<boolean> {
+    const sold = this.sale(address);
+    if (sold) return sold.hash === hash;
+    const { rowsWritten } = this.sql.exec(
+      "UPDATE claims SET state = 'paid', hash = ?, salt = ?, consent = ?, next_at = ? WHERE address = ? AND buyer = ? AND nonce = ?",
+      hash,
+      salt,
+      consent,
+      Date.now(),
+      address,
+      buyer,
+      nonce,
+    );
+    if (!rowsWritten) return false;
+    await this.wake();
     return true;
   }
 
-  /** Delivers every paid sale, oldest first, until one fails. */
+  /**
+   * Queues a paid C address for its placeholder alone: the payment and the
+   * salt earn it, whatever became of the session's claim. `false` if another
+   * payment bought the address.
+   */
+  async payAddress(
+    c: Pick<ClaimRow, "address" | "buyer" | "nonce" | "word" | "name" | "level" | "tier" | "due">,
+    hash: string,
+    salt: string,
+  ): Promise<boolean> {
+    const sold = this.sale(c.address);
+    if (sold) return sold.hash === hash;
+    const now = Date.now();
+    this.sql.exec(
+      `INSERT OR REPLACE INTO claims (address, buyer, nonce, origin, seed, word, name, level, tier, due, claimed, state, hash, salt, token_offered, next_at)
+       VALUES (?, ?, ?, '', '', ?, ?, ?, ?, ?, ?, 'paid', ?, ?, 0, ?)`,
+      c.address,
+      c.buyer,
+      c.nonce,
+      c.word,
+      c.name,
+      c.level,
+      c.tier,
+      c.due,
+      now,
+      hash,
+      salt,
+      now,
+    );
+    await this.wake();
+    return true;
+  }
+
+  /** The alarm at the next waiting delivery, unless one is set sooner. */
+  private async wake(): Promise<void> {
+    const next = this.sql
+      .exec<{ at: number | null }>("SELECT min(next_at) AS at FROM claims WHERE state = 'paid'")
+      .one().at;
+    if (next === null) return;
+    const set = await this.ctx.storage.getAlarm();
+    if (set === null || set > next) await this.ctx.storage.setAlarm(Math.max(next, Date.now()));
+  }
+
+  /** Delivers the sale waiting longest, then sets the alarm for the next one. */
   override async alarm(): Promise<void> {
-    const operator = Keypair.fromSecret(this.env.OPERATOR_SECRET);
-    const waiting = this.sql.exec<ClaimRow>("SELECT * FROM claims WHERE state = 'paid' ORDER BY rowid").toArray();
-    for (const claim of waiting) {
+    const now = Date.now();
+    const claim = this.sql
+      .exec<ClaimRow>("SELECT * FROM claims WHERE state = 'paid' AND next_at <= ? ORDER BY next_at LIMIT 1", now)
+      .toArray()[0];
+    if (claim) {
+      const operator = Keypair.fromSecret(this.env.OPERATOR_SECRET);
+      const where = [claim.address, claim.buyer, claim.nonce] as const;
       try {
-        const got = await deliver(claim, operator);
+        const got = await deliver(claim, operator, this.env, (cids) =>
+          this.sql.exec(
+            "UPDATE claims SET image_cid = ?, meta_cid = ? WHERE address = ? AND buyer = ? AND nonce = ?",
+            cids.image,
+            cids.metadata,
+            ...where,
+          ),
+        );
         this.sql.exec(
-          "UPDATE claims SET state = 'done', token = ?, named = ?, note = ? WHERE address = ? AND buyer = ?",
+          "UPDATE claims SET state = 'done', token = ?, named = ?, note = ? WHERE address = ? AND buyer = ? AND nonce = ?",
           got.token,
           got.named ? 1 : 0,
           got.note,
-          claim.address,
-          claim.buyer,
+          ...where,
         );
         console.log(JSON.stringify({ delivered: claim.address, ...got }));
       } catch (error) {
         const tries = claim.tries + 1;
-        const stuck = tries >= MAX_TRIES;
         this.sql.exec(
-          "UPDATE claims SET tries = ?, state = ?, note = ? WHERE address = ? AND buyer = ?",
+          "UPDATE claims SET tries = ?, note = ?, next_at = ? WHERE address = ? AND buyer = ? AND nonce = ?",
           tries,
-          stuck ? "stuck" : "paid",
           String(error),
-          claim.address,
-          claim.buyer,
+          now + Math.min(RETRY_MS * 2 ** (tries - 1), RETRY_MAX),
+          ...where,
         );
-        console.error(JSON.stringify({ undelivered: claim.address, tries, stuck, error: String(error) }));
-        if (stuck) continue;
-        await this.ctx.storage.setAlarm(Date.now() + Math.min(RETRY_MS * 2 ** (tries - 1), RETRY_MAX));
-        return;
+        console.error(JSON.stringify({ undelivered: claim.address, tries, error: String(error) }));
       }
+      const left = await balance(operator.publicKey()).catch(() => null);
+      if (left !== null && left < LOW_BALANCE) console.error(JSON.stringify({ operatorLow: operator.publicKey(), stroops: left }));
     }
+    await this.wake();
   }
 }

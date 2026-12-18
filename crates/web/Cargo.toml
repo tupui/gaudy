@@ -12,10 +12,14 @@ crate-type = ["cdylib"]
 [features]
 # The exports of the speed bench and the checks, left out of the shipped module.
 bench = []
+# The campaign server's build: a token's picture and metadata, and their IPFS
+# ids, from the art compiled in. The page's module leaves it out.
+render = ["nft/art"]
 
 [dependencies]
 vanity.workspace = true
 nft.workspace = true
+sha2.workspace = true
 vanity-fast.workspace = true
 wasm-bindgen = "=0.2.130"
 js-sys = "0.3"

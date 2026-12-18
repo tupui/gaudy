@@ -23,6 +23,8 @@
     GAUDY is a service of Consulting Manao GmbH, whose details are in the
     <a href="./impressum.html">Impressum</a>. Its software, running in your browser, searches for
     Stellar addresses that contain words, and sells them. These terms apply to every purchase.
+    Two sections cover special cases: <a href="#campaign">campaigns</a>, when an address comes
+    with an NFT, and <a href="#testnet">testnet</a>, where nothing is for sale.
     For anything about them, write to
     <a href="mailto:legal@consulting-manao.com">legal@consulting-manao.com</a>.
   </p>
@@ -44,7 +46,8 @@
     RECEIPT, before you close its card: closing the card deletes it from your browser, and neither the network
     nor we hold a copy. If your payment went through but the page never showed the salt, write
     to us with the transaction: if no contract has been deployed at the address, we refund the
-    price, in XLM to the wallet that paid it.
+    price, in XLM to the wallet that paid it. While a campaign runs, we deploy the contract for
+    you: see <a href="#campaign">Campaigns</a>.
   </p>
   <p>
     You need a Stellar wallet that can sign transactions on the network shown, with enough XLM
@@ -83,6 +86,66 @@
     network accepts it. For a contract address, it is complete when the page shows the salt,
     which it does once the network has accepted the payment. If the transaction fails, we receive
     nothing and deliver nothing; the network may still charge its fee.
+  </p>
+
+  <h2 id="campaign">Campaigns</h2>
+  <p>
+    During a campaign, an address you buy comes with a GAUDY NFT, a token with a picture on the
+    Stellar network. The price is the address's, the same as without a campaign. No campaign
+    sells on the main network today. One runs on testnet.
+  </p>
+  <p>
+    <strong>What you get.</strong> The card shows the NFT before you buy: its picture, its word,
+    its level and its traits. The word and the level come from the address. The other traits are
+    drawn at random before you see them, and nothing is drawn after you pay. If the card says the
+    address comes without an NFT, it does.
+  </p>
+  <p>
+    <strong>While they last.</strong> A campaign has a fixed number of NFTs, and one for each
+    word. If others buy the last one, or the same word, while you are paying, you get the address
+    without an NFT, at the same price. Once all are gone, the campaign is over. The NFTs and names
+    already delivered stay.
+  </p>
+  <p>
+    <strong>Bound to its address.</strong> The NFT sits on the address you bought and cannot be
+    transferred or sold apart from it. We promise no value for it.
+  </p>
+  <p>
+    <strong>Its name.</strong> When the word is free as a name in the open part of the Stellar
+    Registry, and the address consents, we register the name for your address. For an account,
+    your wallet asks you to sign that consent before the purchase. You can refuse it and buy
+    without the name. The registry is run by others. Our NFT contract is the owner of the name's
+    record, which points at your address.
+  </p>
+  <p>
+    <strong>Contract addresses.</strong> The deployer is our NFT contract, so you name none. Once
+    your payment is on the network, we deploy a small contract at the address, with the wallet
+    that paid as its only admin. It does one thing: its admin can replace it with their own code.
+    Neither we nor anyone else can. Replacing the code does not run your contract's constructor,
+    so give your code a function that sets it up and checks who calls it.
+  </p>
+  <p>
+    <strong>Delivery.</strong> Our server delivers the contract, the NFT and the name, usually in
+    less than a minute after the payment. If a step fails, it tries again until it succeeds. If
+    the page closed before it told our server of your payment, it does so on your next visit in
+    the same browser. For a contract address, the delivery is complete when the contract stands at
+    the address. If it does not, write to us with the transaction: we deploy it, or refund the
+    price, in XLM to the wallet that paid it.
+  </p>
+  <p>
+    <strong>The artwork.</strong> The GAUDY name, logo and artwork, the pictures of the NFTs
+    included, remain the property of their owners. These terms do not grant you any right to them
+    beyond holding your NFT and showing its picture as yours.
+  </p>
+
+  <h2 id="testnet">Testnet</h2>
+  <p>
+    With ?network=testnet in its address, the page runs on Stellar's test network, to try GAUDY
+    out. Every screen then says TESTNET. Its XLM is play money without value, so nothing is sold there, and
+    what these terms say about price, VAT, withdrawal and refunds does not apply. The addresses,
+    NFTs and names you get there exist on the test network only. They have no value, and they
+    vanish when that network is reset, which happens from time to time. Never send XLM on the main
+    network to an address you got on testnet: nobody could get it back.
   </p>
 
   <h2>Right of withdrawal</h2>

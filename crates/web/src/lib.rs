@@ -657,6 +657,21 @@ fn tier_number(tier: Tier) -> u32 {
     }
 }
 
+/// The campaign's landing, which every network's page opens on, or `null`.
+#[wasm_bindgen]
+pub fn landing() -> JsValue {
+    let Some(l) = nft::LANDING else {
+        return JsValue::NULL;
+    };
+    let list = |items: &[&str]| JsValue::from(items.iter().map(|&i| JsValue::from_str(i)).collect::<Array>());
+    object(&[
+        ("line", l.line.into()),
+        ("lore", list(l.lore)),
+        ("levels", list(l.levels)),
+    ])
+    .into()
+}
+
 /// The running campaign, or `null` when none runs.
 #[wasm_bindgen]
 pub fn campaign() -> JsValue {
@@ -704,6 +719,7 @@ pub fn campaign() -> JsValue {
         ("nft", c.nft.into()),
         ("registry", c.registry.into()),
         ("server", c.server.into()),
+        ("gateway", c.gateway.into()),
         ("registryName", c.registry_name.into()),
         ("prefix", c.prefix.into()),
         ("crews", crews.into()),
@@ -787,6 +803,38 @@ pub fn registry_call(name: &str) -> Result<Vec<u8>, JsValue> {
     ))
 }
 
+/// What the wallet signs to consent to the name `name` of the `G` address
+/// `address`, for the campaign's registry and NFT contract on the build's
+/// network, with the server's `nonce` (a 64-bit integer, as text) and last
+/// ledger `until`: the preimage, which the page checks the server's against.
+#[wasm_bindgen(js_name = consentPreimage)]
+pub fn consent_preimage(address: &str, name: &str, nonce: &str, until: u32) -> Result<Vec<u8>, JsValue> {
+    use sha2::{Digest, Sha256};
+    let campaign = nft::CAMPAIGN.ok_or_else(|| fail("config", "no campaign runs"))?;
+    let (Kind::Account, account) =
+        layout::decode(address).ok_or_else(|| input(format!("{address} is not an address")))?
+    else {
+        return Err(input("only a G account consents to its name"));
+    };
+    let contract = |id: &str| match layout::decode(id) {
+        Some((Kind::Contract, key)) => Ok(key),
+        _ => Err(fail("config", format!("{id} is not a contract id"))),
+    };
+    let nonce: i64 = nonce
+        .parse()
+        .map_err(|_| input("a consent's nonce is a 64-bit integer"))?;
+    let network: [u8; 32] = Sha256::digest(site::NETWORK.passphrase.as_bytes()).into();
+    Ok(xdr::consent_preimage(
+        &network,
+        nonce,
+        until,
+        &contract(campaign.registry)?,
+        name,
+        &account,
+        &contract(campaign.nft)?,
+    ))
+}
+
 /// The seed of `address`'s token in the session whose 32-byte seed is
 /// `session` (`nft::token_seed`): what `drawToken` draws from.
 #[wasm_bindgen(js_name = tokenSeed)]
@@ -850,5 +898,74 @@ pub fn draw_token(seed: &[u8], kind_letter: &str, level: u32, tier_name: &str) -
         ("traits", traits.into()),
         ("follows", follows.into()),
         ("layers", layers.into()),
+    ]))
+}
+
+/// The files a campaign token is pinned as, made from what it records: its
+/// `seed`, the `kind` letter of its address, `level` and tier, the `word` on
+/// its patch, and the `address` it is bound to. `{image, imageCid, imageCar,
+/// metadata, metadataCid, metadataCar}`: the PNG and the metadata JSON, each
+/// with its IPFS id and as a one-block CAR to import. The server's build only.
+#[cfg(feature = "render")]
+#[wasm_bindgen(js_name = tokenFiles)]
+pub fn token_files(
+    seed: &[u8],
+    kind_letter: &str,
+    level: u32,
+    tier_name: &str,
+    word: &str,
+    address: &str,
+) -> Result<Object, JsValue> {
+    use nft::render;
+    let campaign = nft::CAMPAIGN.ok_or_else(|| fail("config", "no campaign runs"))?;
+    let seed: &[u8; 32] = seed.try_into().map_err(|_| input("a seed is 32 bytes"))?;
+    let tier = match tier_name {
+        "plain" => 0,
+        "cool" => 1,
+        "legendary" => 2,
+        other => return Err(input(format!("no tier {other}"))),
+    };
+    let crew = campaign
+        .crew(kind(kind_letter)?.letter())
+        .ok_or_else(|| input("no crew for that kind"))?;
+    let level_name = campaign
+        .levels
+        .get(level as usize)
+        .ok_or_else(|| input(format!("no level {level}")))?
+        .0;
+    let drawn = crew.draw(seed, level, tier);
+    let patch = render::Patch {
+        word,
+        at: crew.patch.0,
+        tier,
+    };
+    let image = render::picture(&drawn, &patch, &|p| render::layer(p), nft::FONT_TTF).map_err(|e| fail("render", e))?;
+    let image_cid = render::cid(&image);
+    // what luck drew, as the card lists it: not the slots that only show a trait
+    let shown: Vec<(&str, &str)> = drawn
+        .traits
+        .iter()
+        .filter(|(name, value)| {
+            *value != nft::NONE && !crew.slots.iter().any(|s| s.name == *name && s.follows.is_some())
+        })
+        .copied()
+        .collect();
+    let about = render::About {
+        word,
+        address,
+        crew: crew.name,
+        level: level_name,
+        tier: tier_name,
+        traits: &shown,
+    };
+    let metadata = render::metadata(&about, campaign.gateway, &image_cid);
+    let bytes = |b: &[u8]| JsValue::from(Uint8Array::from(b));
+    Ok(object(&[
+        ("imageCar", bytes(&render::car(&image))),
+        ("image", bytes(&image)),
+        ("imageCid", image_cid.into()),
+        ("metadataCar", bytes(&render::car(&metadata))),
+        ("metadataCid", render::cid(&metadata).into()),
+        ("metadata", bytes(&metadata)),
     ]))
 }

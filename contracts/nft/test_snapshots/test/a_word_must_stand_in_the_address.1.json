@@ -236,6 +236,18 @@
                       "val": {
                         "string": "GAUDY"
                       }
+                    },
+                    {
+                      "key": {
+                        "vec": [
+                          {
+                            "symbol": "UriBase"
+                          }
+                        ]
+                      },
+                      "val": {
+                        "string": "https://gw.example/ipfs/"
+                      }
                     }
                   ]
                 }

@@ -2,10 +2,9 @@
 # requires-python = ">=3.11"
 # dependencies = ["numpy", "pillow", "playwright"]
 # ///
-"""Cuts the three crews into the transparent webp layers demo.html stacks.
+"""Cuts the three crews into transparent webp layers.
 
     uv run tools/build_layers.py    # uses the installed Chrome
-    uv run tools/lay_out.py         # then into art/, by crew and slot
 
 Names: {crew}-back{skin}, -wear-{name}, -splat, -neck{skin} and -collar-{name}
 (ibex only), -head{skin}-{acid}, -hat-{name}, and s-halo{n}. Skin 5 is melted.

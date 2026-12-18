@@ -1,57 +1,110 @@
 /**
- * The splash's art while a campaign runs: GAUDY the painter, the artist who
- * drips acid on chain, and under his melting head one of the campaign's ibex,
- * whole, taking his acid level by level.
+ * The splash's art while a campaign runs: GAUDY the painter, who drips acid
+ * on chain, and under him one member of each crew, whole, the two facing each
+ * other: Sepp, an ibex of the Last Hut (a `G` account's NFT), up in the
+ * thin air under his hand, and Nix, an anglerfish of the Bottom Feeders
+ * (a `C` contract's), sunk low in the dark, her lure lit.
+ *
+ * Once, on load, he melts on them, all of it simulated (src/campaign/melt.js):
+ * his eyes light; drops swell at his chin, his palm and his jaw's drips,
+ * stretch, pinch off and fall; his chin's onto the crab on Nix's head and his
+ * palm's onto Sepp's horn, four each. Each splashes and runs down the member
+ * in rivulets, a level further every time; the last covers it from side to
+ * side and leaves it Molten, and runs off at its foot. His jaw's fall behind
+ * them into the dark. Nix rises out of the dark as they appear. It ends as it
+ * stands with reduced motion and on the social card, where nothing moves:
+ * both at Molten, as they are drawn.
+ *
+ * He is drawn as a vector (./campaign/splash/painter.svg, traced from his
+ * picture by tools/splash.py) once it has loaded, so the goo and he are the
+ * same paint at any size. Every level of a member is an image of its own,
+ * stacked in its box; the pour starts once they have all decoded and draws
+ * each member, level by level, on a canvas over them.
  *
  * The painter, his find and its poster are art-painter.js's; his coat fades
- * into the dark so the ibex stands clear. The ibex is the campaign's own
- * splash art (./campaign/splash/ibex-<level>.webp, written by the folder's
- * tools/splash.py), not a sale's. It goes from Clean to Molten; with reduced
- * motion it stays molten. The campaign's lore sits in the dark beside him,
- * over the find.
+ * into the dark so the members stand clear. Each member is the campaign's own
+ * splash art (./campaign/splash/<crew>-<level>.webp), not a sale's. The
+ * campaign's lore sits in the dark beside him, over the find.
  *
  * Plugs into createSplash({ art: ibexArt({ painter, ready }) }): `ready`
  * resolves to `{ campaign }` once the module has loaded. Styles in theme.css.
  */
+import { pour } from './src/campaign/melt.js';
 
-/** How long each level shows. */
-const STEP_MS = 1400;
+const CREWS = ['ibex', 'anglerfish'];
+const NAMES = { ibex: 'An ibex', anglerfish: 'An anglerfish' };
 
-const frame = (level) => `./campaign/splash/ibex-${level}.webp`;
+const art = (name) => `./campaign/splash/${name}`;
+const frame = (crew, level) => art(`${crew}-${level}.webp`);
 
 export function ibexArt({ painter, ready }) {
-  let timer = 0;
+  let stopped = false;
+  let melt = null;
 
   return {
     mount(root, ctx) {
       painter.mount(root, ctx);
       root.classList.add('is-campaign');
 
-      const ibex = document.createElement('img');
-      ibex.className = 'ibex';
-      ibex.alt = '';
-      ibex.decoding = 'async';
+      const members = CREWS.map((crew) => {
+        const box = document.createElement('div');
+        box.className = `splash-member is-${crew}`;
+        box.setAttribute('role', 'img');
+        // nothing shows until its first frame does (the card never loads one)
+        box.hidden = true;
+        return box;
+      });
       const lore = document.createElement('div');
       lore.className = 'ibex-lore';
-      // in front of him, and the lore before the find
-      root.querySelector('.painter').after(ibex);
+      // in front of him, all in his picture's box so what runs off him lands
+      // where it should, and the lore before the find
+      const scene = Object.assign(document.createElement('div'), { className: 'splash-scene' });
+      scene.append(...members);
+      const painted = root.querySelector('.painter');
+      painted.after(scene);
       root.prepend(lore);
+      // his vector takes his picture's place once it can show at once
+      if (!ctx.card) {
+        const vector = new Image();
+        vector.src = art('painter.svg');
+        vector.decode().then(() => { if (!stopped) painted.src = vector.src; }, () => {});
+      }
 
-      ready.then(({ campaign }) => {
+      ready.then(async ({ campaign }) => {
         if (!campaign) return;
         if (ctx.line) ctx.line.textContent = campaign.line;
         lore.replaceChildren(...campaign.lore.map((text) => Object.assign(document.createElement('p'), { textContent: text })));
         const top = campaign.levels.length - 1;
-        const show = (n) => {
-          ibex.src = frame(n);
-          ibex.alt = `An ibex under GAUDY's acid: ${campaign.levels[n]}`;
-        };
-        if (ctx.reduced || ctx.card) return show(top);
-        // every frame fetched once, before the first change
-        for (let n = 0; n <= top; n++) new Image().src = frame(n);
-        let n = 0;
-        show(n);
-        timer = setInterval(() => show((n = (n + 1) % (top + 1))), STEP_MS);
+        const still = ctx.reduced || ctx.card;
+        const layers = CREWS.map((crew, i) => {
+          members[i].setAttribute('aria-label', `${NAMES[crew]} under GAUDY's acid: ${campaign.levels[top]}`);
+          const imgs = campaign.levels.map((_, n) => Object.assign(document.createElement('img'), { alt: '', src: frame(crew, n) }));
+          members[i].append(...imgs);
+          return imgs;
+        });
+        const decoded = (imgs) => Promise.all(imgs.map((img) => img.decode()));
+        try {
+          // they stand as soon as they can be seen whole, Clean or, standing still, Molten
+          await decoded(layers.map((imgs) => imgs[still ? top : 0]));
+          if (stopped) return;
+          if (still) root.classList.add('is-molten');
+          members.forEach((box) => { box.hidden = false; });
+          if (still) return;
+          await decoded(layers.flat());
+          if (stopped) return;
+          root.classList.add('is-pouring');
+          melt = pour(scene, members.map((el, i) => ({ el, levels: layers[i] })), {
+            // it ends as it stands with reduced motion: both at their top level
+            done: () => {
+              root.classList.replace('is-pouring', 'is-poured');
+              root.classList.add('is-molten');
+            },
+          });
+        } catch {
+          // a frame that won't decode: no pour, just the members as they end
+          root.classList.add('is-molten');
+          members.forEach((box) => { box.hidden = false; });
+        }
       }).catch(() => {});
     },
 
@@ -60,7 +113,8 @@ export function ibexArt({ painter, ready }) {
     },
 
     stop() {
-      clearInterval(timer);
+      stopped = true;
+      melt?.stop();
       painter.stop();
     },
   };

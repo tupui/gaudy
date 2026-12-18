@@ -1,34 +1,41 @@
-// What a paid sale gets, in order, each step first asking the chain whether
-// it already happened, so that a delivery tried again repeats nothing:
+// What a paid sale gets, in order, each step first asking the chain (or the
+// desk) whether it already happened, so that a delivery tried again repeats
+// nothing:
 // 1. a C address: the placeholder, which consents to its own name;
 // 2. a G address: the consent its wallet signed for the name, when it gave one;
-// 3. the token, whose mint registers the name when it is free and consented.
-// A contract's refusal is final, and noted; anything else throws, for the
-// desk to try again.
+// 3. when the card showed the NFT: its picture and metadata, rendered by the
+//    module and pinned on IPFS, their ids kept by the desk;
+// 4. the token, whose mint records the metadata's id and registers the name
+//    when it is free and consented.
+// A contract's final refusal (sold out, the word taken) is noted; anything
+// else, a pause of the contract included, throws, for the desk to try again.
 
 import { Address, nativeToScVal, xdr, type Keypair } from "@stellar/stellar-sdk";
 
 import { Refused, exists, invoke, read } from "./chain";
 import type { ClaimRow } from "./desk";
-import { campaign } from "./module";
+import { pin } from "./ipfs";
+import { campaign, tokenFiles, TIERS } from "./module";
 
 const str = (s: string) => nativeToScVal(s, { type: "string" });
 const u32 = (n: number) => nativeToScVal(n, { type: "u32" });
 const addr = (a: string) => Address.fromString(a).toScVal();
 const bytes = (h: string) => xdr.ScVal.scvBytes(Buffer.from(h, "hex"));
 
-/** The NFT contract's errors a mint can end with (contracts/nft/src/lib.rs). */
+/** The NFT contract's errors a mint ends with for good (contracts/nft/src/lib.rs). */
 const MINT_REFUSALS: Record<number, string> = {
-  2: "paused",
   4: "sold out",
   5: "the address holds a token",
   6: "the word's token is taken",
-  8: "the account does not exist",
 };
 
-/** The NFT contract's errors a deploy can end with. */
+/** Nothing stands at the address: its account was merged since the sale, or the node answering lags. */
+const NO_ACCOUNT = 8;
+/** After this many tries an account still missing is gone, and its word and token go back. */
+const GONE_TRIES = 5;
+
+/** The NFT contract's errors a deploy ends with for good. */
 const DEPLOY_REFUSALS: Record<number, string> = {
-  2: "paused",
   14: "the salt does not deploy at the address",
 };
 
@@ -38,7 +45,12 @@ export interface Delivered {
   note: string | null;
 }
 
-export async function deliver(claim: ClaimRow, operator: Keypair): Promise<Delivered> {
+export async function deliver(
+  claim: ClaimRow,
+  operator: Keypair,
+  env: Env,
+  pinned: (cids: { image: string; metadata: string }) => void,
+): Promise<Delivered> {
   const op = operator.publicKey();
   const notes: string[] = [];
   if (claim.address.startsWith("C") && !(await exists(claim.address))) {
@@ -55,8 +67,17 @@ export async function deliver(claim: ClaimRow, operator: Keypair): Promise<Deliv
       return { token: null, named: false, note: DEPLOY_REFUSALS[error.code]! };
     }
   }
+  if (!claim.token_offered) return { token: null, named: false, note: "the address alone, without an NFT" };
   let token = (await read(campaign.nft, "token_of", [addr(claim.address)])) as number | null | undefined;
   if (token == null) {
+    let metadata = claim.meta_cid;
+    if (!metadata) {
+      const files = tokenFiles(Buffer.from(claim.seed, "hex"), claim.address[0]!, claim.level, TIERS[claim.tier]!, claim.word, claim.address);
+      await pin(env, files.imageCar, files.imageCid);
+      await pin(env, files.metadataCar, files.metadataCid);
+      pinned({ image: files.imageCid, metadata: files.metadataCid });
+      metadata = files.metadataCid;
+    }
     if (claim.consent) {
       const entry = xdr.SorobanAuthorizationEntry.fromXDR(claim.consent, "base64");
       try {
@@ -73,12 +94,16 @@ export async function deliver(claim: ClaimRow, operator: Keypair): Promise<Deliv
         str(claim.word),
         u32(claim.level),
         u32(claim.tier),
-        bytes(claim.nonce),
+        bytes(claim.origin),
         bytes(claim.seed),
-        str(""),
+        str(metadata),
       ])) as number;
     } catch (error) {
-      if (!(error instanceof Refused) || !MINT_REFUSALS[error.code]) throw error;
+      if (!(error instanceof Refused)) throw error;
+      if (error.code === NO_ACCOUNT && claim.tries >= GONE_TRIES && !(await exists(claim.address))) {
+        return { token: null, named: false, note: "the account is gone" };
+      }
+      if (!MINT_REFUSALS[error.code]) throw error;
       // An earlier try's mint may have landed after it stopped waiting.
       token = (await read(campaign.nft, "token_of", [addr(claim.address)])) as number | null | undefined;
       if (token == null) {

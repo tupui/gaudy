@@ -50,6 +50,8 @@ fn copy_of(story: &str) -> PathBuf {
     );
     copy(&from.join("art"), &to.join("art"));
     fs::copy(from.join("campaign.toml"), to.join("campaign.toml")).unwrap();
+    // The patch's font, whose hash the manifest holds.
+    copy(&self::root().join("crates/nft/fonts"), &root.join("crates/nft/fonts"));
     root
 }
 

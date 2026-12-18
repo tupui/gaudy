@@ -33,17 +33,57 @@
 
   <h2>The page</h2>
   <p>
-    GAUDY runs no server. The page is a set of static files, served at gaudy.dev by Radicle
+    The page is a set of static files, served at gaudy.dev by Radicle
     Garden, run by Monadic Works GmbH, Gneisenaustrasse 48, 10961 Berlin, Germany, which receives
     your IP address to deliver them, under its
     <a href="https://radicle.garden/privacy" rel="noopener noreferrer">privacy policy</a>. We keep
-    no logs of our own, run no analytics, and set no cookies. The page loads no fonts or
+    no logs of your visits, run no analytics, and set no cookies. We run a server only for a
+    <a href="#campaign">campaign</a>. The page loads no fonts or
     scripts from other hosts. When you connect a wallet, the wallet list shows icons loaded from
     stellar.creit.tech, uni.onekey-asset.com and scopuly.com, which receive your IP address.
   </p>
   <p>
     Addresses are searched for in your browser, on your device. The patterns you hunt for and
-    the deployer you name never leave it.
+    the deployer you name never leave it, except for what a <a href="#campaign">campaign</a>
+    needs.
+  </p>
+
+  <h2 id="campaign">While a campaign runs</h2>
+  <p>
+    During a campaign, an address comes with an NFT, which a server of ours delivers. No campaign
+    runs on the main network today, so the page never calls that server there. One runs on testnet,
+    with ?network=testnet in the page's address. There, your browser sends our server:
+  </p>
+  <ul>
+    <li>when the page shows its first find, or you open a card: a random number that stands for
+    your visit;</li>
+    <li>when you open a card with your wallet connected, and at BUY NOW: the address on the card,
+    your wallet's public address and, for a hunt, the pattern you typed;</li>
+    <li>after you buy: the transaction, for a contract address its salt, and the consent to the
+    name if your wallet signed one;</li>
+    <li>for a receipt: the address you bought.</li>
+  </ul>
+  <p>
+    The server keeps your IP address, shortened if it is an IPv6 address, with that random number,
+    to limit how often one visitor can draw new traits. It deletes both once they are a day old,
+    when the next visitor comes. It keeps what a card showed you, with your wallet's address, for
+    30 days if you do not buy. A sale stays as the record of the campaign: the transaction, the
+    two addresses, the word, the NFT and, for a contract address, its salt. The server writes the
+    address of each delivery to a technical log, which is deleted after a few days.
+  </p>
+  <p>
+    The server runs at Cloudflare, Inc., 101 Townsend St, San Francisco, CA 94107, USA, which
+    processes this data for us and receives your IP address with each call, under its
+    <a href="https://www.cloudflare.com/privacypolicy/" rel="noopener noreferrer">privacy
+    policy</a>.
+  </p>
+  <p>
+    The NFT's picture and description are public. They hold the address you bought, its word and
+    the NFT's traits, and nothing else about you. We store them on IPFS, a public network, through
+    Filebase, a company in the USA, which receives them from our server and not from you. Copies
+    may stay on IPFS for good, and we cannot delete those others hold. If you open the picture's
+    link, Filebase's gateway receives your IP address. The NFT and the name are on the Stellar
+    network, public and permanent like the purchase itself.
   </p>
 
   <h2>What your browser stores</h2>
@@ -58,7 +98,12 @@
     will never go through.
   </p>
   <p>
-    Both are strictly necessary for the service you ask for (§165(3) TKG 2021), so they need no
+    While a campaign runs, also the random number that stands for your visit, until you close the
+    tab, and, from BUY NOW until our server has delivered, what it needs to deliver: that number,
+    the address, the pattern you typed, the transaction, the salt and the consent.
+  </p>
+  <p>
+    All of these are strictly necessary for the service you ask for (§165(3) TKG 2021), so they need no
     consent.
   </p>
   <p>
@@ -71,14 +116,17 @@
 
   <h2>Calls from your browser</h2>
   <p>
-    To sell you an address, your browser talks to the Stellar network directly, never through us:
+    To sell you an address, your browser talks to the Stellar network directly, not through us:
   </p>
   <ul>
     <li>Stellar RPC servers, to read your wallet's account and the latest ledger, and to send
-    your purchase: on mainnet Lightsail, and Ankr when Lightsail does not answer;</li>
+    your purchase: on mainnet Lightsail, and Ankr when Lightsail does not answer; on testnet
+    the Stellar Development Foundation, and Gateway.fm when it does not answer. While a
+    campaign runs, opening a card also asks them whether the word is free as a name;</li>
     <li>Stellar Horizon (the Stellar Development Foundation), to list your purchases when you
-    ask for them, and to look up a contract purchase a closed tab left once it is older than the
-    RPC servers' history;</li>
+    ask for them, to look up a contract purchase a closed tab left once it is older than the
+    RPC servers' history, and, while a campaign runs, to find the transaction of an account
+    purchase a closed tab left;</li>
     <li>the Reflector oracle, read through those RPC servers, for the XLM to EUR rate;</li>
     <li>Kraken's public market data, only for the receipt of a purchase older than 18 hours.</li>
   </ul>
@@ -111,7 +159,10 @@
   <h2>Legal basis</h2>
   <p>
     Delivering the page rests on our legitimate interest in operating it (Art. 6(1)(f) GDPR).
-    Hunts and purchases are needed to perform the service you ask for (Art. 6(1)(b) GDPR). Keeping
+    Hunts and purchases, and the delivery of what a campaign adds to them, are needed to perform
+    the service you ask for (Art. 6(1)(b) GDPR). Limiting how often one visitor draws new traits,
+    and the server's technical log, rest on our legitimate interest in a fair campaign and a
+    working server (Art. 6(1)(f) GDPR). Keeping
     purchase records is a legal obligation (Art. 6(1)(c) GDPR). Nothing here relies on your
     consent.
   </p>

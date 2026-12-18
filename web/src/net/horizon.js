@@ -6,6 +6,9 @@
 //   wallet is asked for, once per session. A 404 means no account, so none.
 // - `transaction(hash)`: did a sale older than RPC's history land? One read
 //   per pending sale, on the visit after a tab closed.
+// - `created(account)`: the transaction that created an account, for a
+//   campaign sale whose tab closed before it learnt its own hash. One read.
+
 
 import { createCache } from './cache.js';
 
@@ -54,6 +57,11 @@ export function createHorizon(baseUrl, cache = createCache()) {
       const tx = await page(`${base}/transactions/${hash}`);
       if (!tx) return null;
       return { successful: tx.successful, envelope: tx.envelope_xdr, result: tx.result_xdr, time: Math.floor(Date.parse(tx.created_at) / 1000) };
+    },
+    /** The hash of the transaction that created `account`, or null while it does not exist. */
+    async created(account) {
+      const body = await page(`${base}/accounts/${account}/operations?order=asc&limit=1`);
+      return body?._embedded?.records?.[0]?.transaction_hash ?? null;
     },
     /** Drops a wallet's payments, after a sale, so the next read has it. */
     forget(wallet) {

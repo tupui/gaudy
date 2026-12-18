@@ -161,6 +161,7 @@ const deployed = await server.prepareTransaction(
           bytes(placeholderHash),
           addr(registry),
           str(''),
+          str('https://ipfs.filebase.io/ipfs/'),
         ],
       }),
     )
@@ -182,7 +183,8 @@ async function deployC(salt: Uint8Array, word: string) {
   return at;
 }
 
-const mint = (to: string, word: string, level = 3, tier = 1, uri = 'ipfs://bafkreigaudysmoke') =>
+const CID = 'bafkreigi6zxiwbmsbygs5dutkojs25bw4yknfmtbxppjt7xz7le3bbkifu';
+const mint = (to: string, word: string, level = 3, tier = 1, cid = CID) =>
   invoke(operator, nft, 'mint', [
     addr(operator.publicKey()),
     addr(to),
@@ -191,7 +193,7 @@ const mint = (to: string, word: string, level = 3, tier = 1, uri = 'ipfs://bafkr
     u32(tier),
     bytes(random32()),
     bytes(random32()),
-    str(uri),
+    str(cid),
   ]);
 
 // A C sale.
@@ -205,7 +207,9 @@ const cHeld = await read(nft, 'token', [u32(cToken)]);
 check(cHeld.owner === cAddress && cHeld.crew === 1 && cHeld.level === 4 && cHeld.tier === 2, `token ${cToken} is on the address, a Bottom Feeder, with what it earned`);
 check(cHeld.named && (await nameOf(cWord)) === cAddress, `${name(cWord)} points at it in unverified/`);
 check((await ownerOf(cWord)) === nft, 'the NFT contract owns the name, no key');
-check((await read(nft, 'token_uri', [u32(cToken)])) === 'ipfs://bafkreigaudysmoke', 'token_uri is the metadata on IPFS');
+check((await read(nft, 'token_uri', [u32(cToken)])) === `https://ipfs.filebase.io/ipfs/${CID}`, 'token_uri is the metadata on IPFS, through the gateway');
+await invoke(admin, nft, 'set_uri_base', [str('ipfs://')]);
+check((await read(nft, 'token_uri', [u32(cToken)])) === `ipfs://${CID}`, 'the admin moves every token behind ipfs://, their ids unchanged');
 
 const upgrade = (who: Keypair) => invoke(who, cAddress, 'upgrade', [bytes(placeholderHash)]);
 check((await refusal(upgrade(squatter))) !== 'nothing', 'a stranger cannot upgrade the placeholder');

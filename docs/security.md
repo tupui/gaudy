@@ -60,7 +60,9 @@ For an account, this protects against normal use and against scripts that call t
 ## What the browser holds
 
 - **No secret of ours.** `PAY_TO` is a public address that receives the
-  payments. We hold no account, send no XLM and run no server.
+  payments. We hold no account, send no XLM and run no server for a sale. A
+  campaign's server (`worker/`) delivers its NFTs, and deploys the `C`
+  addresses it sells; its operator key never signs for a buyer.
 - **Vanity keys in memory only.** A key lives in its worker's memory from the
   moment it is found to the sale, and is wiped when the page forgets the find
   or the sale lands. It never touches the disk.

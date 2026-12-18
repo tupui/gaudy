@@ -87,7 +87,7 @@
                   "bytes": "0101010101010101010101010101010101010101010101010101010101010101"
                 },
                 {
-                  "string": "ipfs://bafy"
+                  "string": "bafkreigi6zxiwbmsbygs5dutkojs25bw4yknfmtbxppjt7xz7le3bbkifu"
                 }
               ]
             }
@@ -223,6 +223,14 @@
                 "map": [
                   {
                     "key": {
+                      "symbol": "cid"
+                    },
+                    "val": {
+                      "string": "bafkreigi6zxiwbmsbygs5dutkojs25bw4yknfmtbxppjt7xz7le3bbkifu"
+                    }
+                  },
+                  {
+                    "key": {
                       "symbol": "crew"
                     },
                     "val": {
@@ -275,14 +283,6 @@
                     },
                     "val": {
                       "u32": 1
-                    }
-                  },
-                  {
-                    "key": {
-                      "symbol": "uri"
-                    },
-                    "val": {
-                      "string": "ipfs://bafy"
                     }
                   },
                   {
@@ -453,6 +453,18 @@
                       },
                       "val": {
                         "string": "GAUDY"
+                      }
+                    },
+                    {
+                      "key": {
+                        "vec": [
+                          {
+                            "symbol": "UriBase"
+                          }
+                        ]
+                      },
+                      "val": {
+                        "string": "https://gw.example/ipfs/"
                       }
                     }
                   ]

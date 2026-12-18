@@ -17,6 +17,8 @@ if (site.network !== 'testnet') throw new Error(`the e2e suite buys on testnet, 
 export class Wallet {
   keys = Keypair.random();
   signs = 0;
+  /** Authorizations signed: a name's consent. */
+  authSigns = 0;
   /** Why it refuses to sign the next time, if it does. */
   refusal = '';
 
@@ -39,6 +41,7 @@ export class Wallet {
     const { refusal } = this;
     this.refusal = '';
     if (refusal) throw new Error(refusal);
+    this.authSigns++;
     // sign gives a Uint8Array, whose toString ignores 'base64'.
     return Buffer.from(this.keys.sign(hash(Buffer.from(preimage, 'base64')))).toString('base64');
   }
@@ -85,9 +88,12 @@ export async function expectFits(page: Page, selector: string) {
     .toEqual([0, 0]);
 }
 
-/** Loads the page, at `query` if any, and leaves the splash for the drop. */
+/** The page on testnet, where the stories buy. */
+export const TESTNET = '/?network=testnet';
+
+/** Loads the page on testnet, with more of a `query` if any, and leaves the splash for the drop. */
 export async function enter(page: Page, query = '') {
-  await page.goto(`/${query}`);
+  await page.goto(`${TESTNET}${query}`);
   await page.getByRole('button', { name: 'ENTER' }).click();
   await expect(page.locator('.splash')).toHaveCount(0);
 }

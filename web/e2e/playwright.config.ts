@@ -4,6 +4,7 @@
 // browser, which does.
 //
 //   make e2e      (builds the site, then: cd web/e2e && bunx playwright test)
+//   make campaign-e2e (the site with its campaign, on the deployed campaign server)
 
 import { defineConfig, devices } from '@playwright/test';
 

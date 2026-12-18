@@ -443,6 +443,44 @@ pub fn text_call(source: &[u8; 32], contract: &[u8; 32], function: &'static str,
     w.into_bytes()
 }
 
+const ENVELOPE_TYPE_SOROBAN_AUTHORIZATION: u32 = 9;
+const SCV_ADDRESS: u32 = 18;
+const SC_ADDRESS_ACCOUNT: u32 = 0;
+const SOROBAN_AUTHORIZED_CONTRACT_FN: u32 = 0;
+
+/// What a wallet signs for the name's consent of a campaign `G` sale: the
+/// `HashIdPreimage` of an authorization by the account `account` of
+/// `registry.preauthorize_account(name, account, nft)`, with `nonce`, valid
+/// until ledger `until`, on the network whose id is `network_id`. The page
+/// signs only this, built here, never the server's bytes.
+pub fn consent_preimage(
+    network_id: &[u8; 32],
+    nonce: i64,
+    until: u32,
+    registry: &[u8; 32],
+    name: &str,
+    account: &[u8; 32],
+    nft: &[u8; 32],
+) -> Vec<u8> {
+    let mut w = Writer::new();
+    w.u32(ENVELOPE_TYPE_SOROBAN_AUTHORIZATION)
+        .fixed(network_id)
+        .i64(nonce)
+        .u32(until)
+        .u32(SOROBAN_AUTHORIZED_CONTRACT_FN)
+        .u32(SC_ADDRESS_CONTRACT)
+        .fixed(registry);
+    w.var(b"preauthorize_account").u32(3);
+    w.u32(SCV_STRING).var(name.as_bytes());
+    w.u32(SCV_ADDRESS)
+        .u32(SC_ADDRESS_ACCOUNT)
+        .u32(KEY_TYPE_ED25519)
+        .fixed(account);
+    w.u32(SCV_ADDRESS).u32(SC_ADDRESS_CONTRACT).fixed(nft);
+    w.u32(0); // no sub-invocations
+    w.into_bytes()
+}
+
 /// Reflector's `Option<PriceData>`, the `retval` ScVal of a simulated
 /// `lastprice` or `price`: `Void` is `None`, the map `{price: I128,
 /// timestamp: U64}` is `Some((price, timestamp))`. A contract struct is a map

@@ -12,19 +12,19 @@ This brief was written from a chat on 2026-12-17 and 18. It was checked against:
 Built and run on testnet (2026-12-18):
 - **The contracts** (`make nft-smoke`): a `C` and a `G` sale with their tokens and names, a consent that came late, a taken word, a squatted name, a word that cannot be a name, a prefix, no transfers, the supply's end.
 - **The campaign folder** and `crates/nft`, the claim and the draw in the module, the same natively and in V8.
-- **The server, locally** (`make campaign-smoke`): real `G` and `C` sales by the module and the page's sale code, delivered with their tokens and names, and the payments that buy nothing.
+- **The server, locally and deployed** (`make campaign-smoke`, then with `CAMPAIGN_SERVER` on `gaudy-campaign-testnet.tansu-964.workers.dev`): real `G` and `C` sales by the module and the page's sale code, each token's picture rendered by the server, pinned on Filebase's IPFS and minted with its metadata's CID; a `C` address deployed from its payment alone, when its claim is lost; nobody without the session's nonce gets its NFT; the payments that buy nothing. Deployed on Cloudflare's Free plan, every delivery landed at its first try.
+- **The site on testnet** (`make campaign-e2e`): the built site with `?network=testnet`, against the deployed server: every campaign story in a browser, a tab closed before it told the server (the next visit does, even after one that could not read the chain), a server that asks for another consent (the wallet signs nothing), and a testnet sale the page never reads on mainnet.
 - **The card and the hunt**, on the local page (`web/e2e/campaign.spec.ts`, in a browser, with a stand-in wallet): a hunt's every find shows the NFT its address would get, another for each address and the same one when it comes back; a card shows its NFT before paying, beside the address, and what the server says is still there; a `G` sale named, a `C` sale with no deployer typed, and a wallet that will not sign the name buying without it.
-- **The splash**: GAUDY the painter, his coat faded out, and under his dripping head a whole ibex going through the levels, with the campaign's lore and the live find. Seen in a browser at a desktop's size and two phones'. Once it shows its find the grinders rest until ENTER (`web/e2e/network.spec.ts`).
+- **The splash**: GAUDY the painter, his coat faded out, and under him one member of each crew, Sepp the ibex and Nix the anglerfish, taking his acid in turn, with the campaign's lore and the live find. Seen in a browser at a desktop's size and two phones'. Once it shows its find the grinders rest until ENTER (`web/e2e/network.spec.ts`).
 - **The name before any wallet**: a card asks the registry whether its name is taken, and says so; after a sale, another visitor's card of the word says it is (`campaign.spec.ts`).
 
-Not built: the closing screen; YOURS and BOUGHT reading the token from the chain; rendering and IPFS; a real wallet's auth entry (Varial untried). Nobody has seen a rendered token. The legal parts are research, not legal advice.
+Not built: the closing screen (sold out says the end message on the card); YOURS and BOUGHT reading the token from the chain (YOURS links its picture on the gateway); a real wallet's auth entry (Varial untried); a mainnet contract and server. The legal parts are research, not legal advice.
 
 ## What is here
 
-- `demo.html`: open it in a browser. Type a word, press HUNT. The mining is simulated and the addresses are random text. It still shows the first brief's three states.
 - `layers/`: 93 transparent webp files, 900 px, 2.1 MB, as `tools/build_layers.py` cuts them. One member takes 5 to 8 of them, about 100 KB.
-- `tools/`: the code that draws everything. `uv run tools/build_layers.py` rebuilds `layers/`; names are explained at the top of that file. Heads come in skins 0 to 4, each dry (acid 0) or dripped (acid 1), and skin 5 is melted. `uv run tools/lay_out.py` then lays the ibex and anglerfish layers out into `art/`, by crew and slot.
-- `art/`: the campaign's art, which the build reads (below).
+- `tools/`: the code that draws everything. `uv run tools/build_layers.py` rebuilds `layers/`; names are explained at the top of that file. Heads come in skins 0 to 4, each dry (acid 0) or dripped (acid 1), and skin 5 is melted. It is the first art, kept for the Ledge Saints: `art/` no longer comes from it.
+- `art/`: the campaign's art, which the build reads (below). `tools/studio/` draws it (its `README.md`).
 - The Ledge Saints (gargoyles) are in `layers/` too, kept for a later campaign.
 
 ## The campaign
@@ -67,23 +67,30 @@ Not built: the closing screen; YOURS and BOUGHT reading the token from the chain
 
 **`C` mode** grinds for the NFT contract as deployer, a constant. The buyer types no deployer, so `C` finds stream from the first second, as `G` finds do. The deployer field comes back when the campaign ends.
 
-**The splash.** While a campaign runs, GAUDY the painter stays, his coat faded into the dark, and a whole ibex stands under his dripping head: he is the one pouring the acid (`web/art-ibex.js`, over `art-painter.js`). It shows:
-- the ibex in five frames, `splash/ibex-0..4.webp`, from Clean to Molten (Molten alone with reduced motion), placed on the painter's picture so it holds at any size. `tools/splash.py` composes them from the art with fixed picks and no patch: run it again when the art changes (`uv run tools/splash.py art-next` while the redrawn art lives there);
-- the campaign's line and its lore (`campaign.toml`'s `line` and `lore`) in the dark beside him;
+**The splash.** While a campaign runs, GAUDY the painter stays, his coat faded into the dark, and under him stand one member of each crew, whole, facing each other (`web/art-ibex.js`, over `art-painter.js`). He is the one pouring the acid, and the two worlds of the lore are drawn:
+- **Sepp**, an ibex of the Last Hut (the `G` account's NFT), under GAUDY's hand, in a flurry of snow;
+- **Nix**, an anglerfish of the Bottom Feeders (the `C` contract's NFT), sunk to her shoulders in the dark, her lure the one light, breathing. She rises out of the dark once, on load.
+
+Once, on load, he melts on them, and every drop comes off him, from his own paint. It is a simulation, not a film (`web/src/campaign/melt.js`), drawn in vectors over him: on the splash he is a vector too (`splash/painter.svg`), so his paint and the poured goo are one material at any size. His eyes flare. Four drips of his jaw swell, stretch, pinch off and fall into the dark behind them. The long drip of his chin and the long drip of his palm above Sepp's horn do the same onto Nix and Sepp, four drops each. Each drop grows out of a drip he paints, in his paint's own lime: it hangs while surface tension holds it, then thins, pinches off and springs back, the drop stretched by its speed and a satellite droplet behind it (Tate's law, a viscous neck). Each drop that lands sends goo down the whole member and leaves it one level further: the first three run as rivulets, the fourth covers the member from side to side and runs off at its foot. Where the member's shape ends under a finger, the goo hangs there as a drip of its own and falls. When the pour ends, the goo and its canvas go, and both stand as their Molten frames, as drawn; after 16 seconds at most. Each visit pours the same: its variety comes from a fixed sequence, not from randomness. The pour starts once every level has decoded; the scene (`.splash-scene`) is his picture's box on every screen, so a phone shows the same pour, smaller. With reduced motion, and on the social card, nothing moves and both stand at Molten, without goo.
+
+The splash shows:
+- each member in five frames, `splash/ibex-0..4.webp` and `splash/anglerfish-0..4.webp`, from Clean to Molten, placed on the painter's picture (in its pixels, `--s`) so the scene holds at any size. `tools/splash.py` composes them from the art: one fixed pick per crew (`PICK`), no patch. It stops on a slot or option the folder lacks, so a half-rendered folder never gives a headless member. Run it again whenever the art changes: `uv run tools/splash.py`. The goo finds the members' shapes in their Clean frame, so a redraw needs nothing more; the lure's glow is placed on the frames in `theme.css`: check it after a redraw moves a lure;
+- his picture as a vector, `splash/painter.svg`, traced from `brand/splash/painter.png` by `uv run tools/splash.py painter` (167 KB gzipped; the raster stays until it has loaded, and on the card). Where his drips start is `SOURCES` in `melt.js`, in his picture's pixels, each a drip he paints: look again if his picture changes. The goo's colours are `--goo-*` in `theme.css`;
+- the campaign's line and its lore (`campaign.toml`'s `line` and `lore`) in the dark beside him. The lore names Sepp and Nix; their names are not in the manifest;
 - the live find, which grabs it;
 - ENTER.
 
-`web/dev.ts` and `web/build.ts` mark the page with the campaign (`<html data-campaign>`), so the splash chooses before the module loads. The ibex, the line and the lore appear once the module has loaded. A phone shows the lore's first paragraph, and a short one drops the find. Once the splash has its find, the grinders rest, and ENTER sets them going on the same engines, so the find can still be grabbed. **The art in `art/` crops every ibex's horns at its top edge**; the splash's frames come from the redrawn art (`art-next/`, its own session, unfinished), which gives every figure headroom.
+`web/dev.ts` and `web/build.ts` mark the page with the campaign (`<html data-campaign>`), so the splash chooses before the module loads. The members, the line and the lore appear once the module has loaded. A phone shows the lore's first paragraph, and a short one drops the find. Once the splash has its find, the grinders rest, and ENTER sets them going on the same engines, so the find can still be grabbed.
 
 **The card** shows the address and its NFT as one: the portrait as tall as the address, its level on its corner, and under the address the crew, the word, the luck and "NFT INCLUDED, n OF 1,000 LEFT". On a phone, the portrait sits beside the address and the facts under both. If a check at BUY NOW changes the answer, the card shows the new state. The page never charges a price, or mints an NFT, it has not shown.
 
 **The hunt** shows each find's NFT beside it, drawn in the page from the session's seed and that address: no call per find.
 
-**Sold out.** No sale. The splash becomes the closing screen: the ibex animation and the end message from the campaign's folder. It stays until a build without the campaign goes out.
+**Sold out.** No sale. The splash becomes the closing screen: the members' animation and the end message from the campaign's folder. It stays until a build without the campaign goes out.
 
 **YOURS resolves the token as any client would.**
 - It reads `token_uri` from the contract and fetches the JSON through an IPFS gateway, via a new `web/src/net/ipfs.js`, cached. It then shows the JSON's image and attributes.
-- Until that answers, or if the gateway fails, it draws the token from the layers with the chain's fields. It reuses the demo's `draw`, `patch` and pour, and draws the patch in Rubik Mono One after `document.fonts.ready`, as `drips.js` does.
+- Until that answers, or if the gateway fails, it draws the token from the layers with the chain's fields. It draws the patch in Rubik Mono One after `document.fonts.ready`, as `drips.js` does.
 - It shows the name, or asks the wallet again for the name's consent when it lapsed.
 - For a `C` sale, it says how to upgrade the placeholder.
 - BOUGHT shows the token on each address the wallet bought.
@@ -108,13 +115,13 @@ The server runs Gaudy's own `appraise` (`Target::appraise`, `crates/vanity/src/g
 
 ## Luck, drawn per address and shown before paying
 
-- **A seed per session.** The page makes a random nonce for its session. The server turns it into a seed, HMAC-SHA256 of the nonce under a key only the server holds, and keeps it while the session lasts.
+- **A seed per session.** The page makes a random nonce for its session. The server turns it into a seed, HMAC-SHA256 of the nonce's SHA-256 under a key only the server holds, and keeps it while the session lasts. The nonce stays between the tab and the server; what a token publishes is its hash.
 - **A draw per address.** A token's seed is `nft::token_seed(session's seed, address)`, a SHA-256 of both. Another address shows another NFT, so a buyer can look around; the same address shows the same NFT for the whole session, so reopening a find rerolls nothing.
-- **New draws for the same address are tedious.** They need a new session, which the server limits: sessions last hours, a few per IP and per wallet per day. A sale does not end the session.
+- **New draws for the same address are tedious.** They need a new session, which the server limits: sessions last hours, a few per IP per day. A sale does not end the session.
 - **One function draws the traits.** It takes the seed, the level and the tier, and reads the art's manifest. A new crate with no I/O, `crates/nft`, holds it and the level rule. The page, the server and the checks all run it, so the card, the mint and the metadata agree. Work widens the pools: an option can require a level or a tier.
 - **It can be checked, and no buyer can bias it.**
-  - The claim at BUY NOW binds the shown draw to the address. The mint stores the nonce, the token's seed and the earned fields, so the token is exactly what the card showed.
-  - The key's hash is published at launch and the key itself when the campaign ends. Anyone can then check every token's seed against its nonce and address, and recompute every token from the manifest.
+  - The claim at BUY NOW binds the shown draw to the address. The mint stores the nonce's hash, the token's seed and the earned fields, so the token is exactly what the card showed.
+  - The key's hash is published at launch and the key itself when the campaign ends. Anyone can then check every token's seed against its stored hash and its address, and recompute every token from the manifest.
   - One thing the check cannot rule out: whoever holds the key could try nonces offline and buy the best draws. Only trust in the owner covers that.
 
 ## The campaign folder
@@ -159,7 +166,7 @@ The draw (`crates/nft`) takes only what the token stores: the crew, the level, t
 
 **The build checks the folder and writes one manifest.**
 - `crates/nft/build.rs` reads `config/gaudy.toml`'s `[campaign] active`, then the folder, and compiles it into `nft::CAMPAIGN`: the settings, the levels, the crews and the manifest. The manifest is canonical JSON written from the folder alone: every name, weight, gate and placement, every file's SHA-256 and size, and the version of the draw rule (`DRAW` in `crates/nft/folder.rs`), so a change to the rule changes the hash too. Its hash is what the contract freezes; testnet's contract holds it. `gaudy campaign` prints it for `set_manifest`, and `gaudy campaign --seed <hex>` draws a token.
-- A build for a network the campaign has no contracts on fails: a mainnet build fails until `campaign.toml` has `[network.mainnet]`. Remove `[campaign]` from the config to ship a release without the campaign meanwhile.
+- A campaign runs only on the networks `campaign.toml` has contracts on: a build for another is today's GAUDY, so a mainnet release ships without the campaign until `[network.mainnet]` is there.
 - `web/build.ts` and `web/dev.ts` copy the folder's assets under `assets/campaign/`. They write the manifest and the splash's settings as a module of literal `'./assets/…'` strings, the only paths `web/build.ts` rewrites to their hashed names.
 - `^assets\/campaign\/` goes into `SKIP` in `web/pwa.ts`, so an install does not download every layer. What the splash needs at first paint stays in.
 - The checks (`crates/nft/folder.rs`; `cargo test -p nft` breaks a copy of the folder for each):
@@ -175,40 +182,44 @@ The draw (`crates/nft`) takes only what the token stores: the crew, the level, t
 
 ## The server
 
-`worker/`: a Cloudflare Worker (Hono), built and run locally on testnet (2026-12-18, `make campaign-smoke`). It runs the page's own module (`web/pkg`), so a claim, a price and a draw are the card's, from the same build and network.
+`worker/`: a Cloudflare Worker (Hono), deployed on testnet (2026-12-18). It runs its own build of the page's module (`worker/pkg`, `make worker-wasm`: the same claim, price and draw, plus the renderer and every layer of the art), so a claim, a price and a draw are the card's, from the same source and network.
 - **State:** one Durable Object, the desk, holds the sessions, the claims and the queue of paid sales in SQLite. It is one object on purpose: one operator account sends every call, and its sequence numbers would make parallel senders fail. Nothing about availability is kept: the chain answers that.
-- **Secrets:** `OPERATOR_SECRET`, an operator of the NFT contract, which pays the fees of its calls; `LUCK_KEY`. Locally, `make campaign-dev` writes both to `worker/.dev.vars` (gitignored): a throwaway operator that the contract's admin adds, and a throwaway key.
+- **Secrets:** `OPERATOR_SECRET`, an operator of the NFT contract, which pays the fees of its calls; `LUCK_KEY`; `FILEBASE_TOKEN`, the IPFS RPC token of the bucket that pins the tokens' files. Locally, `make campaign-dev` writes the first two to `worker/.dev.vars` (gitignored), and `worker/dev.ts` reads the token from the Keychain. Deployed, `scripts/campaign-worker.ts` makes the operator and the luck key, keeps them in the Keychain (the luck key is published at the end) and hands all three to `wrangler secret bulk`. `GET /about` publishes the luck key's hash.
 
-1. **`POST /session {nonce}`**: the page's random nonce gives the session's seed, HMAC-SHA256 under `LUCK_KEY`. The same nonce always gets the same seed. A client, its IP or IPv6 /64, opens `SESSIONS_PER_DAY` sessions a day (6), each lasting `SESSION_HOURS` (12).
+1. **`POST /session {nonce}`**: the page's random nonce gives the session's seed, HMAC-SHA256 of the nonce's hash under `LUCK_KEY`. The same nonce always gets the same seed. A client, its IP or IPv6 /56, opens `SESSIONS_PER_DAY` sessions a day (6), each lasting `SESSION_HOURS` (12).
 2. **`POST /claim {nonce, address, buyer, hunt?}`**, when a card opens and again at BUY NOW. The server reads the claim (below) and asks the chain about four things:
    - the supply left;
    - whether the word's token is taken;
    - whether the name is free and can be a name;
    - whether the address is still free.
 
-   It also checks that the contract's manifest is the one this build draws from, and refuses if not. It answers with what the card shows: word, name, level, tier, the price to pay, whether a token and a name come, what is left, and the draw. It keeps the claim, one per address and wallet, until paid. The answer also tells the page the server is up: if it fails, nothing sells.
-3. **The name's consent, for a `G` sale.** The wallet approves twice at BUY NOW: first an auth entry in which the vanity account preauthorizes its name (`preauthorize_account(name, address, NFT contract)`), then the sale. An auth entry needs no sequence number, so the wallet signs it before the account exists; it is checked when it runs, after the sale. The server builds it: the claim's answer carries its preimage (`consent`), with a fresh nonce and an expiry about six days ahead, which the wallet signs with the kit's `signAuthEntry`; `/paid` takes the signature, checks it against the wallet that paid, and assembles the entry. So the page has no XDR of its own for it. Which wallets in the kit can sign one is still to check. A wallet that cannot or will not buys without the name, and the card says so before the sale.
-4. **`POST /paid {address, hash, salt?, consent?}`**, once the sale lands. The server reads the transaction from the chain itself, looking through a fee bump. Each of these refuses it:
+   It also checks that the contract's manifest is the one this build draws from, and refuses if not. It answers with what the card shows: word, name, level, tier, the price to pay, whether a token and a name come, what is left, and the draw. It keeps the claim, one per session, address and wallet, until paid. The answer also tells the page the server is up: if it fails, nothing sells.
+3. **The name's consent, for a `G` sale.** The wallet approves twice at BUY NOW: first an auth entry in which the vanity account preauthorizes its name (`preauthorize_account(name, address, NFT contract)`), then the sale. An auth entry needs no sequence number, so the wallet signs it before the account exists; it is checked when it runs, after the sale. The claim's answer carries the server's preimage (`consent`) with its nonce and expiry ledger (`consentNonce`, `consentUntil`, about six days ahead). The page builds the preimage itself in the module (`consentPreimage`) and has the wallet sign its own bytes with the kit's `signAuthEntry`, only when they equal the server's: a server that asks for anything else gets no signature. `/paid` takes the signature, checks it against the wallet that paid, and assembles the entry. Which wallets in the kit can sign one is still to check. A wallet that cannot or will not buys without the name, and the card says so before the sale.
+4. **`POST /paid {nonce, address, hash, salt?, hunt?, consent?}`**, once the sale lands. The server reads the transaction from the chain itself, looking through a fee bump.
+
+   **A `C` address needs no claim.** Its payment and its salt are enough: the server prices the address itself and deploys it for the wallet that paid. So a claim that was pruned, lost or never made costs the buyer the NFT, never the address.
+
+   **The NFT needs the claim**, and the nonce of the session that made it, which only the buyer's tab knows: nobody watching the chain can say the sale is paid first and drop its consent.
+
+   Each of these refuses a sale:
    - the memo names another address;
-   - no claim of the address by the wallet that paid;
-   - it paid PAY_TO less than the claim's price;
-   - it landed before the claim;
-   - for `G`, it created no account;
-   - for `C`, the salt does not deploy at the address from the NFT contract;
+   - for `G`, it created no account, or no claim of the address by this session and the wallet that paid, or it paid PAY_TO less than the claim's price, or it landed before the claim: the account is the buyer's already, so only the NFT is at stake;
+   - for `C`, the salt does not deploy at the address from the NFT contract, or it paid PAY_TO less than the address's price;
    - the address's sale was already paid by another transaction.
 
    A consent is kept only if it authorizes exactly the claim's name, for this address, owned by the NFT contract. A wallet's claim of the address again offers the same consent while it has a day left, so a signature of the first still holds.
-5. **Delivery**, by the desk's alarm, oldest sale first. Each step first asks the chain whether it already happened, so a retry repeats nothing:
+5. **Delivery**, by the desk's alarm, one sale per alarm, the one due first. Each step first asks the chain whether it already happened, so a retry repeats nothing:
    - **`C`:** `deploy` puts the placeholder at the address, with the payer as its admin, NFT or not. Its constructor preauthorizes its own name.
+   - **The token's files:** its picture (`nft::render`: the drawn layers, then the word's patch in Rubik Mono One, a 900 px PNG) and its SEP-50 metadata, each a one-block CAR pinned on Filebase (`dag/import`, then `pin/ls` to check), their CIDs kept on the claim so a retry pins nothing twice.
    - **`G`:** the wallet's consent, when it gave one.
-   - **The token:** `mint`, which registers the name when it is free and consented.
+   - **The token:** `mint` with the metadata's CID, which registers the name when it is free and consented.
 
-   A contract's refusal is final and noted (sold out, the word's token taken, a refused consent); any other failure is tried again, 15 s doubling to 15 min. After 8 failures the sale is set aside as `stuck` for the operator, so it holds up no other. `GET /sale/:address` says what a paid sale got.
+   A contract's refusal is final and noted (sold out, the word's token taken, a refused consent); any other failure is tried again, 15 s doubling up to 15 min, for as long as it takes. A paid sale not yet delivered counts against the supply and its word in every claim. `GET /sale/:address` says what a paid sale got, its picture and metadata on the gateway included.
 
    Every call is simulated with only the operator's authorization; whatever else it needs comes in its auth.
 6. **A `C` salt goes to the server after the payment, not with the claim.** The page buys a campaign `C` address as any other: the salt stays in its escrow until the payment succeeds, then `releaseContract` gives it to the page, which sends it with `/paid`. So `AGENTS.md`'s rule "a salt only from `releaseContract`" stands. A closed tab is the escrows' usual case: the next visit opens the salt and sends it. Only the NFT contract can deploy at a campaign `C` address, and it does so only for an operator, so the salt is worth nothing to anyone else.
 7. **Two sales race for the last token or the same word.** The second gets its address but no NFT, and the Terms say the NFT comes while supply lasts.
-8. **Rendering and IPFS are not built.** Tokens mint with an empty URI, which `set_token_uri` fills once per token. The Worker should render and pin, with resvg-wasm from SVG layers or by compositing the WebP layers. If not, the Python pipeline does, and the URI follows the mint.
+8. **Rendering in the Worker.** The layers are lossless WebP; the server composites them with an integer blend and draws the patch with tiny-skia and the font's outlines: about 25 ms natively, 140 to 260 ms of CPU in the Worker. `gaudy campaign --address … --picture p.png` renders the same token on the operator's machine. Anyone with the art can rebuild a token's picture and check its CID.
 
 **The claim**, `vanity::claim`, is what the token records: one word the address spells, the work and the word's tier.
 - **The word** comes from the span that sets the price. A listed word wins over a hunt it ties with, so `GDEGEN…` claims DEGEN.
@@ -224,7 +235,10 @@ The draw (`crates/nft`) takes only what the token stores: the crew, the level, t
 - A campaign `C` escrow stays until the server has delivered; every visit sends it again until then.
 - `web/dev.ts` serves the folder's art under `./campaign/`, and `web/build.ts` copies it there unhashed (its paths are the manifest's), outside sw.js.
 
-**Not built:** per-wallet session limits; failover between RPC endpoints (the server asks the first of the build's); a check that the luck key's hash is published. On the page: a `G` sale keeps nothing durable for the server, so a tab closed between the sale and `/paid` leaves its token undelivered until someone sends it; `/claim` has no rate limit; one session can claim several addresses before paying; the placeholder's upgrade in YOURS. The older e2e stories of `C` type a deployer, which the campaign hides, so `make e2e` fails while it runs; and a mainnet build fails while `[campaign] active` names a campaign with no mainnet contracts.
+- At BUY NOW, before the wallet signs, the page keeps the sale's session nonce, its hunt and its consent in IndexedDB (`createDeliveries`), and its hash once it lands. A later visit tells the server again of every sale it has not delivered: a `G` sale's hash, if the tab never learnt it, is the account's first operation on Horizon; a `C` sale's salt is in its escrow.
+- Past its share of sessions a day, a client gets its latest luck again, never a refusal, so a shared IP blocks nobody. Every route is rate limited by IP. Unpaid claims go after 30 days, sessions after a day.
+
+**Not built:** one session can claim several addresses before paying; the placeholder's upgrade in YOURS.
 
 ## The contracts
 
@@ -239,10 +253,9 @@ Two crates in `contracts/`, a workspace of their own: Soroban builds them for si
   - operator attestation, `require_auth_for_args` in `src/token.rs` `mint`;
   - `set_operators`, `pause` and `upgrade`, in `src/admin.rs`;
   - TTL extension.
-- **`mint`** is operator-only. It enforces the 1,000 tokens, one per address and one per word, that the word stands in the address and that the address exists, and kind → crew. It stores the earned fields, the nonce, the seed and the metadata's CID. With a registry set, it registers `<prefix><word>` for the address, the contract as the name's owner. It first asks whether the name is taken: trying a taken name would consume the address's consent before failing, and on testnet that rollback cost more write bytes than the simulation counted, so the mint failed. A refused name leaves the token unnamed. `next`, `max`, the manifest hash, address → token and word → token are readable.
+- **`mint`** is operator-only. It enforces the 1,000 tokens, one per address and one per word, that the word stands in the address and that the address exists, and kind → crew. It stores the earned fields, the hash of the session's nonce, the seed and the metadata's CID. With a registry set, it registers `<prefix><word>` for the address, the contract as the name's owner. It first asks whether the name is taken: trying a taken name would consume the address's consent before failing, and on testnet that rollback cost more write bytes than the simulation counted, so the mint failed. A refused name leaves the token unnamed. `next`, `max`, the manifest hash, address → token and word → token are readable.
 - **`deploy(salt, admin, word, expected)`** is operator-only too. It runs with or without a mint, deploys the placeholder at `(this contract, salt)` for the payer, and checks that it lands at the claimed address.
 - **`register_name(token)`**, operator-only: the name of a token minted without it, once its address consents. Unlike a mint, it fails with the registry's refusal.
-- **`set_token_uri(token, uri)`**, operator-only, once per token, with the SEP's `metadata` event: the fallback if the image cannot be rendered at mint.
 - **`set_manifest`** works only until the first mint; `set_registry` moves the names to another registry or prefix.
 - **The operator key decides** who gets a token, a name, and what it earns, so it can be replaced and the contract paused.
 
@@ -265,17 +278,17 @@ The Stellar Registry now names accounts, `G` and smart-account `C`, as well as c
 - **The address consents in two ways.** A `C` placeholder's constructor preauthorizes its own name, as the direct caller; this works during the constructor (testnet). A `G` account's consent is the wallet's auth entry for `preauthorize_account(name, address, NFT contract)`, signed before the account exists and checked when it runs, against the account's signers, the wallet alone by then (testnet, with a key standing in for the wallet).
 - **No reverse lookup on chain.** Address → name goes through the registry's indexer (`/v1/accounts/by-address/{address}`). The token on the address says the same.
 - **Mainnet.** The registry's announcement says account names are live on testnet and mainnet. Its discussion (#2070) says mainnet waits on the v0.8.0 upgrade. Check before launch.
-- **Testnet ids.** The registry's root is `CAAXJETKPYAATU4HVVQUTE2FFBULNFGZNEOC3MS635U5K3GZLAY2HI4M`, and its `unverified` is `CDBL7MNO7UI5OAAIC67UIWKQ4P3S6RVQSFCQXUHUW6TOFCXSYRPNHY4S`. Gaudy's testnet NFT contract is `CABT2AJVKS6F7G3TEB5Z2QPTN3SP3335QAHA63F3S3FFJDV3XKXZFPGJ` (supply 1,000, manifest not set), with the keys `gaudy-admin-testnet` and `gaudy-operator-testnet` in the stellar CLI. The local checkout `~/Documents/Code/Aha/stellar-registry-contracts` is behind and was left alone.
+- **Testnet ids.** The registry's root is `CAAXJETKPYAATU4HVVQUTE2FFBULNFGZNEOC3MS635U5K3GZLAY2HI4M`, and its `unverified` is `CDBL7MNO7UI5OAAIC67UIWKQ4P3S6RVQSFCQXUHUW6TOFCXSYRPNHY4S`. Gaudy's testnet NFT contract is the one `campaign.toml` names, with the keys `gaudy-admin-testnet` and `gaudy-operator-testnet` in the stellar CLI. The local checkout `~/Documents/Code/Aha/stellar-registry-contracts` is behind and was left alone.
 
 ## `token_uri` and IPFS
 
 As SEP-50 v0.2.0 describes:
 
-- `token_uri(id)` returns `ipfs://<metadata CID>`, never a gateway URL. The SEP says clients "SHOULD support `ipfs://`". The CID is fixed at mint, or set once after it if rendering needs the fallback.
-- The metadata is JSON in the SEP's schema:
-  - `name`: `GAUDY #<id> · <word>`;
+- The contract keeps each token's metadata CID, fixed at mint, and one base for all of them that the admin sets (`set_uri_base`): `token_uri(id)` is the base and the CID. The base is Filebase's gateway for now, `https://ipfs.filebase.io/ipfs/`, which every wallet opens; the admin moves every token behind `ipfs://` in one call, as the SEP prefers ("SHOULD support `ipfs://`"), once wallets read it.
+- The metadata is JSON in the SEP's schema, without the token's id, so it is rendered and pinned before the mint:
+  - `name`: `GAUDY · <word>`;
   - `description`;
-  - `image`: `ipfs://<image CID>`;
+  - `image`: the gateway and the image's CID;
   - `external_url`: the address on gaudy.dev;
   - `attributes`: one `{ "trait_type", "value" }` per trait: crew, level, tier, word and each luck slot, named from the manifest.
 - **Resolving.** The contract gives the URI, a gateway turns `ipfs://` into HTTPS, and the JSON gives the image the same way. YOURS does exactly that through `web/src/net/ipfs.js`. The CSP's `connect-src` and `img-src` gain the gateway, and the Privacy notice names it.
@@ -336,28 +349,13 @@ These notes come from looking at `h-head0-0`, `h-head5-2` and `f-head0-1`.
   - Made with AI does not mean safe: infringement is about similarity, not origin.
   - Output made by AI alone has no copyright in the EU or the US (Thaler v. Perlmutter, D.C. Cir., March 2025; certiorari denied March 2026), so copies may be hard to stop.
   - The art is code written with an AI at the owner's direction. Record the owner's choices.
-  - Suggested licence: CC0.
+  - The licence is ChimpDAO's, as for its chi1 collection: the name, logo and artwork remain their owners', and a holder may hold the NFT and show its picture (the Terms). Nothing about it is in the metadata.
 - **An IP lawyer** looks at the final trait sheet and the name.
 
-## Documents to update
+## Documents
 
-- **The Terms** cover:
-  - what the NFT is, and that it is bound to its address;
-  - the name, and who owns its record;
-  - the `C` placeholder and its upgrade;
-  - the licence;
-  - a race for a slot or a word: the NFT comes while supply lasts;
-  - withdrawal;
-  - the end of the campaign.
-- **The Privacy notice:** the server, what it keeps and for how long, and the IPFS gateway.
-- **Receipts and the books** (`gaudy ledger`): record the token id and the name.
-- **`AGENTS.md`:**
-  - the campaign folder and the switch;
-  - one server, for the campaign only, and its secrets;
-  - the supply read once per visit;
-  - the registry read when a card opens;
-  - the campaign's `C` salt sent with the claim;
-  - the campaign's end.
+- **The Terms and the Privacy notice** (`web/legal/`) cover the campaign and testnet. They say that no campaign runs on the main network: change that line when one does.
+- **The receipt** names the NFT and the name the server delivered. The books (`gaudy ledger`) do not: they record money, and the NFT comes free.
 
 ## Phases
 
@@ -397,7 +395,7 @@ End-to-end stories on testnet, each broken once to prove it can fail.
 - **A refused consent.** A wallet that refuses the name's consent gets the address and the NFT, without the name.
 - **A lost claim.** A claim the server dropped is re-sent on the next visit, and the address, NFT and name follow.
 - **No transfer.** The token cannot be transferred or approved.
-- **The splash.** A visit opens on the campaign's splash. A build without a campaign opens on the painter.
+- **The splash.** A visit opens on the campaign's splash, on mainnet too, where its line (`soon`) says the NFTs are on testnet until the contract is there.
 - **Luck per address.** Each find of a hunt shows its own NFT, and the same one when it comes back (built, in the browser); the server's claim agrees, before and after a sale (built, `make campaign-smoke`).
 - **Session limits.** A burst of new sessions from one IP is refused.
 - **Server down.** With the server unreachable, BUY NOW sells nothing.
@@ -414,15 +412,15 @@ End-to-end stories on testnet, each broken once to prove it can fail.
 
 **Checks without a story:**
 - The campaign's build refuses a folder with a missing file, mismatched sizes or a denied name.
-- One check after the reveal: every token's seed matches its nonce under the key and its address.
+- One check after the reveal: every token's seed matches its stored hash under the key and its address (`make campaign-smoke` does it locally, with the local key).
 
 ## To decide (owner)
 
-1. **Licence:** CC0 (suggested) or holder rights.
+1. **Licence:** decided, as ChimpDAO's: the artwork stays its owners'.
 2. **The IPFS pinning service**, and who keeps the pins after the campaign. The chain keeps the fields, the CIDs and the manifest's hash, so anyone with the manifest and the art can rebuild and pin every token again.
 3. **The collection's name**, after clearance.
-4. **Names:** stay in `unverified/` for the whole campaign, or reserve a gated Gaudy subregistry before launch? Should names carry a prefix?
-5. **Session limits:** how long a session lasts, and how many per IP and per wallet.
+4. **Names:** decided, they stay in `unverified/`, without a prefix.
+5. **Session limits:** how long a session lasts, and how many per IP.
 6. **The contract's base:** OpenZeppelin's audited non-fungible module, with its transfer and approval functions overridden to refuse, or the interface written by hand, as Stroopies does.
 
 ## Dropped from the first brief

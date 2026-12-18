@@ -111,9 +111,9 @@ fn placed(target: &Target, kind: Kind, hunt: Hunt) -> Result<(Pattern, (usize, u
     };
     let (mut from, mut to) = (at + fixed.len() - typed, at + fixed.len());
     let char_at = |i: usize| fixed[i - at];
-    // The kind letter and a wildcard behind it are not the word.
-    if from == 0 && fixed.get(1) == Some(&ANY) {
-        from = 2;
+    // The kind letter is never the word (nor a wildcard behind it, skipped below).
+    if from == 0 {
+        from = 1;
     }
     while from < to && char_at(from) == ANY {
         from += 1;
@@ -152,6 +152,13 @@ mod tests {
         let moon = |typed, prefix| word(1, "AMOON", hunt(typed, prefix, ""));
         assert_eq!(moon("moon", "GAMOON"), Ok(("MOON".into(), 5, Tier::Plain)));
         assert_eq!(moon("amoon", "GAMOON"), Ok(("AMOON".into(), 5, Tier::Plain)));
+        // A listed word that starts with the kind letter keeps it, hunted or found.
+        let galaxy = listing(&[("GALAXY", Tier::Cool)]);
+        let galaxy_word = |h| claim(&galaxy, &address_with(Kind::Account, 0, "GALAXY"), h).map(|c| c.word);
+        assert_eq!(galaxy_word(None), Ok("GALAXY".to_string()));
+        assert_eq!(galaxy_word(hunt("galaxy", "GALAXY", "")), Ok("GALAXY".to_string()));
+        // The kind letter is never the word: typed with it, AMOON is still AMOON, or one word would earn two tokens.
+        assert_eq!(moon("gamoon", "GAMOON"), Ok(("AMOON".into(), 5, Tier::Plain)));
         assert_eq!(moon("moon", "G?MOON"), Ok(("MOON".into(), 4, Tier::Plain)));
         assert_eq!(moon("G?MOON", "G?MOON"), Ok(("MOON".into(), 4, Tier::Plain)));
         assert_eq!(moon("m?on", "G?M?ON"), Ok(("MOON".into(), 3, Tier::Plain)));

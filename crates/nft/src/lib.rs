@@ -28,11 +28,21 @@ pub struct Campaign {
     pub registry: &'static str,
     /// The campaign's server (worker/), which delivers each sale's token.
     pub server: &'static str,
+    /// The IPFS gateway a token's links go through: `https://…/ipfs/`.
+    pub gateway: &'static str,
     /// The `G` crew, then the `C` crew.
     pub crews: [Crew; 2],
     /// The art, as canonical JSON, and its SHA-256: the hash the contract keeps.
     pub manifest: &'static str,
     pub manifest_hash: [u8; 32],
+}
+
+/// What the page opens on, on every network: the campaign's line (its `soon`
+/// where it does not run yet), its story and its levels' names.
+pub struct Landing {
+    pub line: &'static str,
+    pub lore: &'static [&'static str],
+    pub levels: &'static [&'static str],
 }
 
 pub struct Crew {
@@ -84,6 +94,14 @@ pub struct File {
 }
 
 include!(concat!(env!("OUT_DIR"), "/campaign.rs"));
+
+/// The render rule, which the manifest holds: see [`render`].
+pub mod rule {
+    include!("../rule.rs");
+}
+
+#[cfg(feature = "render")]
+pub mod render;
 
 /// What a slot or trait drew: an option, or nothing.
 pub const NONE: &str = "none";
@@ -141,8 +159,9 @@ pub fn nameable(name: &str) -> bool {
 
 /// The seed the token of `address` draws from, in the session whose seed is
 /// `session`: every address its own luck, and the same address the same luck
-/// for as long as the session lasts. The token stores this seed and its
-/// session's nonce, so anyone holding the luck key can check it.
+/// for as long as the session lasts. The token stores this seed and the
+/// hash of its session's nonce, which the session's seed is the HMAC of, so
+/// anyone holding the luck key can check it.
 pub fn token_seed(session: &[u8; 32], address: &str) -> [u8; 32] {
     Sha256::new()
         .chain_update(b"gaudy token seed")

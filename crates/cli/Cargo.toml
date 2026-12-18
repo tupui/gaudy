@@ -13,7 +13,7 @@ path = "src/main.rs"
 [dependencies]
 vanity = { workspace = true, features = ["precomputed"] }
 vanity-fast.workspace = true
-nft.workspace = true
+nft = { workspace = true, features = ["art"] }
 hex.workspace = true
 clap = { version = "4", features = ["derive"] }
 # `gaudy ledger`: blocking HTTP, JSON rows and Horizon's RFC 3339 times.

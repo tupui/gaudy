@@ -4,25 +4,32 @@
 # is an option, <option>.webp, or a level variant, <option>@<level>.webp, used
 # from that level until a higher one. An option's weight is 1 unless
 # [slots.<slot>.weights] says otherwise, and [slots.<slot>.needs] can keep one
-# for a level or tier: needs.crown = { level = 3, tier = 2 }.
+# for a level or tier (tier 0 plain, 1 cool, 2 legendary):
+# needs.crown = { level = 2, tier = 2 }.
 name = "Bottom Feeders"
 
-# The word's patch: centre x, y and rotation in degrees on a 1000-wide canvas,
-# drawn between the slots numbered below `order` and the rest.
+# The word's patch, on the left of the chest: centre x, y and rotation in
+# degrees on a 1000-wide canvas, drawn between the slots numbered below
+# `order` and the rest.
 [patch]
-at = [215, 936, 5]
+at = [300, 946, 4]
 order = 35
 
-# The colour behind everything, from each level on.
+# The colour behind everything, from each level on: the shore's dry colours
+# at Clean, then the acid's punchy ones and the abyss; lime at Splashed and
+# Dripping only (from Soaked the cap would melt into it), never behind a green
+# Molten fish.
 [background]
-0 = ["#e9a13b", "#8fb3ad", "#d9d2c1", "#b4553d", "#a9bccb", "#e3a7a0"]
-1 = ["#c6ff1a", "#ff5a1f", "#eef3e2", "#050604"]
+0 = ["#e9a13b", "#8fb3ad", "#cdb88a", "#e3a7a0", "#a9bccb"]
+1 = ["#c6ff1a", "#ff5a1f", "#eef3e2", "#050604", "#ff4f9a"]
+3 = ["#ff5a1f", "#eef3e2", "#050604", "#ff4f9a"]
+4 = ["#ff5a1f", "#050604", "#eef3e2", "#0b2a3a", "#2b1f3f"]
 
-# Drawn by luck and shown through the slots that follow it. From Molten on,
-# the skin is melted.
+# Drawn by luck and shown through the slots that follow it. Each skin is a
+# colour, a crest of spines and a pattern of its own (plum, teal, rust,
+# ghost, midnight); at Molten (its @4 files) the acid has turned it green.
 [traits.skin]
 options = ["0", "1", "2", "3", "4"]
-from_level = { 4 = "melted" }
 
 [slots.back]
 follows = "skin"
@@ -30,10 +37,134 @@ follows = "skin"
 [slots.head]
 follows = "skin"
 
-# The acid on the ground, from Splashed on.
+# The acid that missed, on the shoulders, from Splashed on: three throws,
+# drawn by luck, each with more hits at every level.
 [slots.splat]
 from_level = 1
 
-# Half the anglerfish wear nothing on the head.
+# Carried behind the shoulders; the kraken's arm comes with a legendary word.
+[slots.gear]
+none = 40
+
+[slots.gear.weights]
+scuba-tank = 16
+net = 14
+harpoon = 12
+anchor = 12
+kraken-arm = 4
+
+[slots.gear.needs]
+kraken-arm = { tier = 2 }
+
+# What it wears. The glowing mesh is earned from Dripping; the brass diving
+# corselet comes with a legendary word.
+[slots.outfit.weights]
+oilskin = 16
+wetsuit = 14
+bib-overalls = 14
+salt-hoodie = 13
+barnacle-denim = 12
+glow-mesh = 5
+mark-v = 4
+
+[slots.outfit.needs]
+glow-mesh = { level = 2 }
+mark-v = { tier = 2 }
+
+# The jaw's inside. The teeth stay bone at every level.
+[slots.mouth.weights]
+fangs = 18
+snaggle = 16
+clamped = 14
+gulp = 12
+catch = 10
+knocked-out = 8
+throat-glow = 4
+tackle-snag = 4
+
+[slots.mouth.needs]
+throat-glow = { level = 2 }
+tackle-snag = { tier = 2 }
+
+# The eyes, a slot of their own over any skin, lit by the acid from Soaked
+# (the near one) and at Molten (both).
+[slots.eyes.weights]
+stare = 16
+side-eye = 15
+slit = 14
+milky = 12
+odd-eyes = 10
+wince = 8
+photophore = 5
+barreleye = 4
+
+[slots.eyes.needs]
+photophore = { level = 2 }
+barreleye = { tier = 2 }
+
+# What the deep or a hook left on the face; half the fish carry nothing.
+[slots.marks]
+none = 50
+
+[slots.marks.weights]
+barnacles = 16
+hooked = 14
+bite = 12
+stitches = 12
+tangle = 10
+lamprey = 8
+coral-growth = 5
+pearl-crust = 4
+
+[slots.marks.needs]
+coral-growth = { level = 2 }
+pearl-crust = { tier = 2 }
+
+# What hangs at the stalk's end. Its own glow until Dripping, acid from Soaked.
+[slots.lure.weights]
+bulb = 18
+lantern = 14
+crankbait = 12
+starfish = 12
+light-bulb = 12
+skull-lamp = 8
+disco-ball = 4
+black-pearl = 3
+
+[slots.lure.needs]
+disco-ball = { level = 2 }
+black-pearl = { tier = 2 }
+
+# On the crown, carrying the acid that lands on it; most fish go bare.
 [slots.headwear]
-none = 3
+none = 60
+
+[slots.headwear.weights]
+diving-mask = 14
+crab = 14
+hermit-shell = 12
+octopus = 10
+welder-mask = 10
+sea-urchin = 10
+lighthouse = 4
+glass-dome = 3
+
+[slots.headwear.needs]
+lighthouse = { level = 2 }
+glass-dome = { tier = 2 }
+
+# The water round it.
+[slots.murk]
+none = 40
+
+[slots.murk.weights]
+bubbles = 18
+marine-snow = 16
+plankton = 12
+fish-school = 8
+bloom = 4
+sonar = 3
+
+[slots.murk.needs]
+bloom = { level = 2 }
+sonar = { tier = 1 }

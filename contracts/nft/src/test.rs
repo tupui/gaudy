@@ -8,6 +8,9 @@ use soroban_sdk::{Address, BytesN, Env, IntoVal, String, Vec, vec};
 
 use crate::{Error, GaudyNft, GaudyNftClient};
 
+/// A metadata content id.
+const CID: &str = "bafkreigi6zxiwbmsbygs5dutkojs25bw4yknfmtbxppjt7xz7le3bbkifu";
+
 /// What a refused call answers.
 fn refused(error: Error) -> soroban_sdk::Error {
     error.into()
@@ -49,6 +52,7 @@ fn setup<'a>(max: u32) -> Setup<'a> {
             hash,
             Option::<Address>::None,
             String::from_str(&e, ""),
+            String::from_str(&e, "https://gw.example/ipfs/"),
         ),
     );
     let nft = GaudyNftClient::new(&e, &id);
@@ -90,8 +94,8 @@ impl Setup<'_> {
 
     fn mint(&self, to: &Address, word: &String) -> Result<u32, soroban_sdk::Error> {
         let b = BytesN::from_array(&self.e, &[1; 32]);
-        let uri = String::from_str(&self.e, "ipfs://bafy");
-        match self.nft.try_mint(&self.operator, to, word, &2, &1, &b, &b, &uri) {
+        let cid = String::from_str(&self.e, CID);
+        match self.nft.try_mint(&self.operator, to, word, &2, &1, &b, &b, &cid) {
             Ok(Ok(id)) => Ok(id),
             Err(Ok(e)) => Err(e),
             other => panic!("{other:?}"),
@@ -111,7 +115,10 @@ fn a_mint_puts_a_token_on_the_address_with_what_it_earned() {
     assert_eq!((token.level, token.tier), (2, 1));
     assert_eq!(s.nft.owner_of(&0), to);
     assert_eq!(s.nft.balance(&to), 1);
-    assert_eq!(s.nft.token_uri(&0), String::from_str(&s.e, "ipfs://bafy"));
+    assert_eq!(
+        s.nft.token_uri(&0),
+        String::from_str(&s.e, &std::format!("https://gw.example/ipfs/{CID}"))
+    );
     assert_eq!(s.nft.token_of_word(&word), Some(0));
     assert_eq!(s.nft.next(), 1);
 }
@@ -255,25 +262,32 @@ fn the_art_freezes_at_the_first_mint() {
 }
 
 #[test]
-fn a_uri_follows_a_mint_once() {
+fn a_token_keeps_its_content_id_and_the_admin_moves_the_base() {
     let mut s = setup(10);
     let to = s.address();
     let word = s.word(&to, 1, 5);
     let b = BytesN::from_array(&s.e, &[1; 32]);
-    s.nft
-        .mint(&s.operator, &to, &word, &0, &0, &b, &b, &String::from_str(&s.e, ""));
-    let uri = String::from_str(&s.e, "ipfs://bafymeta");
-    s.nft.set_token_uri(&s.operator, &0, &uri);
-    assert_eq!(s.nft.token_uri(&0), uri);
+    for bad in ["", "Qm123456789", "bafy/../x", "https://x"] {
+        assert_eq!(
+            s.nft
+                .try_mint(&s.operator, &to, &word, &0, &0, &b, &b, &String::from_str(&s.e, bad)),
+            Err(Ok(refused(Error::BadCid))),
+            "{bad}"
+        );
+    }
+    s.mint(&to, &word).unwrap();
+    s.nft.set_uri_base(&String::from_str(&s.e, "ipfs://"));
     assert_eq!(
-        s.nft.try_set_token_uri(&s.operator, &0, &uri),
-        Err(Ok(refused(Error::UriSet)))
+        s.nft.token_uri(&0),
+        String::from_str(&s.e, &std::format!("ipfs://{CID}"))
     );
-    assert_eq!(
-        s.nft
-            .try_set_token_uri(&s.operator, &0, &String::from_str(&s.e, "https://x")),
-        Err(Ok(refused(Error::BadUri)))
-    );
+    for bad in ["http://x/", "https://x", "ipfs:/", "javascript:alert(1)//"] {
+        assert_eq!(
+            s.nft.try_set_uri_base(&String::from_str(&s.e, bad)),
+            Err(Ok(refused(Error::BadUri))),
+            "{bad}"
+        );
+    }
 }
 
 #[test]

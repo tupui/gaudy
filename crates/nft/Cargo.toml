@@ -6,8 +6,19 @@ edition.workspace = true
 rust-version.workspace = true
 publish = false
 
+[features]
+# A token's picture (src/render.rs), for the campaign's server, and every
+# layer of the art compiled in (`ART`). The page's module leaves both out.
+render = ["dep:image-webp", "dep:png", "dep:tiny-skia", "dep:ab_glyph"]
+art = ["render"]
+
 [dependencies]
 sha2.workspace = true
+# Exact versions: a token's bytes, and so its CID, depend on them.
+image-webp = { version = "=0.2.5", optional = true }
+png = { version = "=0.18.1", optional = true }
+tiny-skia = { version = "=0.12.0", default-features = false, features = ["std"], optional = true }
+ab_glyph = { version = "=0.2.33", default-features = false, features = ["std"], optional = true }
 
 # build.rs and tests/folder.rs share folder.rs, which reads the campaign.
 [build-dependencies]

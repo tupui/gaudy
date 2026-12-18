@@ -6,9 +6,10 @@ or `GAMOON…`. A buyer pauses the feed or hunts a word, connects a wallet and
 signs one transaction to take the address.
 
 Both kinds of Stellar addresses are on offer. An account address starts with
-`G` and a contract address starts with `C`. There is no server: the site is
-static files, and everything runs in the browser, in a WebAssembly module
-built from this repository.
+`G` and a contract address starts with `C`. The site is static
+files, and everything runs in the browser, in a WebAssembly module built from
+this repository. Only a campaign, when one runs, has a server (`worker/`),
+which delivers its NFTs.
 
 ## How a sale works
 
@@ -118,10 +119,9 @@ The project needs Rust 1.95 with the `wasm32-unknown-unknown` target,
 make dev
 ```
 
-This builds the module for testnet and the wallet kit, and serves the page on
-<http://localhost:8644/>. A build picks its network from `GAUDY_NETWORK` in
-`.env`, testnet unless it says mainnet. The site deployed at
-<https://gaudy.dev> is always a mainnet build.
+This builds the modules and the wallet kit, and serves the page on
+<http://localhost:8644/>, on testnet. The site at <https://gaudy.dev> runs on
+mainnet, and on testnet with `?network=testnet`.
 
 ```bash
 make smoke

@@ -25,7 +25,8 @@ import { createRpc } from './src/net/rpc.js';
 import { createStellar } from './src/net/stellar.js';
 import { buyAccount } from './src/sale/account.js';
 import { buyContract, settlePending } from './src/sale/contract.js';
-import { createEscrows } from './src/sale/escrows.js';
+import { createDeliveries, createEscrows } from './src/sale/escrows.js';
+import { toBase64 } from './src/net/bytes.js';
 import { purchases } from './src/sale/purchases.js';
 import { receiptFor } from './src/sale/receipt.js';
 
@@ -63,6 +64,10 @@ const drips = createDrips(el.hero, $('drips'));
 const MAX_ROWS = 48;
 /** Finds after which a hunt ends: it has shown enough to pick from. */
 const MAX_FINDS = 20;
+/** The page's network (gate.js), and its module: the same code, compiled for each. */
+const { network } = document.documentElement.dataset;
+const wasmUrl = network === 'testnet' ? new URL('./pkg/gaudy_bg.wasm', import.meta.url) : new URL('./pkg/mainnet_bg.wasm', import.meta.url);
+if (network === 'testnet') document.querySelector('.mark').href = './?network=testnet';
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 const narrow = matchMedia('(max-width: 720px)');
 
@@ -264,6 +269,10 @@ function place(hit) {
     if (splash.up && splash.hit && !state.resting) {
       state.resting = true;
       app.grinder.stop();
+      // Finds already waiting for their turn stay unseen too.
+      for (const waiting of state.queue.splice(0)) drop(waiting);
+      drop(state.best);
+      state.best = null;
     }
   }
   while (el.feed.children.length > MAX_ROWS) {
@@ -345,6 +354,8 @@ function better(a, b) {
  * minute while its workers do not.
  */
 function onFeed(hit) {
+  // Resting on the splash's find: one still in flight from a worker stays unseen.
+  if (state.resting) return drop(hit);
   const now = performance.now();
   const cooldown = app.site.feed.cooldownSecs * 1000;
   const cooling = wordsOf(hit).some((w) => now - (state.shownAt.get(w) ?? -Infinity) < cooldown);
@@ -811,7 +822,8 @@ async function connectWallet() {
     const address = await w.connect(app.site.passphrase);
     if (kindOf(address) !== 'G') throw new Error('The wallet gave no G address.');
     state.wallet = address;
-    if (state.stage?.token) checkToken(state.stage).catch(() => {});
+    // Kept, so BUY NOW waits for what the card will show.
+    if (state.stage?.token) state.stage.token.checking = checkToken(state.stage).catch(() => {});
   } catch {
     // Closing the picker rejects too: that is a cancel, not an error worth shouting.
     const down = !state.kit;
@@ -933,10 +945,7 @@ function closeStage() {
   el.body.classList.remove('is-staged');
   setBehind(false);
   dropReceipt();
-  // A campaign's C salt is the server's to deploy: its escrow goes once the server delivered (deliver, recover).
-  if (s.phase === 'won' && s.sale.kind === 'C' && !ofCampaign(s.sale) && performance.now() - s.wonAt >= READ_MS) {
-    app.escrows.delete(s.sale.hash).catch(() => {});
-  }
+  if (s.phase === 'won' && s.sale.kind === 'C' && performance.now() - s.wonAt >= READ_MS) forgetSalt(s.sale).catch(() => {});
   drop(s.hit);
   if (s.from?.isConnected && !s.from.disabled) s.from.focus({ preventScroll: true });
   else el.feed.querySelector('.hit:not(:disabled)')?.focus({ preventScroll: true });
@@ -989,6 +998,12 @@ async function onAct() {
     setPhase('connecting');
     await connectWallet();
     if (state.stage !== s) return;
+    // A campaign card shows what comes with the address before BUY NOW can be pressed.
+    if (s.token?.checking) {
+      setPhase('check');
+      await s.token.checking;
+      if (state.stage !== s) return;
+    }
     setPhase('ready');
     return;
   }
@@ -1215,6 +1230,7 @@ async function readyToken(s) {
   } catch (error) {
     if (state.stage !== s) return false;
     if (error.code === 'taken') lose('taken');
+    else if (error.code === 'over') lose('error', app.campaign.end);
     else if (t.down) lose('server');
     else lose('error', `The campaign's server refused: ${error.code}.`);
     return false;
@@ -1231,9 +1247,20 @@ async function readyToken(s) {
   }
   t.consent = null;
   if (answer.consent && !t.noName) {
+    // The wallet signs only the consent the module builds for this address and name.
+    let own;
+    try {
+      own = toBase64(gaudy.consentPreimage(s.hit.address, t.claim.name, answer.consentNonce, answer.consentUntil));
+    } catch {
+      own = null;
+    }
+    if (own !== answer.consent) {
+      lose('error', 'The campaign\'s server asked the wallet to sign something other than the name\'s consent.');
+      return false;
+    }
     setPhase('name');
     try {
-      t.consent = await (await kit()).signAuthEntry(answer.consent, { networkPassphrase: app.site.passphrase, address: state.wallet });
+      t.consent = await (await kit()).signAuthEntry(own, { networkPassphrase: app.site.passphrase, address: state.wallet });
     } catch {
       if (state.stage !== s) return false;
       t.noName = true;
@@ -1244,7 +1271,21 @@ async function readyToken(s) {
     }
     if (state.stage !== s) return false;
   }
+  // Before the wallet signs the sale: a tab closed from here on leaves what a
+  // later visit needs to tell the server.
+  const { nonce } = await app.server.luck();
+  t.nonce = nonce;
+  await app.deliveries.put({ address: s.hit.address, nonce, hunt: s.hit.typed, consent: t.consent ?? undefined, at: Date.now() }).catch(() => {});
   return true;
+}
+
+/**
+ * Whether the server's answer to a payment leaves it to be told again: it was
+ * not reached, was busy, or its node does not see the sale yet. Anything else
+ * it says is final.
+ */
+function untold(error) {
+  return ['down', 'unpaid', 'unsold'].includes(error.code) || error.status >= 500 || error.status === 429;
 }
 
 /** The sale landed: the server checks its payment, then delivers the token, the name and, for C, the placeholder. */
@@ -1252,7 +1293,8 @@ async function deliver(s, result) {
   const t = s.token;
   t.delivery = { state: 'paying' };
   paintNft(s);
-  const body = { address: s.hit.address, hash: result.hash, salt: result.salt, consent: t.consent ?? undefined };
+  const body = { nonce: t.nonce, address: s.hit.address, hash: result.hash, salt: result.salt, hunt: s.hit.typed, consent: t.consent ?? undefined };
+  await app.deliveries.put({ ...body, at: Date.now() }).catch(() => {});
   for (let i = 1; ; i++) {
     try {
       const paid = await app.server.paid(body);
@@ -1260,10 +1302,11 @@ async function deliver(s, result) {
       if (t.dropped) console.warn(`The server dropped the name's consent: the wallet's signature, ${body.consent.length} characters, did not check.`);
       break;
     } catch (error) {
-      // The server's node may not see the sale yet; anything else it says is final.
-      const later = ['down', 'unpaid', 'unsold'].includes(error.code) || error.status >= 500;
+      const later = untold(error);
       if (!later || i === 6) {
-        t.delivery = { state: 'refused', note: error.code };
+        // Refused: final. Unanswered: the next visit tells the server again.
+        if (!later) app.deliveries.delete(s.hit.address).catch(() => {});
+        t.delivery = { state: later ? 'later' : 'refused', note: error.code };
         paintNft(s);
         return;
       }
@@ -1277,8 +1320,11 @@ async function deliver(s, result) {
       // Asked again.
     }
     paintNft(s);
-    if (t.delivery.state === 'done' && s.hit.kind === 'C') app.escrows.delete(result.hash).catch(() => {});
-    if (t.delivery.state === 'done' || t.delivery.state === 'stuck') return;
+    if (t.delivery.state === 'done') {
+      app.deliveries.delete(s.hit.address).catch(() => {});
+      if (s.hit.kind === 'C') app.escrows.delete(result.hash).catch(() => {});
+      return;
+    }
     await sleep(3000);
   }
 }
@@ -1291,13 +1337,16 @@ function tokenLines(s) {
   const d = t.delivery;
   if (d) {
     const unnamed = t.dropped ? 'NO NAME: THE WALLET’S SIGNATURE DID NOT CHECK' : 'NO NAME';
-    if (d.state === 'done') return [[d.token !== null ? `TOKEN #${d.token} DELIVERED` : 'DELIVERED', false], ...(d.named ? [[`NAMED ${d.name}`, false]] : d.token !== null ? [[unnamed, true]] : [])];
-    if (d.state === 'stuck') return [[`DELIVERY STUCK: ${d.note ?? 'write to us with the transaction'}`, true]];
+    if (d.state === 'done') {
+      const minted = d.token !== null ? [[`TOKEN #${d.token} DELIVERED`, false, d.image]] : [['DELIVERED', false]];
+      return [...minted, ...(d.named ? [[`NAMED ${d.name}`, false]] : d.token !== null ? [[unnamed, true]] : [])];
+    }
     if (d.state === 'refused') return [[`THE SERVER REFUSED THE SALE: ${d.note}`, true]];
-    return [['DELIVERING…', false]];
+    if (d.state === 'later') return [['THE SERVER DID NOT ANSWER: THIS BROWSER TELLS IT AGAIN ON YOUR NEXT VISIT', true]];
+    return [[d.tries ? `DELIVERING… THE SERVER TRIES AGAIN (${d.tries})` : 'DELIVERING…', false]];
   }
   if (t.down) return [['THE CAMPAIGN’S SERVER DOES NOT ANSWER: NOTHING SELLS NOW', true]];
-  if (t.refused === 'sessions') return [['NO NEW SESSION FROM THIS CONNECTION TODAY: NOTHING SELLS UNTIL TOMORROW', true]];
+  if (t.refused === 'over') return [[app.campaign.end.toUpperCase(), true]];
   if (t.refused) return [[`THE SERVER REFUSED: ${t.refused}`, true]];
   if (!a) return [[state.wallet ? 'CHECKING WHAT IS LEFT…' : 'CONNECT TO CHECK WHAT IS LEFT', false], ...nameLine(t)];
   if (!a.token) return [[a.left === 0 ? 'NO NFT: ALL ARE OUT' : `NO NFT: ${t.claim.word}’S IS TAKEN`, true]];
@@ -1348,7 +1397,16 @@ function paintNft(s) {
     t.painted = t.drawn;
     paintMember(el.nftArt, s.hit, { claim: t.claim, drawn: t.drawn }).catch(() => {});
   }
-  el.nftState.replaceChildren(...tokenLines(s).map(([text, off]) => node('span', off ? 'is-off' : null, text)));
+  el.nftState.replaceChildren(
+    ...tokenLines(s).map(([text, off, href]) => {
+      if (!href) return node('span', off ? 'is-off' : null, text);
+      const a = node('a', null, text);
+      a.href = href;
+      a.target = '_blank';
+      a.rel = 'noopener';
+      return a;
+    }),
+  );
 }
 
 // ── yours ──────────────────────────────────────────────────────────────────
@@ -1506,8 +1564,8 @@ const mono = (v) => (v ? node('span', 'mono', v) : null);
 const utc = (when) => `${when.toISOString().slice(0, 19).replace('T', ' ')} UTC`;
 const euros = (cents) => `${(cents / 100).toFixed(2)} EUR`;
 
-/** A receipt (`receiptFor`) as lines; what it lacks is left out. */
-function fillReceipt(r, sale) {
+/** A receipt (`receiptFor`) as lines, with what the campaign's server delivered; what it lacks is left out. */
+function fillReceipt(r, sale, came) {
   const seller = app.site.seller;
   el.rcSeller.replaceChildren(
     node('p', 'rc-name', seller.name),
@@ -1525,6 +1583,8 @@ function fillReceipt(r, sale) {
     receiptLine('Salt', mono(sale.salt));
     receiptLine('Deployer', mono(sale.deployer));
   }
+  if (came?.token != null) receiptLine('NFT', `${app.campaign.name} #${came.token}, ${came.word}`);
+  if (came?.named) receiptLine('Name', `${came.name}, in the Stellar Registry`);
   receiptLine('Buyer wallet', mono(sale.wallet));
   receiptLine('Price', `${xlm(r.price)} XLM`, r.eur ? euros(r.eur.price) : null);
   receiptLine('VAT rate', `${r.vatRate}%`);
@@ -1536,6 +1596,7 @@ function fillReceipt(r, sale) {
   if (sale.funding) receiptLine('Account funding', `${xlm(sale.funding)} XLM`);
   receiptLine('Paid to', mono(app.site.payTo));
   receiptLine('Network', `Stellar ${app.site.network}`);
+  if (app.site.network !== 'mainnet') receiptLine('Testnet', 'Play money: nothing of value was sold, and the address does not exist on mainnet.');
   receiptLine('Transaction', mono(sale.hash), mono(explorer(`tx/${sale.hash}`)));
   receiptLine('Consent', 'Before buying, you agreed to immediate delivery and acknowledged that you lose your right of withdrawal once the transaction confirms.');
 }
@@ -1548,7 +1609,10 @@ function fillReceipt(r, sale) {
 async function openReceipt(sale, button) {
   const asked = { button };
   state.receipt = asked;
+  // A campaign's NFT and name, as its server delivered them; a sale without has none.
+  const asks = app.campaign ? app.server.sale(sale.address).catch(() => null) : null;
   let r;
+  let came;
   button.disabled = true;
   button.textContent = 'LOADING';
   try {
@@ -1556,12 +1620,13 @@ async function openReceipt(sale, button) {
   } catch {
     r = gaudy.receipt(sale.price);
   } finally {
+    came = await asks;
     button.disabled = false;
     button.textContent = 'RECEIPT';
   }
   // Its card or BOUGHT has closed, or another receipt was asked for.
   if (state.receipt !== asked) return;
-  fillReceipt(r, sale);
+  fillReceipt(r, sale, came);
   el.body.classList.add('has-receipt');
   if (!handheld()) return window.print();
   el.stage.inert = true;
@@ -1654,21 +1719,70 @@ function wire() {
 /** C sales closed tabs left: each salt that is ready shows, one card after another. */
 async function recover() {
   state.recovered = await settlePending({ gaudy, chain: app.chain, escrows: app.escrows });
-  // A campaign C sale a closed tab left: its salt goes to the server, which
-  // deploys it; its escrow goes once the server has delivered, and until
-  // then every visit sends it again.
-  for (const sale of state.recovered.filter(ofCampaign)) {
-    app.server.paid({ address: sale.address, hash: sale.hash, salt: sale.salt })
-      .then(() => app.server.sale(sale.address))
-      .then((d) => d.state === 'done' && app.escrows.delete(sale.hash))
-      .catch(() => {});
-  }
+  if (app.campaign) await redeliver(state.recovered).catch(() => {});
   showRecovered();
+}
+
+/** A pending delivery is dropped when its sale has not landed after this long. */
+const NEVER_LANDED_MS = 24 * 3600 * 1000;
+
+/**
+ * Campaign sales a closed tab left before the server delivered them: each
+ * is told to the server again, with its session's nonce, and its record goes
+ * once delivered. A sale whose hash the tab never learnt is found on chain:
+ * a C sale's in its escrow, a G sale's as the transaction that created the
+ * account. One that never landed goes after a day; a read that failed says
+ * nothing, and leaves it to a later visit.
+ */
+async function redeliver(recovered) {
+  const escrows = await app.escrows.all();
+  for (const d of await app.deliveries.all()) {
+    let { hash, salt } = d;
+    const kind = kindOf(d.address);
+    if (kind === 'C') {
+      const escrow = recovered.find((r) => r.address === d.address);
+      hash ??= escrow?.hash;
+      salt ??= escrow?.salt;
+      // Its salt opens only once its payment landed. Until then its escrow stays, and so does this record.
+      if (!salt) {
+        if (!escrows.some((r) => r.address === d.address) && Date.now() - d.at > NEVER_LANDED_MS) await app.deliveries.delete(d.address);
+        continue;
+      }
+    } else if (!hash) {
+      try {
+        hash = await app.horizon.created(d.address);
+      } catch {
+        continue;
+      }
+    }
+    if (!hash) {
+      if (Date.now() - d.at > NEVER_LANDED_MS) await app.deliveries.delete(d.address);
+      continue;
+    }
+    try {
+      await app.server.paid({ nonce: d.nonce, address: d.address, hash, salt, hunt: d.hunt, consent: d.consent });
+    } catch (error) {
+      // Refused for good (not its claim, not paid): nothing more to tell.
+      if (!untold(error)) await app.deliveries.delete(d.address);
+      continue;
+    }
+    const sale = await app.server.sale(d.address).catch(() => null);
+    if (sale?.state === 'done') {
+      await app.deliveries.delete(d.address);
+      if (kind === 'C') await app.escrows.delete(hash).catch(() => {});
+    }
+  }
 }
 
 /** Whether `sale` is a C sale deployed by the running campaign's contract. */
 function ofCampaign(sale) {
   return !!app.campaign && kindOf(sale.address) === 'C' && sale.deployer === app.campaign.nft;
+}
+
+/** A read salt's escrow goes; a campaign's stays while its delivery is pending, since the server deploys with it. */
+async function forgetSalt(sale) {
+  if (ofCampaign(sale) && (await app.deliveries.all()).some((d) => d.address === sale.address)) return;
+  await app.escrows.delete(sale.hash);
 }
 
 /** Opens the next recovered salt, if any, once nothing covers its card: closing it deletes its record. */
@@ -1688,16 +1802,19 @@ function busy() {
 async function boot() {
   wire();
   try {
-    await init();
+    await init({ module_or_path: wasmUrl });
     app.site = gaudy.site();
+    // Never one network's sales under the other's marker.
+    if (app.site.network !== network) throw new Error(`the ${network} page loaded ${app.site.network}'s module`);
     app.rpc = createRpc(app.site.rpc);
     const cache = createCache();
     app.horizon = createHorizon(app.site.horizon, cache);
     app.chain = createStellar({ gaudy, rpc: app.rpc, horizon: app.horizon, cache });
     app.rate = createLiveRate({ gaudy, rpc: app.rpc, cache });
-    app.escrows = createEscrows();
+    app.escrows = createEscrows(app.site.network);
+    app.deliveries = createDeliveries(app.site.network);
     app.campaign = gaudy.campaign();
-    loaded({ campaign: app.campaign });
+    loaded({ campaign: gaudy.landing() });
     if (app.campaign) {
       app.server = createCampaign({ gaudy, server: app.campaign.server });
       app.registry = createRegistry({ gaudy, rpc: app.rpc, cache });
@@ -1706,7 +1823,7 @@ async function boot() {
     // Before the grinders: a browser that cannot grind still gives its salts back.
     recover().catch(() => {});
     app.grinder = await createGrinder({
-      wasmUrl: new URL('./pkg/gaudy_bg.wasm', import.meta.url),
+      wasmUrl,
       glueUrl: new URL('./pkg/gaudy.js', import.meta.url).href,
       // `?grind=cpu` leaves the GPU alone, `?grind=gpu` runs it by itself.
       backend: new URLSearchParams(location.search).get('grind'),
@@ -1733,13 +1850,13 @@ async function boot() {
   onWord();
 }
 
-/** The module, loaded: the campaign's splash waits on it to draw its member. */
+/** The module, loaded: the campaign's splash waits on it for its words. */
 let loaded;
 const ready = new Promise((resolve) => { loaded = resolve; });
 
 // Every load opens on GAUDY in front of the drop, which boots underneath;
-// ?card renders the social card alone. While a campaign runs (dev.ts and
-// build.ts mark the page with it), its member stands in for the painter.
+// ?card renders the social card alone. The campaign's landing (dev.ts and
+// build.ts mark the page with it) is the same on both networks.
 const splash = createSplash({
   art: document.documentElement.dataset.campaign
     ? ibexArt({ painter: painterArt({ src: './assets/painter.webp' }), ready })

@@ -5,12 +5,14 @@
 name = "GAUDY"
 # The splash's line, and the closing screen's once the supply is gone.
 line = "1,000 of them, ground out on your own machine."
+# The line on a network where the campaign has no contracts yet.
+soon = "Ground out on your own machine. The NFTs are on testnet for now."
 end = "All 1,000 are out. The drop is over."
 # The splash's story, a paragraph per blank line.
 lore = """
-The ibex live on ledges where the air runs thin. The anglerfish live in a dark the sun never reaches. Nothing else makes it there; they thrive on it, and they never stop. Neither does your machine, grinding until it finds your address.
+Sepp the ibex lives on ledges where the air runs thin. Nix the anglerfish lives in a dark the sun never reaches. Nothing else makes it there; they thrive on it, and they never stop. Neither does your machine, grinding until it finds your address.
 
-GAUDY, the painter who drips acid on chain, pours on whatever it finds: an ibex for an account, an anglerfish for a contract. A short word barely splashes it. Every letter more is work your machine did, and he pours more for it, until it melts. The one you buy, you minted.
+GAUDY, the painter who drips acid on chain, pours on whatever it finds: an ibex of the Last Hut for an account, an anglerfish of the Bottom Feeders for a contract. A short word barely splashes it. Every letter more is work your machine did, and he pours more for it, until it melts. The one you buy, you minted.
 """
 supply = 1000
 
@@ -49,9 +51,11 @@ prefix = ""
 
 # Per network: the NFT contract, also the deployer of every campaign C
 # address, the registry's contract, and the campaign's server (worker/),
-# which the page asks and the CSP allows. A build for a network missing here
-# fails. Testnet's server is the local one (make campaign-dev).
+# which the page asks and the CSP allows. On a network missing here the
+# campaign does not run. A local build (make dev, make campaign-dev) points the
+# page at the server on this machine instead (GAUDY_CAMPAIGN_SERVER).
 [network.testnet]
-nft = "CABT2AJVKS6F7G3TEB5Z2QPTN3SP3335QAHA63F3S3FFJDV3XKXZFPGJ"
+nft = "CAA24AC5O5X57PIGDQ6LHLGTY5UC5EUOU4MOFCFIK6MPZHBXF22CVRLQ"
 registry = "CDBL7MNO7UI5OAAIC67UIWKQ4P3S6RVQSFCQXUHUW6TOFCXSYRPNHY4S"
-server = "http://localhost:8645"
+server = "https://gaudy-campaign-testnet.tansu-964.workers.dev"
+gateway = "https://ipfs.filebase.io/ipfs/"

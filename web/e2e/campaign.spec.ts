@@ -6,9 +6,9 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { campaign as campaignOf } from '../pkg/gaudy.js';
-import { AT, Wallet, consentAndBuy, enter, huntAndGrab, short, stubKit } from './helpers';
+import { AT, TESTNET, Wallet, consentAndBuy, enter, huntAndGrab, line, short, stubKit } from './helpers';
 
-const campaign = campaignOf() as { supply: number } | null;
+const campaign = campaignOf() as { supply: number; server: string } | null;
 test.skip(!campaign, 'no campaign runs in this build');
 test.describe.configure({ mode: 'serial', timeout: 240_000 });
 
@@ -98,6 +98,10 @@ test('a campaign G sale delivers the NFT its card showed, with the name it said'
   await expect(page.locator('#nft-state')).toContainText(`NAMED ${name}`);
   // The luck the card showed is the token's.
   await expect(page.locator('#nft-traits')).toHaveText(traits!);
+  // The receipt names what came with the address.
+  await page.locator('#print').click();
+  await expect(line(page, '#rc-lines', 'NFT')).toContainText(/#\d+/, { timeout: 30_000 });
+  await expect(line(page, '#rc-lines', 'Name')).toContainText(name!);
   // Its name is taken now: another visitor's card of the word says so before any wallet.
   const other = await context.newPage();
   await enter(other);
@@ -134,4 +138,128 @@ test('a wallet that will not sign the name buys the address and its NFT without 
   await page.locator('#act').click();
   await delivered(page);
   await expect(page.locator('#nft-state')).toContainText('NO NAME');
+});
+
+test('a sale whose tab closed before it told the server is delivered on the next visit', async ({ page, context }) => {
+  await enter(page);
+  await openFresh(page);
+  const address = (await page.locator('#found-addr').getAttribute('data-address'))!;
+  // The server hears nothing from this tab: it closes once the sale has landed.
+  await page.route('**/paid', (route) => route.abort());
+  await funded;
+  await consentAndBuy(page);
+  await expect(page.locator('#stamp')).toHaveText('YOURS', { timeout: 60_000 });
+  await page.close();
+  const server = campaign!.server.replace(/\/$/, '');
+  // Paid on chain, but the server knows only the claim.
+  expect((await fetch(`${server}/sale/${address}`)).status).toBe(404);
+  // The next visit, in the same browser, tells it with what the closed tab kept.
+  const next = await context.newPage();
+  await next.goto(TESTNET);
+  await expect
+    .poll(async () => (await (await fetch(`${server}/sale/${address}`)).json()).state ?? null, { timeout: 180_000, intervals: [3_000] })
+    .toBe('done');
+  const sale = await (await fetch(`${server}/sale/${address}`)).json();
+  expect(sale.token).not.toBeNull();
+  expect(sale.named).toBe(true);
+});
+
+test('a sale whose tab closed at once survives a visit that cannot read the chain', async ({ page, context }) => {
+  await enter(page);
+  await openFresh(page);
+  const address = (await page.locator('#found-addr').getAttribute('data-address'))!;
+  const horizon = `https://horizon-testnet.stellar.org/accounts/${address}`;
+  await funded;
+  // The tab closes as the sale leaves: it never learns that it landed.
+  const sent = page.waitForResponse((r) => !!r.request().postData()?.includes('sendTransaction'), { timeout: 60_000 });
+  await consentAndBuy(page);
+  await sent;
+  await page.close();
+  await expect.poll(async () => (await fetch(horizon)).status, { timeout: 60_000, intervals: [2_000] }).toBe(200);
+  // Two days later Horizon is down: that says nothing about the sale, so this browser keeps it.
+  const down = await context.newPage();
+  await down.addInitScript(() => {
+    const now = Date.now;
+    Date.now = () => now() + 2 * 24 * 3600 * 1000;
+  });
+  await down.route('https://horizon-testnet.stellar.org/**', (route) => route.abort());
+  const asked = down.waitForEvent('requestfailed', { predicate: (r) => r.url().includes(address), timeout: 60_000 });
+  await down.goto(TESTNET);
+  await asked;
+  await down.waitForTimeout(1_000);
+  await down.close();
+  // The next visit finds it on chain and tells the server.
+  const server = campaign!.server.replace(/\/$/, '');
+  const next = await context.newPage();
+  await next.goto(TESTNET);
+  await expect
+    .poll(async () => (await (await fetch(`${server}/sale/${address}`)).json()).state ?? null, { timeout: 180_000, intervals: [3_000] })
+    .toBe('done');
+  expect((await (await fetch(`${server}/sale/${address}`)).json()).token).not.toBeNull();
+});
+
+test('a server that asks the wallet to sign another consent gets no signature', async ({ page }) => {
+  // The claim's consent, one byte off at its end: the NFT contract it would authorize.
+  await page.route('**/claim', async (route) => {
+    const response = await route.fetch();
+    const answer = await response.json();
+    if (answer.consent) {
+      const bytes = Buffer.from(answer.consent, 'base64');
+      bytes[bytes.length - 5] ^= 1;
+      answer.consent = bytes.toString('base64');
+    }
+    await route.fulfill({ response, json: answer });
+  });
+  await enter(page);
+  await openFresh(page);
+  const { signs, authSigns } = buyer;
+  await funded;
+  await consentAndBuy(page);
+  await expect(page.locator('#lost')).toBeVisible({ timeout: 20_000 });
+  await expect(page.locator('#lost')).toContainText('other than the name');
+  expect(buyer.authSigns).toBe(authSigns);
+  expect(buyer.signs).toBe(signs);
+});
+
+test('testnet sales stay on testnet: the page on mainnet neither sees nor settles them', async ({ page, context }) => {
+  // ?network=testnet alone switches the one page to testnet: no path, no redirect.
+  await page.goto(TESTNET);
+  expect(new URL(page.url()).pathname).toBe('/');
+  await expect(page.locator('html')).toHaveAttribute('data-network', 'testnet');
+  await expect(page.locator('.net')).toBeVisible();
+  await page.getByRole('button', { name: 'ENTER' }).click();
+  // A testnet C sale whose tab never told the server: its salt's escrow and its delivery stay in this browser.
+  await page.locator('.mode [data-mode="C"]').click();
+  await openFresh(page);
+  const address = (await page.locator('#found-addr').getAttribute('data-address'))!;
+  await page.route('**/paid', (route) => route.abort());
+  await funded;
+  await consentAndBuy(page);
+  await expect(page.locator('#stamp')).toHaveText('YOURS', { timeout: 60_000 });
+  await page.close();
+
+  // The page on mainnet, in the same browser: nothing of testnet's is read, looked up or shown.
+  const main = await context.newPage();
+  const calls: string[] = [];
+  main.on('request', (r) => calls.push(r.url()));
+  await main.goto('/');
+  await expect(main.locator('html')).toHaveAttribute('data-network', 'mainnet');
+  await expect(main.locator('.net')).toBeHidden();
+  // The same landing, which promises no NFT there yet.
+  await expect(main.locator('.ibex-lore p').first()).toBeVisible({ timeout: 15_000 });
+  await expect(main.locator('.splash-line')).toContainText('testnet');
+  await main.getByRole('button', { name: 'ENTER' }).click();
+  await main.waitForTimeout(5_000);
+  const origin = new URL(main.url()).origin;
+  expect(calls.filter((url) => /^https?:/.test(url) && new URL(url).origin !== origin)).toEqual([]);
+  await expect(main.locator('#yours')).toBeHidden();
+  await main.close();
+
+  // Back on testnet, what the closed tab kept is all there: the server delivers.
+  const server = campaign!.server.replace(/\/$/, '');
+  const back = await context.newPage();
+  await back.goto(TESTNET);
+  await expect
+    .poll(async () => (await (await fetch(`${server}/sale/${address}`)).json()).state ?? null, { timeout: 180_000, intervals: [3_000] })
+    .toBe('done');
 });

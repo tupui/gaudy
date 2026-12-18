@@ -14,7 +14,8 @@
  *      so a change to one renames no other;
  *   4. index.html and legal/*.html, their references rewritten, and
  *      legal/licences.html, the notices of what steps 1 and 3 ship (web/licences.ts);
- *   5. _headers: the CSP, its connections those of the network the module compiled in;
+ *   5. _headers: the CSP, its connections those of both networks' modules: the page is
+ *      one, on mainnet, and on testnet with ?network=testnet (gate.js);
  *   6. the installable app's manifest and service worker (web/pwa.ts).
  *
  * The source keeps the paths it runs with unbundled, and the build points them
@@ -34,6 +35,8 @@ import { rewriteManifest, writeServiceWorker } from './pwa.ts';
 
 const web = import.meta.dir;
 const out = join(web, 'out');
+/** The module of each network, as `make wasm` leaves them: one glue, two binaries. */
+const MODULES = { mainnet: 'pkg/mainnet_bg.wasm', testnet: 'pkg/gaudy_bg.wasm' };
 /** A source path relative to web/ → its output relative to out/. */
 const hashed = new Map<string, string>();
 
@@ -51,7 +54,7 @@ const KRAKEN = 'https://api.kraken.com'; // a receipt's XLM/EUR rate after Refle
 // The CSSOM is not subject to the CSP, but the element is: this is its hash.
 const EMPTY_STYLE = `'sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU='`;
 
-if (!existsSync(join(web, 'pkg/gaudy_bg.wasm'))) throw new Error('web/pkg is missing: run `make wasm` first');
+if (!Object.values(MODULES).every((wasm) => existsSync(join(web, wasm)))) throw new Error('web/pkg is missing: run `make wasm` first');
 rmSync(out, { recursive: true, force: true });
 
 const read = (src: string) => readFileSync(join(web, src), 'utf8');
@@ -89,7 +92,7 @@ for (const src of new Bun.Glob('assets/**/*').scanSync(web)) {
   if (src === 'assets/card.png') write(src, readFileSync(join(web, src)));
   else emit(src, readFileSync(join(web, src)));
 }
-emit('pkg/gaudy_bg.wasm', readFileSync(join(web, 'pkg/gaudy_bg.wasm')));
+for (const wasm of Object.values(MODULES)) emit(wasm, readFileSync(join(web, wasm)));
 
 // 2. The CSS. data: URIs are left alone, and so is the url() nested in one.
 for (const src of ['theme.css', 'legal/legal.css']) {
@@ -167,6 +170,19 @@ for (const [, type, src] of index.matchAll(/<script( type="module")? src="\.\/([
   await bundle(src, src, type ? 'esm' : 'iife');
 }
 
+// Each module as built: its network, and the campaign running on it, if any.
+const networks = await Promise.all(
+  Object.entries(MODULES).map(async ([network, wasm]) => {
+    const glue = await import(`${join(out, hashed.get('pkg/gaudy.js')!)}?${network}`);
+    glue.initSync({ module: readFileSync(join(out, hashed.get(wasm)!)) });
+    const site = glue.site();
+    if (site.network !== network) throw new Error(`web/${wasm} is a ${site.network} build: run \`make wasm\``);
+    return { site, campaign: glue.campaign(), landing: glue.landing() };
+  }),
+);
+/** Whether the page opens on the campaign's landing: on every network, or (GAUDY_CAMPAIGN=off) on none. */
+const landing = !!networks[0]!.landing;
+
 // 4. The pages. The CSP allows no inline script, so none may be left in one.
 function page(src: string, html: string) {
   if (/<script>/.test(html)) throw new Error(`${src}: an inline <script>, which the CSP blocks; give it a file`);
@@ -176,8 +192,10 @@ function page(src: string, html: string) {
   });
 }
 
-// The page knows before its module loads whether a campaign runs: its splash differs.
-write('index.html', page('index.html', active ? index.replace('<html ', `<html data-campaign="${active}" `) : index));
+// The page knows before its module loads its network, mainnet unless the query
+// says otherwise (gate.js), and whether it opens on a campaign's landing.
+const marks = `data-network="mainnet"${landing ? ` data-campaign="${active}"` : ''}`;
+write('index.html', page('index.html', index.replace('<html ', `<html ${marks} `)));
 for (const src of new Bun.Glob('legal/*.html').scanSync(web)) write(src, page(src, read(src)));
 write(
   'legal/licences.html',
@@ -192,14 +210,10 @@ write(
 );
 
 // 5. The CSP, the one header the host's allowlist has. The page connects only
-// to the RPC and Horizon of the network compiled into the module, and Kraken.
-const glue = await import(join(out, hashed.get('pkg/gaudy.js')!));
-glue.initSync({ module: readFileSync(join(out, hashed.get('pkg/gaudy_bg.wasm')!)) });
-const site = glue.site();
-const connect = new Set([...site.rpc, new URL(site.horizon).origin]);
+// to the RPCs and Horizons of the two networks, and Kraken.
+const connect = new Set(networks.flatMap(({ site }) => [...site.rpc, new URL(site.horizon).origin]));
 // A running campaign's server, which its cards ask.
-const campaign = glue.campaign();
-if (campaign) connect.add(new URL(campaign.server).origin);
+for (const { campaign } of networks) if (campaign) connect.add(new URL(campaign.server).origin);
 const csp = [
   `default-src 'self'`,
   `script-src 'self' 'wasm-unsafe-eval'`,
@@ -214,9 +228,9 @@ const csp = [
 // The running campaign's art, at the paths its manifest names (`drawToken`'s
 // layers): cards fetch the layers a draw picks, so they keep their names, and
 // sw.js leaves them out (web/pwa.ts).
-if (campaign && active) {
+if (landing && active) {
   const folder = join(web, '../campaigns', active);
-  for (const src of new Bun.Glob('{art,splash}/**/*.webp').scanSync(folder)) write(`campaign/${src}`, readFileSync(join(folder, src)));
+  for (const src of new Bun.Glob('{art,splash}/**/*.{webp,svg}').scanSync(folder)) write(`campaign/${src}`, readFileSync(join(folder, src)));
 }
 
 write(
@@ -235,4 +249,4 @@ write(
 rewriteManifest(out, (src) => hashed.get(src));
 writeServiceWorker(out, [...new Bun.Glob('**/*').scanSync(out)]);
 
-console.log(`web/out: a ${site.network} build, ${hashed.size} hashed files`);
+console.log(`web/out: ${hashed.size} hashed files, mainnet and ?network=testnet`);

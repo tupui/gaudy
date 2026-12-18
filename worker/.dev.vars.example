@@ -7,3 +7,6 @@
 OPERATOR_SECRET=
 # 64 hex digits: a session's seed is HMAC-SHA256 of its nonce under it.
 LUCK_KEY=
+# The IPFS RPC token of the Filebase bucket that pins the tokens' files is
+# not kept here: `bun run dev` (dev.ts) reads it from the Keychain (item
+# gaudy, account production) into the local Worker's environment.

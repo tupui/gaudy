@@ -11,11 +11,15 @@ use std::path::Path;
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 
+include!("rule.rs");
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct CampaignToml {
     name: String,
     line: String,
+    #[allow(dead_code)] // build.rs reads it for the landing
+    soon: String,
     end: String,
     lore: String,
     supply: u32,
@@ -48,6 +52,8 @@ struct NetworkToml {
     registry: String,
     /// The campaign's server (worker/): an https URL, or http on localhost.
     server: String,
+    /// The IPFS gateway a token's links go through: `https://…/ipfs/`.
+    gateway: String,
 }
 
 #[derive(Deserialize)]
@@ -119,8 +125,12 @@ pub struct Folder {
     pub registry: String,
     /// The campaign's server on the build's network.
     pub server: String,
+    /// The IPFS gateway a token's links go through, on the build's network.
+    pub gateway: String,
     /// The `G` crew, then the `C` crew.
     pub crews: [Crew; 2],
+    /// The SHA-256 of the patch's font (rule.rs's FONT).
+    pub font_sha256: [u8; 32],
 }
 
 pub struct Crew {
@@ -186,6 +196,22 @@ fn clean(name: &str) -> bool {
         .next()
         .is_some_and(|c| c.is_ascii_lowercase() || c.is_ascii_digit())
         && chars.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+}
+
+/// Whether a WebP image is lossless: a VP8L bitstream and no lossy one. Only
+/// lossless layers decode to the same pixels with any decoder.
+fn webp_lossless(bytes: &[u8]) -> bool {
+    let (mut at, mut vp8l) = (12, false);
+    while at + 8 <= bytes.len() {
+        let id = &bytes[at..at + 4];
+        let len = u32::from_le_bytes([bytes[at + 4], bytes[at + 5], bytes[at + 6], bytes[at + 7]]) as usize;
+        if id == b"VP8 " {
+            return false;
+        }
+        vp8l |= id == b"VP8L";
+        at += 8 + len + (len & 1);
+    }
+    vp8l
 }
 
 /// The width and height of a WebP image, from its header.
@@ -259,6 +285,15 @@ pub fn read(root: &Path, active: &str, network: &str, deny: &[String]) -> Result
             net.server
         ));
     }
+    if !net.gateway.starts_with("https://")
+        || !net.gateway.ends_with("/ipfs/")
+        || net.gateway.contains(char::is_whitespace)
+    {
+        return Err(format!(
+            "campaign.toml: the gateway '{}' is no https URL ending in /ipfs/",
+            net.gateway
+        ));
+    }
     if campaign.crews.keys().map(String::as_str).ne(["C", "G"]) {
         return Err("campaign.toml: [crews] names one crew for G and one for C".into());
     }
@@ -319,6 +354,15 @@ pub fn read(root: &Path, active: &str, network: &str, deny: &[String]) -> Result
                 let path = slot_dir.join(&file);
                 let bytes = fs::read(&path).map_err(|e| here(format!("{entry}/{file}: {e}")))?;
                 let dims = webp_size(&bytes).ok_or_else(|| here(format!("{entry}/{file} is not a WebP image")))?;
+                if !webp_lossless(&bytes) {
+                    return Err(here(format!("{entry}/{file} is lossy: every layer is a lossless WebP")));
+                }
+                if dims != (SIZE, SIZE) {
+                    return Err(here(format!(
+                        "{entry}/{file} is {}×{}: every layer is {SIZE}×{SIZE}",
+                        dims.0, dims.1
+                    )));
+                }
                 let rel = format!("art/{id}/{entry}/{file}");
                 match &size {
                     None => size = Some((dims, rel.clone())),
@@ -560,6 +604,11 @@ pub fn read(root: &Path, active: &str, network: &str, deny: &[String]) -> Result
         nft: net.nft.clone(),
         registry: net.registry.clone(),
         server: net.server.clone(),
+        gateway: net.gateway.clone(),
+        font_sha256: Sha256::digest(
+            fs::read(root.join("crates/nft").join(FONT)).map_err(|e| format!("the patch's font, {FONT}: {e}"))?,
+        )
+        .into(),
         crews: [g, c],
     })
 }
@@ -640,8 +689,15 @@ pub fn manifest(folder: &Folder) -> String {
         })
         .collect();
     let levels: Vec<String> = folder.levels.iter().map(|(n, f)| format!("[{},{f}]", q(n))).collect();
+    let font: String = folder.font_sha256.iter().map(|b| format!("{b:02x}")).collect();
+    let threads: Vec<String> = THREADS.iter().map(|t| q(t)).collect();
+    let render = format!(
+        "{{\"version\":{RENDER},\"size\":{SIZE},\"frame\":{FRAME},\"cloth\":{},\"threads\":[{}],\"font\":\"{font}\"}}",
+        q(CLOTH),
+        threads.join(",")
+    );
     format!(
-        "{{\"draw\":{DRAW},\"campaign\":{},\"supply\":{},\"levels\":[{}],\"crews\":[{}]}}",
+        "{{\"draw\":{DRAW},\"render\":{render},\"campaign\":{},\"supply\":{},\"levels\":[{}],\"crews\":[{}]}}",
         q(&folder.name),
         folder.supply,
         levels.join(","),

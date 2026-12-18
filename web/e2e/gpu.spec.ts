@@ -21,7 +21,7 @@ for (const { where, word, at, shape } of [
 ]) {
   test(`buy a G account the GPU found by its ${where}`, async ({ page, context }) => {
     await stubKit(context, buyer);
-    await enter(page, '?grind=gpu');
+    await enter(page, '&grind=gpu');
     await expect(page.locator('html')).toHaveAttribute('data-gpu', 'on', { timeout: 30_000 });
     await page.locator('#connect').click();
     await expect(page.locator('#connect')).toHaveText(short(buyer.address));

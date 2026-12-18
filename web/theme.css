@@ -929,6 +929,34 @@ button, input { font: inherit; color: inherit; border-radius: 0; }
 :root[data-splash='on'] body > :not(.splash) { visibility: hidden; }
 :root[data-splash] body { overflow: hidden; }
 
+/* A testnet build says so on every screen, the splash, a card and YOURS
+   included: its sales are play money, its addresses exist on testnet alone. */
+.net { display: none; }
+:root[data-network='testnet'] body > .net {
+  visibility: visible;
+  display: block;
+  position: fixed;
+  z-index: 40;
+  top: 0;
+  left: 50%;
+  translate: -50% 0;
+  margin: 0;
+  padding: 2px 12px 3px;
+  background: var(--hazard);
+  color: var(--void);
+  font: 400 11px/1.2 var(--display);
+  letter-spacing: .08em;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.net span {
+  font: 700 11px/1.2 var(--data);
+  letter-spacing: 0;
+  margin-left: 6px;
+}
+/* The warning's line, about 660px, shows only where it clears GAUDY's logo on both sides. */
+@media (max-width: 919px) { .net span { display: none; } }
+
 .splash {
   position: fixed;
   inset: 0;
@@ -1006,14 +1034,19 @@ button, input { font: inherit; color: inherit; border-radius: 0; }
 .painter-hit:hover:not(:disabled) .painter-addr { color: var(--ash); }
 .painter-hit:hover:not(:disabled) .painter-addr .w { color: var(--acid); }
 
-/* While a campaign runs, his coat fades into the dark and one of its ibex
-   stands whole under his melting head, taking his acid; the campaign's lore
-   fills the dark beside him, over the find. --s is one pixel of his picture,
-   1536 by 864 and fitted whole into the splash, anchored bottom right. */
+/* While a campaign runs, his coat fades into the dark and one member of
+   each crew stands whole under him, the two facing each other: Sepp the ibex
+   under his hand, Nix the anglerfish sunk low in the dark. Once, on load, he
+   melts on them: his eyes light, drops swell, pinch off and fall, from his
+   jaw into the dark, from his chin onto Nix and from his palm onto Sepp, and
+   the acid runs down each, level by level, to Molten, where they stay. The
+   campaign's lore fills the dark beside him, over the find. --s is one pixel of his picture, 1536 by 864 and fitted
+   whole into the splash, anchored bottom right. */
 .splash:has(.is-campaign) {
   --col: min(400px, calc(46vw - max(clamp(16px, 4vw, 48px), (100vw - 960px) / 2) - 24px));
 }
-.splash:has(.is-campaign) .splash-line { max-width: var(--col); }
+/* 32 characters a row, so mainnet's line takes two, a sentence each */
+.splash:has(.is-campaign) .splash-line { max-width: var(--col); font-size: min(var(--t-m), var(--col) / 17.6); }
 .splash-art.is-campaign {
   --s: min(100vw / 1536, 100vh / 864);
   display: grid;
@@ -1025,18 +1058,102 @@ button, input { font: inherit; color: inherit; border-radius: 0; }
 .is-campaign .painter {
   mask-image: linear-gradient(to bottom, #000 calc(100% - var(--s) * 470), transparent calc(100% - var(--s) * 250));
 }
-/* the ibex, its frame from y 360 to the foot, centred under his head (x 1110) */
-.ibex {
+/* The scene: his picture's box, anchored bottom right as he is, which holds
+   the members and his melt, all placed in his picture's pixels (--s), so what
+   runs off him lands where it should at any size. */
+.splash-scene {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  z-index: 0;
+  width: calc(var(--s) * 1536);
+  height: calc(var(--s) * 864);
+  pointer-events: none;
+}
+/* The members, 900-square frames whose busts end at the frame's foot, which
+   fades into the dark. Placed from his picture's right edge. Each holds its
+   levels stacked, Clean at the bottom. */
+.splash-member {
   position: absolute;
   z-index: 0;
   bottom: 0;
-  right: calc(var(--s) * 174);
-  height: calc(var(--s) * 504);
-  width: auto;
+  display: grid;
   aspect-ratio: 1;
   pointer-events: none;
   user-select: none;
 }
+.splash-member img { grid-area: 1 / 1; display: block; width: 100%; height: 100%; }
+/* Sepp, under his hand, looking left at Nix */
+.splash-member.is-ibex {
+  right: 0;
+  bottom: 0;
+  height: calc(var(--s) * 430);
+  mask-image: linear-gradient(to bottom, #000 80%, transparent);
+}
+/* Nix, sunk to her shoulders, looking right at Sepp; she rises once, on load */
+.splash-member.is-anglerfish {
+  right: calc(var(--s) * 395);
+  bottom: calc(var(--s) * -30);
+  height: calc(var(--s) * 460);
+  mask-image: linear-gradient(to bottom, #000 62%, transparent 94%);
+  /* risen before his first drop on her: the goo falls where she stands */
+  animation: rise 1.2s cubic-bezier(.2, .7, .2, 1) both;
+}
+@keyframes rise { from { transform: translateY(45%); opacity: 0; } }
+/* her lure, the one light down there (the bulb at 87%, 36% of her frame), breathing */
+.splash-member.is-anglerfish::after {
+  content: '';
+  position: absolute;
+  left: 87%;
+  top: 36%;
+  width: 34%;
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgb(255 226 120 / .4), rgb(255 200 70 / .12) 55%, transparent);
+  animation: lure 3.2s ease-in-out infinite;
+}
+@keyframes lure { 50% { opacity: .4; scale: .8; } }
+
+/* The pour (src/campaign/melt.js simulates it): a member shows its Clean
+   level, then its canvas while his goo runs down it, level by level, and at
+   the end, as when it stands still, its top level. */
+.splash-member img + img { visibility: hidden; }
+.splash-member canvas { grid-area: 1 / 1; width: 100%; height: 100%; }
+.splash-member:has(canvas) img { visibility: hidden; }
+.is-molten .splash-member img:last-of-type { visibility: visible; }
+
+/* His melt, laid over his picture: his eyes, the goo behind the members (his
+   jaw's drops), the goo in front (what falls from him) and, inside each
+   member's box, the goo on it, which sinks into the dark with it. The goo
+   has his paint's depth: his acid lit from the upper left, a wet gloss, his
+   dark rim, a soft shadow on what it lies on. */
+.splash-scene {
+  --goo: #b6df0c;
+  --goo-paint: #aad00e; /* his painted drips' own lime, where a neck leaves them */
+  --goo-ink: #1b3205;
+  --goo-gloss: #f6ffc4;
+  --goo-shadow: rgb(0 0 0 / .5);
+}
+.melt,
+.melt-eyes {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.melt-eyes { mix-blend-mode: screen; }
+.melt-eyes .hot { stop-color: #f4ffb0; }
+.melt-eyes .lit { stop-color: #c6f20c; }
+.melt-eyes .out { stop-color: #c6f20c; stop-opacity: 0; }
+.melt .ink { flood-color: var(--goo-ink); }
+.melt .body { flood-color: var(--goo); }
+.melt .light { lighting-color: #fff; }
+.melt .gloss { lighting-color: var(--goo-gloss); }
+.melt .shadow { flood-color: var(--goo-shadow); }
+.melt-root { stop-color: var(--goo-paint); }
+.melt-root.is-out { stop-opacity: 0; }
 .ibex-lore {
   position: relative;
   z-index: 1;
@@ -1047,10 +1164,14 @@ button, input { font: inherit; color: inherit; border-radius: 0; }
   min-height: 0;
   overflow: hidden;
   color: var(--ash);
-  font: 400 clamp(13px, 1.4vw, 17px)/1.5 var(--data);
+  /* by height too, so the whole lore stands over the find */
+  font: 400 clamp(13px, min(1.4vw, 1.9vh), 17px)/1.45 var(--data);
 }
 .ibex-lore p { margin: 0; }
 .ibex-lore p:first-child { color: var(--bone); }
+/* a low window keeps the first paragraph whole rather than cut the second */
+@media (max-height: 740px) { .ibex-lore { font-size: 13px; } }
+@media (max-height: 700px) { .ibex-lore p + p { display: none; } }
 
 /* a screen taller than wide, as a phone's: he takes the top, whole, from head
    to hand, with the space left over split above and below him; the find and
@@ -1079,24 +1200,34 @@ button, input { font: inherit; color: inherit; border-radius: 0; }
   .painter-hit { width: 100%; }
   .painter-addr { font-size: var(--find); }
 }
-/* upright, the ibex stands in his picture's cell, under his head, his coat
-   fading out above its shoulders; the lore's first paragraph goes under them,
-   and a short phone keeps the find for the drop */
+/* upright, the two stand in his picture's cell under him, Sepp a step up
+   on the right, Nix low on the left, his coat fading out above them: the
+   same scene as wide, smaller. The lore's first paragraph goes under them, and a short phone keeps
+   the find for the drop */
 @media (max-aspect-ratio: 6/5) {
-  .splash:has(.is-campaign) .splash-line { max-width: none; }
+  .splash:has(.is-campaign) .splash-line { max-width: none; font-size: min(var(--t-m), (100vw - 2 * clamp(16px, 4vw, 48px)) / 17.6); }
   .splash-art.is-painter.is-campaign {
     grid-template: 'art' minmax(0, 1fr) 'lore' auto 'hit' auto / minmax(0, 1fr);
     gap: 12px;
   }
   .is-campaign .painter { grid-area: art; mask-image: linear-gradient(to bottom, #000 42%, transparent 68%); }
-  .is-campaign .ibex {
+  /* the scene takes his picture's box, as he does here: as tall as his cell
+     allows, at most as tall as fits his right 896 px across */
+  .splash-scene {
+    --s: calc(100cqh / 864);
+    position: relative;
     grid-area: art;
-    position: static;
-    place-self: end center;
-    margin-left: 12%;
-    height: calc(min(100%, 100vw * 864 / 896) * 0.62);
-    /* its base fades, standing in the dark rather than cut */
-    mask-image: linear-gradient(to bottom, #000 86%, transparent);
+    place-self: center end;
+    right: auto;
+    bottom: auto;
+    width: auto;
+    height: 100%;
+    max-height: calc(100vw * 864 / 896);
+    aspect-ratio: 1536 / 864;
+    margin-right: calc(50% - 50vw);
+    container-type: size;
+    /* the lore starts under his foot: a drop goes out there */
+    overflow: clip;
   }
   .is-campaign .ibex-lore { grid-area: lore; width: auto; font-size: 13px; }
   .is-campaign .ibex-lore p + p { display: none; }

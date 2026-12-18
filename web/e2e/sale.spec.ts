@@ -5,9 +5,15 @@
 // shell has none, so the CPU workers find everything (gpu.spec.ts has one).
 // The tests run in order: each sale moves the wallet's sequence number.
 
+// It is the shop as mainnet sells, without a campaign: `make e2e` builds it so.
+// A build that runs one sells through its campaign (campaign.spec.ts).
+
 import { expect, test } from '@playwright/test';
+
+import { campaign } from '../pkg/gaudy.js';
 import { AT, PHONE, Wallet, closeSalt, consentAndBuy, contractId, enter, expectFits, expectOwned, horizon, huntAndGrab, line, short, site, stroops, stubKit } from './helpers';
 
+test.skip(!!campaign(), 'a campaign runs in this build: its sales are campaign.spec.ts');
 test.describe.configure({ mode: 'serial' });
 
 const buyer = new Wallet();
@@ -147,15 +153,14 @@ test('buy a C address', async ({ page }) => {
   const salt = (await line(page, '#yours', 'SALT').textContent())!;
   expect(contractId(buyer.address, salt)).toBe(address);
 
-  // Reloaded at YOURS: the salt comes back from the browser's own record.
+  // Reloaded at YOURS, and closed the moment it shows, before anyone could read it.
+  await page.reload();
+  await page.getByRole('button', { name: 'ENTER' }).click();
+  await page.locator('#stage-back').click();
+  // The salt comes back from the browser's own record on the next load.
   await page.reload();
   await enter(page);
   await expect(page.locator('#stamp')).toHaveText('YOURS', { timeout: 10_000 });
-  await expect(line(page, '#yours', 'SALT')).toHaveText(salt);
-  // Closed before anyone could read it, it shows again on the next load.
-  await page.locator('#stage-back').click();
-  await page.reload();
-  await enter(page);
   await expect(line(page, '#yours', 'SALT')).toHaveText(salt, { timeout: 10_000 });
   // Closed, the record is done with: the next load opens on the feed.
   await closeSalt(page);

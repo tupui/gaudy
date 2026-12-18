@@ -3,7 +3,7 @@
 // before the wallet is asked to sign.
 
 import { expect, test } from '@playwright/test';
-import { Wallet, consentAndBuy, enter, expectFits, site, stubKit } from './helpers';
+import { TESTNET, Wallet, consentAndBuy, enter, expectFits, site, stubKit } from './helpers';
 
 test('no call leaves the page before a grab', async ({ page, context }) => {
   // Every request of the context, the grind workers' included.
@@ -27,9 +27,9 @@ test('no call leaves the page before a grab', async ({ page, context }) => {
 });
 
 test('the splash rests the grinders on its find, and ENTER sets them going again', async ({ page }) => {
-  await page.goto('/');
-  // The splash's poster is the first find; the feed behind it stops there.
-  await expect(page.locator('.painter-hit')).toBeVisible({ timeout: 15_000 });
+  await page.goto(TESTNET);
+  // The splash's poster is the first find, which it can be grabbed by (before, it shows keys being tried); the feed behind it stops there.
+  await expect(page.locator('.painter-hit')).toBeEnabled({ timeout: 15_000 });
   await page.waitForTimeout(1_000);
   const rows = page.locator('#feed .hit');
   const resting = await rows.count();

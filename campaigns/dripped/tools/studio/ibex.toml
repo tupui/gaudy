@@ -1,0 +1,120 @@
+# The Last Hut: an ibex, on a G account.
+#
+# Each folder NN-slot is one slot, drawn in the order of NN; each file in it
+# is an option, <option>.webp, or a level variant, <option>@<level>.webp, used
+# from that level until a higher one. An option's weight is 1 unless
+# [slots.<slot>.weights] says otherwise, and [slots.<slot>.needs] can keep one
+# for a level or tier: needs.crown = { level = 3, tier = 2 }.
+name = "Last Hut"
+
+# The word's patch: centre x, y and rotation in degrees on a 1000-wide canvas,
+# drawn between the slots numbered below `order` and the rest.
+[patch]
+at = [740, 956, -3]
+order = 35
+
+# The colour behind everything, from each level on: the hut's dry colours at
+# Clean, then the acid's punchy ones, lime among them (the goo's ink keeps it
+# apart); a green Molten ibex is never on lime.
+[background]
+0 = ["#e9a13b", "#8fb3ad", "#cdb88a", "#b4553d", "#a9bccb", "#e3a7a0"]
+1 = ["#c6ff1a", "#ff5a1f", "#eef3e2", "#050604"]
+4 = ["#ff5a1f", "#050604", "#eef3e2"]
+
+# Drawn by luck and shown through the slots that follow it. Each skin is a
+# fur, horn and beard of its own; at Molten (its @4 files) the acid has
+# turned it green.
+[traits.skin]
+options = ["0", "1", "2", "3", "4"]
+
+[slots.back]
+follows = "skin"
+
+[slots.neck]
+follows = "skin"
+
+[slots.head]
+follows = "skin"
+
+[slots.collar]
+follows = "outfit"
+
+# The acid that missed, on the shoulders, from Splashed on: three throws,
+# drawn by luck, each with more hits at every level.
+[slots.splat]
+from_level = 1
+
+# What it holds in its mouth, gripped at the lips (drawn under the head).
+# The edelweiss is the rare one; some chew nothing.
+[slots.chew]
+none = 20
+
+[slots.chew.weights]
+edelweiss = 3
+gentian = 11
+alpenrose = 11
+arnica = 13
+pasqueflower = 9
+pine = 15
+barley = 17
+straw = 21
+
+# The eyes, a trait of their own over any fur, lit by the acid from Soaked.
+# Frostbit, its lids iced over, is the rare one. No eye is cut flat across
+# by its lid (PLAN.md's IP note on BAYC's half-lidded eye).
+[slots.eyes.weights]
+side-eye = 16
+one-brow = 15
+scowl = 14
+snow-glare = 14
+wide-awake = 13
+old-timer = 12
+wink = 10
+frostbit = 6
+
+# A decoration on the near horn; about two in five horns are bare.
+[slots.horn]
+none = 66
+
+[slots.horn.weights]
+tally = 20
+brass-rings = 18
+trail-blaze = 17
+cowbell = 15
+sling = 13
+prayer-flags = 10
+gilded = 7
+
+# What it carries up the mountain, over the right shoulder: about two in five.
+[slots.gear]
+none = 40
+
+[slots.gear.weights]
+ice-axe = 14
+rope-coil = 10
+skis = 8
+
+# What the mountain or a fight left on the face: about two in five.
+[slots.scars]
+none = 106
+
+[slots.scars.weights]
+stitched = 16
+plaster = 14
+brow-cut = 12
+claw = 10
+split-lip = 10
+nosebleed = 9
+
+# Snow on the horn and the shoulders, or falling: about one in three.
+[slots.snow]
+none = 60
+
+[slots.snow.weights]
+snowcap = 12
+flurry = 10
+blizzard = 5
+
+# Half the ibexes wear nothing on the head.
+[slots.headwear]
+none = 3

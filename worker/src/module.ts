@@ -1,18 +1,22 @@
-// The page's own module (web/pkg, `make wasm`), so that a claim, a price and
-// a draw are what the card showed: the same code, the same build.
+// The page's own module, built for the server (worker/pkg, `make worker-wasm`):
+// the same code as the page's, so that a claim, a price and a draw are what
+// the card showed, plus a token's picture and metadata from the art compiled
+// in. It is compiled for one network, which the deploy checks (NETWORK).
 
-import wasm from "../../web/pkg/gaudy_bg.wasm";
-import * as gaudy from "../../web/pkg/gaudy.js";
+import wasm from "../pkg/gaudy_bg.wasm";
+import * as gaudy from "../pkg/gaudy.js";
 
 gaudy.initSync({ module: wasm });
 
 export type Tier = "plain" | "cool" | "legendary";
+export const TIERS: Tier[] = ["plain", "cool", "legendary"];
 
 export interface Site {
   network: string;
   passphrase: string;
   payTo: string;
   rpc: string[];
+  horizon: string;
 }
 
 export interface Campaign {
@@ -23,6 +27,7 @@ export interface Campaign {
   registry: string;
   prefix: string;
   manifestHash: string;
+  gateway: string;
 }
 
 export interface Claim {
@@ -72,4 +77,18 @@ export function tokenSeed(session: Uint8Array, address: string): Uint8Array {
 
 export function draw(seed: Uint8Array, kind: string, level: number, tier: Tier): Draw {
   return gaudy.drawToken(seed, kind, level, tier) as Draw;
+}
+
+/** A token's files to pin: its picture and metadata, each with its IPFS id and as a one-block CAR. */
+export interface TokenFiles {
+  image: Uint8Array;
+  imageCid: string;
+  imageCar: Uint8Array;
+  metadata: Uint8Array;
+  metadataCid: string;
+  metadataCar: Uint8Array;
+}
+
+export function tokenFiles(seed: Uint8Array, kind: string, level: number, tier: Tier, word: string, address: string): TokenFiles {
+  return gaudy.tokenFiles(seed, kind, level, tier, word, address) as TokenFiles;
 }

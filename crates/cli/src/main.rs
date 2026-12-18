@@ -152,6 +152,13 @@ enum Command {
         prefix: String,
         #[arg(long, default_value = "", requires = "hunt")]
         suffix: String,
+        /// Write the drawn token's picture (PNG) here, as the server pins it,
+        /// and print its IPFS content id.
+        #[arg(long)]
+        picture: Option<PathBuf>,
+        /// The word on the picture's patch; with --address, the claim's.
+        #[arg(long, default_value = "GAUDY")]
+        word: String,
     },
 }
 
@@ -196,6 +203,8 @@ fn main() {
             hunt,
             prefix,
             suffix,
+            picture,
+            word,
         } => {
             let hunt = hunt.as_deref().map(|word| Hunt {
                 word,
@@ -207,7 +216,17 @@ fn main() {
                 (_, Some(session)) => Luck::Session(session),
                 _ => Luck::None,
             };
-            campaign(luck, kind.into(), letters, tier, manifest, address.as_deref(), hunt)
+            let picture = picture.map(|path| Picture { path, word });
+            campaign(
+                luck,
+                kind.into(),
+                letters,
+                tier,
+                manifest,
+                address.as_deref(),
+                hunt,
+                picture,
+            )
         }
     };
     if let Err(e) = result {
@@ -223,6 +242,13 @@ enum Luck<'a> {
     Session(&'a str),
 }
 
+/// Where to write a drawn token's picture, and the word on its patch.
+struct Picture {
+    path: PathBuf,
+    word: String,
+}
+
+#[allow(clippy::too_many_arguments)]
 fn campaign(
     luck: Luck<'_>,
     mut kind: Kind,
@@ -231,6 +257,7 @@ fn campaign(
     manifest: bool,
     address: Option<&str>,
     hunt: Option<Hunt>,
+    mut picture: Option<Picture>,
 ) -> Result<(), String> {
     let campaign = nft::CAMPAIGN.ok_or("no campaign runs: config/gaudy.toml has no [campaign] active")?;
     if manifest {
@@ -245,6 +272,9 @@ fn campaign(
         };
         let c = claim(&target, &layout::encode(k, &key), hunt).map_err(|e| e.to_string())?;
         (kind, letters) = (k, c.letters);
+        if let Some(p) = picture.as_mut() {
+            p.word = c.word.clone();
+        }
         tier = match c.tier {
             Tier::Plain => 0,
             Tier::Cool => 1,
@@ -307,6 +337,24 @@ fn campaign(
             nft::Layer::File(path) => println!("  layer {path}"),
             nft::Layer::Patch => println!("  layer (the word's patch)"),
         }
+    }
+    if let Some(Picture { path, word }) = picture {
+        let patch = nft::render::Patch {
+            word: &word,
+            at: crew.patch.0,
+            tier,
+        };
+        let started = std::time::Instant::now();
+        let png = nft::render::picture(&draw, &patch, &|p| nft::render::layer(p), nft::FONT_TTF)?;
+        let took = started.elapsed();
+        std::fs::write(&path, &png).map_err(|e| format!("{}: {e}", path.display()))?;
+        println!(
+            "picture {} ({} bytes, {} ms), ipfs {}",
+            path.display(),
+            png.len(),
+            took.as_millis(),
+            nft::render::cid(&png)
+        );
     }
     Ok(())
 }
