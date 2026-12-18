@@ -5,6 +5,8 @@
 # An operator of the NFT contract: a secret key. It pays the fees of the
 # calls that deliver a sale.
 TESTNET_OPERATOR_SECRET=
+# Its public key, in place of the deployed operator's (wrangler.jsonc).
+TESTNET_OPERATOR_PUBLIC=
 # 64 hex digits: a session's seed is HMAC-SHA256 of its nonce under it.
 TESTNET_LUCK_KEY=
 # The IPFS RPC token of the Filebase bucket that pins the tokens' files is

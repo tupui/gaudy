@@ -18,7 +18,7 @@ Built and run on testnet (2026-12-18):
 - **The splash**: GAUDY the painter, his coat faded out, and under him one member of each crew, Sepp the ibex and Nix the anglerfish, taking his acid in turn, with the campaign's lore and the live find. Seen in a browser at a desktop's size and two phones'. Once it shows its find the grinders rest until ENTER (`web/e2e/network.spec.ts`).
 - **The name before any wallet**: a card asks the registry whether its name is taken, and says so; after a sale, another visitor's card of the word says it is (`campaign.spec.ts`).
 
-Not built: the closing screen (sold out says the end message on the card); YOURS and BOUGHT reading the token from the chain (YOURS links its picture on the gateway); a real wallet's auth entry (Varial untried); a mainnet contract and server. The legal parts are research, not legal advice.
+Not built: the closing screen (sold out says the end message on the card); YOURS and BOUGHT reading the token from the chain (YOURS links its picture on the gateway); a real wallet's auth entry (Varial untried). The mainnet contract stands since 2026-12-19, and no sale has run on it yet. The legal parts are research, not legal advice.
 
 ## What is here
 
@@ -184,7 +184,7 @@ The draw (`crates/nft`) takes only what the token stores: the crew, the level, t
 
 `worker/`: a Cloudflare Worker (Hono), deployed on 2026-12-18. One server serves every network the campaign runs on: each call names its own with `?network=`, and it refuses one it has no contracts or keys for. It runs its own build of the page's module (`worker/pkg`, `make worker-wasm`: the same claim, price and draw, plus the renderer and every layer of the art), so a claim, a price and a draw are the card's, from the same source.
 - **State:** one Durable Object per network, its desk, holds the sessions, the claims and the queue of paid sales in SQLite. It is one object on purpose: the network's one operator account sends every call, and its sequence numbers would make parallel senders fail. Nothing about availability is kept: the chain answers that.
-- **Secrets:** per network, `<NETWORK>_OPERATOR_SECRET`, an operator of its NFT contract, which pays the fees of its calls, and `<NETWORK>_LUCK_KEY`; for all, `FILEBASE_TOKEN`, the IPFS RPC token of the bucket that pins the tokens' files. Locally, `make campaign-dev` writes the first two to `worker/.dev.vars` (gitignored), and `worker/dev.ts` reads the token from the Keychain. Deployed, `scripts/campaign-worker.ts` makes the operator and the luck key, keeps them in the Keychain (the luck key is published at the end) and hands all three to `wrangler secret bulk`. `GET /about` publishes the luck key's hash.
+- **Secrets:** per network, `<NETWORK>_OPERATOR_SECRET`, an operator of its NFT contract, which pays the fees of its calls, and `<NETWORK>_LUCK_KEY`; for all, `FILEBASE_TOKEN`, the IPFS RPC token of the bucket that pins the tokens' files. Locally, `make campaign-dev` writes the first two to `worker/.dev.vars` (gitignored), and `worker/dev.ts` reads the token from the Keychain. Deployed, each goes from where it is kept straight to `wrangler secret put` (`RUNBOOK.md`, Keys): mainnet's operator from the Stellar CLI's secure store, as its seed phrase, and the luck key, published at the end, from the Keychain. `<NETWORK>_OPERATOR_PUBLIC` in `wrangler.jsonc` declares the operator, and the server refuses another. `GET /about` publishes the luck key's hash.
 
 1. **`POST /session {nonce}`**: the page's random nonce gives the session's seed, HMAC-SHA256 of the nonce's hash under the network's luck key. The same nonce always gets the same seed. A client, its IP or IPv6 /56, opens `SESSIONS_PER_DAY` sessions a day (6), each lasting `SESSION_HOURS` (12).
 2. **`POST /claim {nonce, address, buyer, hunt?}`**, when a card opens and again at BUY NOW. The server reads the claim (below) and asks the chain about four things:
@@ -277,7 +277,7 @@ The Stellar Registry now names accounts, `G` and smart-account `C`, as well as c
 - **The name's owner is the NFT contract.** The registry takes a contract as a name's owner, and a contract authorizes by calling, so `mint` registers the name itself: the token and its name land in one transaction, and no key owns names. The name records the campaign, and the address it points at is the holder's.
 - **The address consents in two ways.** A `C` placeholder's constructor preauthorizes its own name, as the direct caller; this works during the constructor (testnet). A `G` account's consent is the wallet's auth entry for `preauthorize_account(name, address, NFT contract)`, signed before the account exists and checked when it runs, against the account's signers, the wallet alone by then (testnet, with a key standing in for the wallet).
 - **No reverse lookup on chain.** Address → name goes through the registry's indexer (`/v1/accounts/by-address/{address}`). The token on the address says the same.
-- **Mainnet.** The registry's announcement says account names are live on testnet and mainnet. Its discussion (#2070) says mainnet waits on the v0.8.0 upgrade. Check before launch.
+- **Mainnet.** Account names are live (read 2026-12-19): the root is `CDU4M3LDIOUJJ5F3YXKJ4EJEP5VPRPG6N2LJ5HOQIMN7MNGL3NS3EGUY`, and its `unverified`, `CDGXRABY27IUZ5Q5TCA3ALKMJL3QQYUHSD2K5M3APXPSJLCDPVZBZ6OJ`, has the functions of testnet's and no manager.
 - **Testnet ids.** The registry's root is `CAAXJETKPYAATU4HVVQUTE2FFBULNFGZNEOC3MS635U5K3GZLAY2HI4M`, and its `unverified` is `CDBL7MNO7UI5OAAIC67UIWKQ4P3S6RVQSFCQXUHUW6TOFCXSYRPNHY4S`. Gaudy's testnet NFT contract is the one `campaign.toml` names, with the keys `gaudy-admin-testnet` and `gaudy-operator-testnet` in the stellar CLI. The local checkout `~/Documents/Code/Aha/stellar-registry-contracts` is behind and was left alone.
 
 ## `token_uri` and IPFS
@@ -438,7 +438,6 @@ End-to-end stories on testnet, each broken once to prove it can fail.
 
 - **Rendering in a Worker**, at mint time.
 - **Which wallets can sign an auth entry**, for the name's consent.
-- **Whether the registry's account names are live on mainnet.**
 - **How far ahead a consent can expire**, the network's limit for an auth entry; the smoke uses 100,000 ledgers, about 6 days, and the registry's own preauthorization lasts about 7.
 
 ## Sources

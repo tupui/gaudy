@@ -51,5 +51,5 @@ if (!operators.includes(operator.publicKey())) {
   console.log(`operator ${operator.publicKey()} added to ${campaign.nft}`);
 }
 const luck = kept.TESTNET_LUCK_KEY || Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('hex');
-writeFileSync(vars, `# Written by make campaign-dev: testnet only, throwaway keys.\nTESTNET_OPERATOR_SECRET=${operator.secret()}\nTESTNET_LUCK_KEY=${luck}\n# More sessions a day than deployed, for playing locally; the smoke still reaches the limit.\nSESSIONS_PER_DAY=40\n`, { mode: 0o600 });
+writeFileSync(vars, `# Written by make campaign-dev: testnet only, throwaway keys.\nTESTNET_OPERATOR_SECRET=${operator.secret()}\nTESTNET_OPERATOR_PUBLIC=${operator.publicKey()}\nTESTNET_LUCK_KEY=${luck}\n# More sessions a day than deployed, for playing locally; the smoke still reaches the limit.\nSESSIONS_PER_DAY=40\n`, { mode: 0o600 });
 console.log(`worker/.dev.vars: operator ${operator.publicKey()} of ${campaign.nft}`);

@@ -7,9 +7,10 @@
   // worker/pkg by `make worker-wasm`), its keys and its Desk. `make
   // campaign-dev` readies the same server locally, on testnet.
   //
-  // Secrets (.dev.vars locally, `bun scripts/campaign-worker.ts <network>` deployed):
+  // Secrets (.dev.vars locally; deployed, campaigns/dripped/RUNBOOK.md, The server):
   // <NETWORK>_OPERATOR_SECRET, an operator of that network's NFT contract, which
-  // pays the fees of its calls; <NETWORK>_LUCK_KEY, 64 hex digits, whose SHA-256
+  // pays the fees of its calls, as a secret key or the seed phrase of its CLI
+  // identity; <NETWORK>_LUCK_KEY, 64 hex digits, whose SHA-256
   // GET /about publishes and the key itself when the campaign ends;
   // FILEBASE_TOKEN, the IPFS RPC token of the bucket that pins the tokens'
   // files. A network is served once both its keys are set.
@@ -23,6 +24,9 @@
   // Each client's calls a minute (src/index.ts).
   "ratelimits": [{ "name": "RATE", "namespace_id": "8645", "simple": { "limit": 120, "period": 60 } }],
   "vars": {
+    // The public key of each network's operator: a secret that is not its is refused.
+    "TESTNET_OPERATOR_PUBLIC": "GB3EBJHZUGLDAFR3N5PF2IXGJZWY5SD43UEHGCK52BYMBRY4F4UO4MXK",
+    "MAINNET_OPERATOR_PUBLIC": "GA3QSJWYZOSDVDW4DUIGGEYOKKYPDW4RVROUAFD7NIPVEU6XR4NZMOLG",
     // Where the page is served from: CORS answers only these.
     "APP_ORIGINS": "https://gaudy.dev,https://consulting-manao.radicle.page,http://localhost:8644,http://127.0.0.1:8644",
     // New draws of luck a client may open a day; past them, its latest again.

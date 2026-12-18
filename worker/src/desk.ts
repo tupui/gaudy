@@ -7,7 +7,6 @@
 // of the contract or a restart loses nothing.
 
 import { DurableObject } from "cloudflare:workers";
-import { Keypair } from "@stellar/stellar-sdk";
 
 import { balance } from "./chain";
 import { deliver } from "./deliver";
@@ -324,7 +323,7 @@ export class Desk extends DurableObject<Env> {
       .exec<ClaimRow>("SELECT * FROM claims WHERE state = 'paid' AND next_at <= ? ORDER BY next_at LIMIT 1", now)
       .toArray()[0];
     if (claim) {
-      const operator = Keypair.fromSecret(settings(this.env, this.net).operatorSecret);
+      const operator = settings(this.env, this.net).operator;
       const where = [claim.address, claim.buyer, claim.nonce] as const;
       try {
         const got = await deliver(this.net, claim, operator, this.env, (cids) =>

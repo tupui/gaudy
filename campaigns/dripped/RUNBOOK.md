@@ -1,19 +1,40 @@
 # Running the campaign
 
-The campaign's contracts and server, from a fresh contract to the site that sells through it. Each step was run on testnet on 2026-12-18 with the commands below, `testnet` for `mainnet`. Mainnet has not been run: no mainnet contract, server or key exists yet.
+The campaign's contracts and server, from a fresh contract to the site that sells through it. Each step was run on testnet on 2026-12-18 with the commands below, `testnet` for `mainnet`. On mainnet, the keys and the contract were made on 2026-12-19 (`CCI6QVWUAHPMZRKXDZL35MGYYGFWJXTSPK3IZS3FMBYIUVU6SJUW4VMU`, 23 XLM); no sale has run there yet.
 
 ## Before anything (the owner)
 
 - **Cloudflare: nothing to buy.** A token is rendered from the layers compiled into the server, in its Durable Object's alarm: 140 to 260 ms of CPU, where a Durable Object has 30 s, with no lower figure given for the Free plan ([limits](https://developers.cloudflare.com/durable-objects/platform/limits/)).
-- **Filebase.** The bucket that pins the tokens' files, and its IPFS RPC token in the Keychain: item `gaudy`, account `production`, as base64 of `{"FILEBASE_TOKEN": "…"}`. Nothing reads it but `worker/dev.ts` and `scripts/campaign-worker.ts`, which hand it on without printing it. The pins must outlive the campaign: a paid plan, or a second pinning service.
-- **The admin.** A Stellar CLI identity `gaudy-admin-mainnet`, funded. Its key never leaves the CLI. It deploys the contract, sets its manifest and its operators, and can pause it.
-- **The registry.** Check that names for accounts are live on mainnet (v0.8.0), and the registry's contract id there.
+- **Filebase.** The bucket that pins the tokens' files, and its IPFS RPC token in the Keychain: item `gaudy`, account `production`, as base64 of `{"FILEBASE_TOKEN": "…"}`. Only `worker/dev.ts` and the command below read it, and hand it on without printing it. The pins must outlive the campaign: a paid plan, or a second pinning service.
+- **The keys**, made and funded as below.
+- **The registry.** Names for accounts are live on mainnet, and `campaign.toml` holds its `unverified` contract (`PLAN.md`, Names in the registry).
 - **The art is final.** A contract freezes the manifest at its first mint: art changed later needs a new contract.
 - **Legal.** The Terms and the Privacy notice for the campaign (`PLAN.md`, Documents), and the lawyer's answers.
 
+## Keys
+
+Two Stellar CLI identities in its secure store, named as every project's (`~/.config/soroban/KEYS.md` lists them): `gaudy-admin-mainnet` deploys the contract, sets its manifest and its operators, and can pause it; `gaudy-operator-mainnet` is the server's, and pays for every delivery. The treasury, `chimpdao-treasury-mainnet`, funds both.
+
+```bash
+stellar keys generate gaudy-admin-mainnet --secure-store
+stellar keys generate gaudy-operator-mainnet --secure-store
+# the offline backup of each: its seed phrase, in a terminal nobody else reads
+security find-generic-password -s secure_store:org.stellar.cli-gaudy-admin-mainnet -a "$USER" -w
+security find-generic-password -s secure_store:org.stellar.cli-gaudy-operator-mainnet -a "$USER" -w
+# 60 and 100 XLM, in stroops
+stellar tx new create-account --source chimpdao-treasury-mainnet --destination gaudy-admin-mainnet --starting-balance 600000000 --network mainnet
+stellar tx new create-account --source chimpdao-treasury-mainnet --destination gaudy-operator-mainnet --starting-balance 1000000000 --network mainnet
+# the luck key, published when the campaign ends
+security add-generic-password -T "" -s gaudy -a luck-mainnet -w "$(openssl rand -hex 32)"
+```
+
+In Keychain Access, remove `stellar` from the Access Control of both new items, so that macOS asks before each use.
+
+What they spend, from the uploads simulated on mainnet and testnet's fees at mainnet's rent (2026-12-18): about 28 XLM to deploy, of which 22.7 for the NFT contract's Wasm and 3.9 for the placeholder's, and 0.2 to 0.3 XLM a delivery. So 100 XLM is some 350 deliveries: top the operator up as it sells. Rent rises with the network's state.
+
 ## 1. The contract
 
-1. In `campaign.toml`, add `[network.mainnet]`: the registry's id, and for `nft` any contract id for now (the testnet one): the next step writes the real one.
+1. `campaign.toml` needs the network's section: the registry's id, and for `nft` any contract id for now (testnet's): the next step writes the real one.
 2. Build the module for mainnet and the contracts, then deploy:
 
    ```bash
@@ -28,15 +49,29 @@ The campaign's contracts and server, from a fresh contract to the site that sell
 
 One server, `gaudy-campaign`, serves both networks. Deploying it again with mainnet's contracts in `campaign.toml` leaves testnet as it was; mainnet is served once its keys are set.
 
-```bash
-make worker-wasm
-cd worker && bunx wrangler deploy && cd ..
-bun scripts/campaign-worker.ts mainnet
-```
+1. Put the operator's address in `worker/wrangler.jsonc`, as `MAINNET_OPERATOR_PUBLIC` (`stellar keys address gaudy-operator-mainnet`), then deploy:
 
-The last makes the operator and the luck key and keeps them in the Keychain (accounts `operator-mainnet`, `luck-mainnet`). On mainnet it stops at the operator's address: send it its XLM (100 covers about a thousand deliveries), and run it again. It then has the admin add the operator to the contract and hands them, as `MAINNET_OPERATOR_SECRET` and `MAINNET_LUCK_KEY`, with the Filebase token to `wrangler secret bulk`. macOS asks before each Keychain read.
+   ```bash
+   make worker-wasm
+   cd worker && bunx wrangler deploy
+   ```
 
-Check it: `curl https://gaudy-campaign.tansu-964.workers.dev/about?network=mainnet` names the network, the contract and the manifest, and the luck key's hash the script printed. Publish that hash with the launch.
+2. From `worker/`, hand it its keys. macOS asks before each Keychain read:
+
+   ```bash
+   security find-generic-password -s secure_store:org.stellar.cli-gaudy-operator-mainnet -a "$USER" -w | bunx wrangler secret put MAINNET_OPERATOR_SECRET
+   security find-generic-password -s gaudy -a luck-mainnet -w | bunx wrangler secret put MAINNET_LUCK_KEY
+   # only when it changes: one token serves both networks
+   security find-generic-password -s gaudy -a production -w | base64 -d | bunx wrangler secret bulk
+   ```
+
+3. Make it an operator of the contract:
+
+   ```bash
+   stellar contract invoke --id <nft> --source gaudy-admin-mainnet --network mainnet -- set_operators --operators "[\"$(stellar keys address gaudy-operator-mainnet)\"]"
+   ```
+
+Check it: `curl https://gaudy-campaign.tansu-964.workers.dev/about?network=mainnet` names the network, the contract and the manifest, and the luck key's hash. Publish that hash with the launch.
 
 ## 3. The site
 

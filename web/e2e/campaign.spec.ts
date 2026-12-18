@@ -245,18 +245,19 @@ test('testnet sales stay on testnet: the page on mainnet neither sees nor settle
   await main.goto('/');
   await expect(main.locator('html')).toHaveAttribute('data-network', 'mainnet');
   await expect(main.locator('.net')).toBeHidden();
-  // The same landing, which promises no NFT there yet.
+  // The same landing.
   await expect(main.locator('.ibex-lore p').first()).toBeVisible({ timeout: 15_000 });
-  await expect(main.locator('.splash-line')).toContainText('testnet');
   await main.getByRole('button', { name: 'ENTER' }).click();
   await main.waitForTimeout(5_000);
   const origin = new URL(main.url()).origin;
-  expect(calls.filter((url) => /^https?:/.test(url) && new URL(url).origin !== origin)).toEqual([]);
+  const server = new URL(campaign!.server).origin;
+  const outside = calls.filter((url) => /^https?:/.test(url) && new URL(url).origin !== origin);
+  expect(outside.filter((url) => new URL(url).origin !== server || new URL(url).searchParams.get('network') !== 'mainnet')).toEqual([]);
+  expect(outside.filter((url) => url.includes(address))).toEqual([]);
   await expect(main.locator('#yours')).toBeHidden();
   await main.close();
 
   // Back on testnet, what the closed tab kept is all there: the server delivers.
-  const server = campaign!.server.replace(/\/$/, '');
   const back = await context.newPage();
   await back.goto(TESTNET);
   await expect

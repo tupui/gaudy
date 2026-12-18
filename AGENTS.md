@@ -89,7 +89,6 @@ cd web/e2e && bunx playwright test campaign.spec.ts --project chromium  # the ca
 make e2e         # the built site end to end on testnet without the campaign, as mainnet sells; its GPU tests fail without a real GPU
 make campaign-e2e  # the site as it deploys, in a browser with ?network=testnet on the deployed campaign server, and a testnet sale the page never shows on mainnet
 bun scripts/campaign-deploy.ts testnet  # a fresh NFT contract for the campaign's art, written into campaign.toml (campaigns/dripped/RUNBOOK.md)
-bun scripts/campaign-worker.ts testnet  # testnet's operator and luck key, and the Filebase token, on the deployed server
 make ledger-check  # gaudy ledger sync on testnet's sales
 make probe       # every RPC, Horizon and Kraken endpoint, CORS and each method, before a deploy
 make bench       # native kernel throughput
