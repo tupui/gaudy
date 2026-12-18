@@ -1,0 +1,17 @@
+[package]
+name = "gaudy-nft"
+version = "0.1.0"
+description = "GAUDY's NFT: one token on each address Gaudy sells during a campaign, bound to it"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+doctest = false
+
+[dependencies]
+soroban-sdk = { workspace = true }
+
+[dev-dependencies]
+soroban-sdk = { workspace = true, features = ["testutils"] }

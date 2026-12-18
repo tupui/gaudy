@@ -12,6 +12,9 @@
 //!   [`oracle_call`], [`price_data`], [`outcome`]: the XDR the page sends to
 //!   RPC and reads back;
 //! - [`Rate`], [`receipt`]: the numbers of a receipt;
+//! - [`campaign`], [`claim`], [`draw_token`]: the running campaign, what an
+//!   address's token records and the traits a seed draws, for the card and
+//!   for the campaign's server, which runs this same module;
 //!
 //! The `bench` feature adds the exports of `bench`, for the speed bench and
 //! the checks of `make wasm-check`. The page ships without it.
@@ -29,6 +32,7 @@ use std::cell::OnceCell;
 
 use js_sys::{Array, Object, Reflect, Uint8Array, Uint32Array};
 use vanity::amount;
+use vanity::claim::{self as claiming, ClaimError, Hunt};
 use vanity::contract::{Deployer, SaltWalker};
 use vanity::engine::{self, Buyer, Engine as Core, EngineError, Find};
 use vanity::gate::{self, GateError};
@@ -643,4 +647,208 @@ pub fn receipt(price: f64, rate: Option<Rate>) -> Object {
         ("vatRate", r.vat_rate.text().into()),
         ("eur", eur),
     ])
+}
+
+fn tier_number(tier: Tier) -> u32 {
+    match tier {
+        Tier::Plain => 0,
+        Tier::Cool => 1,
+        Tier::Legendary => 2,
+    }
+}
+
+/// The running campaign, or `null` when none runs.
+#[wasm_bindgen]
+pub fn campaign() -> JsValue {
+    let Some(c) = nft::CAMPAIGN else {
+        return JsValue::NULL;
+    };
+    let crews: Array = c
+        .crews
+        .iter()
+        .zip(["G", "C"])
+        .map(|(crew, kind)| {
+            let ([x, y, rotation], _) = crew.patch;
+            JsValue::from(object(&[
+                ("kind", kind.into()),
+                ("id", crew.id.into()),
+                ("name", crew.name.into()),
+                (
+                    "patch",
+                    [x, y, rotation]
+                        .iter()
+                        .map(|&v| JsValue::from(v))
+                        .collect::<Array>()
+                        .into(),
+                ),
+            ]))
+        })
+        .collect();
+    object(&[
+        ("name", c.name.into()),
+        ("line", c.line.into()),
+        ("end", c.end.into()),
+        ("supply", c.supply.into()),
+        (
+            "lore",
+            c.lore.iter().map(|p| JsValue::from_str(p)).collect::<Array>().into(),
+        ),
+        (
+            "levels",
+            c.levels
+                .iter()
+                .map(|(name, _)| JsValue::from_str(name))
+                .collect::<Array>()
+                .into(),
+        ),
+        ("nft", c.nft.into()),
+        ("registry", c.registry.into()),
+        ("server", c.server.into()),
+        ("registryName", c.registry_name.into()),
+        ("prefix", c.prefix.into()),
+        ("crews", crews.into()),
+        ("manifestHash", hex(&c.manifest_hash).into()),
+    ])
+    .into()
+}
+
+/// A campaign session's nonce: 32 random bytes as hex, from the module's
+/// one source of randomness.
+#[wasm_bindgen]
+pub fn nonce() -> Result<String, JsValue> {
+    let mut bytes = [0u8; 32];
+    vanity::random::fill(&mut bytes).map_err(|e| fail("config", e))?;
+    Ok(hex(&bytes))
+}
+
+/// What the token of `address` records, as found by `hunt` (`{word, prefix,
+/// suffix}`, as [`quote`] placed it) or by the feed (`undefined`): `{word,
+/// letters, tier, price}`, and with a campaign running its `level` and the
+/// registry `name` the word would take.
+#[wasm_bindgen]
+pub fn claim(address: &str, hunt: JsValue) -> Result<Object, JsValue> {
+    let (kind, key) = layout::decode(address).ok_or_else(|| input(format!("{address} is not an address")))?;
+    let text = |key: &str| {
+        Reflect::get(&hunt, &JsValue::from_str(key))
+            .ok()
+            .and_then(|v| v.as_string())
+            .unwrap_or_default()
+    };
+    let (word, prefix, suffix) = (text("word"), text("prefix"), text("suffix"));
+    let hunt = (!hunt.is_undefined() && !hunt.is_null()).then_some(Hunt {
+        word: &word,
+        prefix: &prefix,
+        suffix: &suffix,
+    });
+    let slot = match kind {
+        Kind::Account => 0,
+        Kind::Contract => 1,
+    };
+    let claimed = QUOTING.with(|targets| {
+        let target = targets[slot].get_or_init(|| Target {
+            words: Some(site::index(kind)),
+            ..Default::default()
+        });
+        claiming::claim(target, &layout::encode(kind, &key), hunt)
+    });
+    let c = claimed.map_err(|e| match e {
+        ClaimError::Nothing => fail("denied", e),
+        ClaimError::Pattern(_) => fail("pattern", e),
+        _ => fail("mismatch", e),
+    })?;
+    let out = object(&[
+        ("word", c.word.as_str().into()),
+        ("letters", c.letters.into()),
+        ("tier", tier(c.tier).into()),
+        ("price", (c.price as f64).into()),
+    ]);
+    if let Some(campaign) = nft::CAMPAIGN {
+        let name = format!("{}{}", campaign.prefix, c.word.to_ascii_lowercase());
+        Reflect::set(&out, &"level".into(), &campaign.level(c.letters).into()).expect("a plain object");
+        Reflect::set(&out, &"nameable".into(), &nft::nameable(&name).into()).expect("a plain object");
+        Reflect::set(&out, &"name".into(), &name.into()).expect("a plain object");
+    }
+    Ok(out)
+}
+
+/// The simulated call that asks the campaign's registry who holds `name`
+/// (`fetch_account_id`): an answer means it is taken, a refusal that it is
+/// free.
+#[wasm_bindgen(js_name = registryCall)]
+pub fn registry_call(name: &str) -> Result<Vec<u8>, JsValue> {
+    let campaign = nft::CAMPAIGN.ok_or_else(|| fail("config", "no campaign runs"))?;
+    let (_, registry) =
+        layout::decode(campaign.registry).ok_or_else(|| fail("config", "the registry is not a contract id"))?;
+    Ok(xdr::text_call(
+        &site::NETWORK.pay_to,
+        &registry,
+        "fetch_account_id",
+        name,
+    ))
+}
+
+/// The seed of `address`'s token in the session whose 32-byte seed is
+/// `session` (`nft::token_seed`): what `drawToken` draws from.
+#[wasm_bindgen(js_name = tokenSeed)]
+pub fn token_seed(session: &[u8], address: &str) -> Result<Vec<u8>, JsValue> {
+    let session: &[u8; 32] = session.try_into().map_err(|_| input("a seed is 32 bytes"))?;
+    layout::decode(address).ok_or_else(|| input(format!("{address} is not an address")))?;
+    Ok(nft::token_seed(session, address).to_vec())
+}
+
+/// The token a 32-byte `seed` draws on the crew of `kind_letter`, at `level`,
+/// for a word of `tier_name`: `{crew, level, background, traits, layers}`.
+/// `traits` holds `[name, value]` pairs; `layers` holds file paths in the
+/// campaign folder, bottom first, with `null` where the word's patch goes.
+#[wasm_bindgen(js_name = drawToken)]
+pub fn draw_token(seed: &[u8], kind_letter: &str, level: u32, tier_name: &str) -> Result<Object, JsValue> {
+    let campaign = nft::CAMPAIGN.ok_or_else(|| fail("config", "no campaign runs"))?;
+    let seed: &[u8; 32] = seed.try_into().map_err(|_| input("a seed is 32 bytes"))?;
+    let tier = match tier_name {
+        "plain" => Tier::Plain,
+        "cool" => Tier::Cool,
+        "legendary" => Tier::Legendary,
+        other => return Err(input(format!("no tier {other}"))),
+    };
+    let crew = campaign
+        .crew(kind(kind_letter)?.letter())
+        .ok_or_else(|| input("no crew for that kind"))?;
+    if level as usize >= campaign.levels.len() {
+        return Err(input(format!("no level {level}")));
+    }
+    let drawn = crew.draw(seed, level, tier_number(tier));
+    let traits: Array = drawn
+        .traits
+        .iter()
+        .map(|(name, value)| {
+            JsValue::from(
+                [JsValue::from_str(name), JsValue::from_str(value)]
+                    .iter()
+                    .collect::<Array>(),
+            )
+        })
+        .collect();
+    // the slots shown through another trait, which add nothing to what luck drew
+    let follows: Array = crew
+        .slots
+        .iter()
+        .filter(|slot| slot.follows.is_some())
+        .map(|slot| JsValue::from_str(slot.name))
+        .collect();
+    let layers: Array = drawn
+        .layers
+        .iter()
+        .map(|layer| match layer {
+            nft::Layer::File(path) => JsValue::from_str(path),
+            nft::Layer::Patch => JsValue::NULL,
+        })
+        .collect();
+    Ok(object(&[
+        ("crew", crew.id.into()),
+        ("level", level.into()),
+        ("background", drawn.background.into()),
+        ("traits", traits.into()),
+        ("follows", follows.into()),
+        ("layers", layers.into()),
+    ]))
 }

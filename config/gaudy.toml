@@ -69,3 +69,9 @@ horizon = "https://horizon.stellar.org"
 explorer = "https://stellar.expert/explorer/public"
 oracle_xlm = "CAFJZQWSED6YAWZU3GWRTOCNPPCGBN32L7QV43XX5LZLFTK6JLN34DLN"
 oracle_fx = "CBKGPWGKSKZF52CFHMTRR23TBWTPMRDIYZ4O2P5VS65BMHYH4DXMCJZC"
+
+# The running campaign: its folder in campaigns/, which crates/nft compiles
+# (campaigns/dripped/PLAN.md). Without this table no campaign runs. A build
+# for a network the campaign has no contracts on fails.
+[campaign]
+active = "dripped"

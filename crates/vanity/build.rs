@@ -27,6 +27,16 @@ struct Config {
     seller: Seller,
     escrow: Escrow,
     network: Networks,
+    /// The running campaign's folder in campaigns/, which crates/nft compiles.
+    #[allow(dead_code)]
+    campaign: Option<CampaignRef>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct CampaignRef {
+    #[allow(dead_code)]
+    active: String,
 }
 
 #[derive(Deserialize)]

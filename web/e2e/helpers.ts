@@ -34,6 +34,15 @@ export class Wallet {
     return tx.toEnvelope().toXDR('base64');
   }
 
+  /** What the wallet kit's signAuthEntry gives: the signature of the preimage's hash, in base64. */
+  signAuth(preimage: string) {
+    const { refusal } = this;
+    this.refusal = '';
+    if (refusal) throw new Error(refusal);
+    // sign gives a Uint8Array, whose toString ignores 'base64'.
+    return Buffer.from(this.keys.sign(hash(Buffer.from(preimage, 'base64')))).toString('base64');
+  }
+
   async fund() {
     const response = await fetch(`https://friendbot.stellar.org?addr=${this.address}`, { signal: AbortSignal.timeout(30_000) });
     if (!response.ok) throw new Error(`friendbot would not fund ${this.address}: HTTP ${response.status}`);
@@ -41,17 +50,20 @@ export class Wallet {
 }
 
 /**
- * Serves a stub in place of the wallet kit (web/wallet.js) on every tab of
- * `context`, with the same three exports, and stubs window.print to count its
- * calls and navigator.share to keep what it was given.
+ * Serves a stub in place of the wallet kit (web/wallet.js, built or as the
+ * unbundled page loads it) on every tab of `context`, with the same four
+ * exports, and stubs window.print to count its calls and navigator.share to
+ * keep what it was given.
  */
 export async function stubKit(context: BrowserContext, wallet: Wallet) {
   await context.exposeFunction('e2eSign', (unsigned: string) => wallet.sign(unsigned));
-  await context.route(/\/wallet-[^/]+\.js$/, (route) =>
+  await context.exposeFunction('e2eSignAuth', (preimage: string) => wallet.signAuth(preimage));
+  await context.route(/\/(dist\/wallet|wallet-[^/]+)\.js$/, (route) =>
     route.fulfill({
       contentType: 'text/javascript',
       body: `export async function connect() { return ${JSON.stringify(wallet.address)}; }
 export async function sign(xdr) { return window.e2eSign(xdr); }
+export async function signAuthEntry(preimage) { return window.e2eSignAuth(preimage); }
 export async function disconnect() {}`,
     }),
   );

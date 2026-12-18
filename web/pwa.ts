@@ -21,8 +21,8 @@ import { join } from 'node:path';
 
 const web = import.meta.dir;
 
-/** What the worker does not install: the host's config, the worker itself, licence texts, the social card no page shows. */
-const SKIP = /^(_headers|sw\.js)$|\.txt$|^assets\/card(-[0-9a-z]+)?\.png$/;
+/** What the worker does not install: the host's config, the worker itself, licence texts, the social card no page shows, a campaign's art (fetched as cards draw it). */
+const SKIP = /^(_headers|sw\.js)$|\.txt$|^assets\/card(-[0-9a-z]+)?\.png$|^campaign\//;
 
 /**
  * Writes out/manifest.webmanifest from web/manifest.webmanifest, each icon's

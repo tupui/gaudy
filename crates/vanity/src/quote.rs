@@ -92,7 +92,7 @@ pub fn quote(target: &Target, kind: Kind, word: &str, second: u8) -> Result<Vec<
 
 /// An address showing `pattern` and nothing else: the rest is `0`, which is
 /// outside the alphabet, so no listed word can sit there.
-fn sample(kind: Kind, pattern: &Pattern) -> [u8; LEN] {
+pub(crate) fn sample(kind: Kind, pattern: &Pattern) -> [u8; LEN] {
     let mut address = [b'0'; LEN];
     address[0] = kind.letter();
     for (i, c) in pattern.prefix().bytes().enumerate().filter(|(_, c)| *c != ANY) {
@@ -106,7 +106,7 @@ fn sample(kind: Kind, pattern: &Pattern) -> [u8; LEN] {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::amount::XLM;
     use crate::layout::{ALPHABET, encode};
@@ -114,7 +114,7 @@ mod tests {
 
     /// A real address of `kind` showing `text` from character `at`, the rest
     /// fixed noise: the bits are set in the payload, so the checksum is real.
-    fn address_with(kind: Kind, at: usize, text: &str) -> [u8; LEN] {
+    pub(crate) fn address_with(kind: Kind, at: usize, text: &str) -> [u8; LEN] {
         let mut raw = [0x5au8; 35];
         raw[0] = kind.version();
         for (k, ch) in text.bytes().enumerate() {
@@ -132,7 +132,7 @@ mod tests {
         encode(kind, &raw[1..33].try_into().unwrap())
     }
 
-    fn listing(words: &[(&'static str, Tier)]) -> Target {
+    pub(crate) fn listing(words: &[(&'static str, Tier)]) -> Target {
         let words = words.iter().map(|(w, t)| (*w, Grade::Word(*t)));
         Target {
             words: Some(WordIndex::new(Kind::Account, words, false, site::FEED.bars)),

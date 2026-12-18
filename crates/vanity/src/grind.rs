@@ -42,6 +42,9 @@ pub struct Appraisal {
     pub price: i64,
     pub bits: u32,
     pub shown: bool,
+    /// The listed word that sets the price, the last of equals; `None` when
+    /// the hunt's span does. A listed word wins over a hunt it ties with.
+    pub top: Option<WordSpan>,
 }
 
 impl Target {
@@ -81,6 +84,7 @@ impl Target {
             }));
         }
         let mut shown = hunt.is_some();
+        let mut top = None;
         // The priciest word at the start and at the end, with its price.
         let mut head: Option<(i64, WordSpan)> = None;
         let mut tail: Option<(i64, WordSpan)> = None;
@@ -88,7 +92,10 @@ impl Target {
             let letters = layout::letters(span.bits);
             let price = PRICES.price(letters, span.start <= 1, span.tier);
             shown |= self.words.as_ref().is_some_and(|w| w.shows(letters, span.tier));
-            best = best.max(Some((price, span.bits)));
+            if Some((price, span.bits)) >= best {
+                best = Some((price, span.bits));
+                top = Some(span.clone());
+            }
             let region = if span.start + span.len == LEN {
                 &mut tail
             } else {
@@ -109,6 +116,7 @@ impl Target {
             price,
             bits,
             shown,
+            top,
         })
     }
 

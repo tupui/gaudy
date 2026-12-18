@@ -36,6 +36,7 @@ const SC_ADDRESS_CONTRACT: u32 = 1;
 const SCV_VOID: u32 = 1;
 const SCV_U64: u32 = 5;
 const SCV_I128: u32 = 10;
+const SCV_STRING: u32 = 14;
 const SCV_SYMBOL: u32 = 15;
 const SCV_VEC: u32 = 16;
 const SCV_MAP: u32 = 17;
@@ -411,6 +412,31 @@ pub fn oracle_call(source: &[u8; 32], oracle: &[u8; 32], symbol: &'static str, a
     if let Some(at) = at {
         w.u32(SCV_U64).u64(at);
     }
+    w.u32(0) // auth entries
+        .u32(0) // transaction ext
+        .u32(0); // signatures
+    w.into_bytes()
+}
+
+/// A simulated call of `function` on `contract` with one `String` argument,
+/// from `source`, as `oracle_call` writes it: what reads the registry.
+pub fn text_call(source: &[u8; 32], contract: &[u8; 32], function: &'static str, arg: &str) -> Vec<u8> {
+    let mut w = Writer::new();
+    w.u32(ENVELOPE_TYPE_TX)
+        .u32(KEY_TYPE_ED25519)
+        .fixed(source)
+        .u32(100) // fee
+        .i64(0) // seqNum
+        .u32(PRECOND_NONE)
+        .u32(MEMO_NONE)
+        .u32(1) // one operation
+        .u32(0) // without its own source
+        .u32(OP_INVOKE_HOST_FUNCTION)
+        .u32(HOST_FUNCTION_INVOKE_CONTRACT)
+        .u32(SC_ADDRESS_CONTRACT)
+        .fixed(contract);
+    w.var(function.as_bytes()).u32(1);
+    w.u32(SCV_STRING).var(arg.as_bytes());
     w.u32(0) // auth entries
         .u32(0) // transaction ext
         .u32(0); // signatures

@@ -52,6 +52,10 @@ export async function createGrinder({ wasmUrl, glueUrl, backend, onSlice, onGpu,
       sendHunts();
     },
     stop: () => pool.stop(),
+    /** Grinds again after stop() with the same engines, whose finds stay for sale. */
+    resume() {
+      for (let i = 0; i < grinding; i++) pool.post(i, { type: 'resume' });
+    },
     /** The engine holding `find`: what the sale flows call. */
     engineFor(find) {
       const sell = (method) => (...args) => pool.request(find.worker, { type: 'sell', method, args });

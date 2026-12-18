@@ -1,0 +1,28 @@
+# The campaign's contracts, a workspace of their own: Soroban builds them for
+# size, with overflow checks and full link-time optimisation, while the root
+# workspace tunes its profiles for the grinding kernels.
+[workspace]
+resolver = "3"
+members = ["nft", "placeholder"]
+
+[workspace.package]
+edition = "2024"
+license = "BSD-3-Clause"
+publish = false
+
+[workspace.dependencies]
+soroban-sdk = "30.0.0"
+
+[profile.release]
+opt-level = "z"
+overflow-checks = true
+debug = 0
+strip = "symbols"
+debug-assertions = false
+panic = "abort"
+codegen-units = 1
+lto = true
+
+# The tests run the Soroban host: optimised, they take seconds.
+[profile.dev.package."*"]
+opt-level = 3

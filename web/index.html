@@ -77,6 +77,7 @@
       <button id="hunt-stop" class="btn-x" type="button" aria-label="Cancel the hunt"><svg aria-hidden="true"><use href="#i-x"/></svg></button>
     </div>
     <div id="found" class="found" hidden>
+      <canvas id="found-art" class="found-art" width="240" height="240" role="img" hidden></canvas>
       <p id="found-addr" class="found-addr"></p>
       <div class="found-deal">
         <p class="found-price"><span id="found-price"></span> XLM<span id="found-eur"></span><span id="found-funding" class="plus" hidden></span></p>
@@ -116,10 +117,21 @@
     <span id="stage-wallet" class="stage-wallet"></span>
   </div>
 
-  <div class="hero-wrap">
-    <svg id="drips" class="drips" aria-hidden="true"></svg>
-    <h1 id="hero" class="hero"></h1>
-    <p id="stamp" class="stamp" hidden></p>
+  <div id="member" class="member">
+    <figure id="nft" class="nft" hidden>
+      <canvas id="nft-art" class="nft-art" width="600" height="600" role="img" aria-label="The NFT this sale delivers"></canvas>
+      <figcaption id="nft-level" class="nft-level"></figcaption>
+    </figure>
+    <div class="hero-wrap">
+      <svg id="drips" class="drips" aria-hidden="true"></svg>
+      <h1 id="hero" class="hero"></h1>
+      <p id="stamp" class="stamp" hidden></p>
+    </div>
+    <div id="nft-facts" class="nft-facts" hidden>
+      <p id="nft-what" class="nft-what"></p>
+      <p id="nft-traits" class="nft-traits"></p>
+      <p id="nft-state" class="nft-state" aria-live="polite"></p>
+    </div>
   </div>
 
   <div id="deal" class="deal">

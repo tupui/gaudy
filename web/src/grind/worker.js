@@ -14,6 +14,8 @@ const GPU_RETRY_MS = 5_000;
 let glue = null;
 let engine = null;
 let running = false;
+/** Whether the last start grinds on the GPU, which a resume goes back to. */
+let onGpu = false;
 let generation = 0;
 /** The page's count of starts: slices of an older engine are ignored there. */
 let epoch = 0;
@@ -38,6 +40,7 @@ self.onmessage = async ({ data }) => {
         engine?.free();
         engine = null;
         engine = new glue.Engine(data.kind, data.deployer);
+        onGpu = !!data.gpu;
         if (data.gpu) gpuLoop();
         else loop().catch(fault);
         break;
@@ -46,6 +49,13 @@ self.onmessage = async ({ data }) => {
         break;
       case 'stop':
         running = false;
+        break;
+      case 'resume':
+        // the same engine, its finds kept: only the loop starts again
+        if (engine && !running) {
+          if (onGpu) gpuLoop();
+          else loop().catch(fault);
+        }
         break;
       case 'forget':
         engine?.forget(data.handle);

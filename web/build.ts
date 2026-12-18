@@ -55,6 +55,8 @@ if (!existsSync(join(web, 'pkg/gaudy_bg.wasm'))) throw new Error('web/pkg is mis
 rmSync(out, { recursive: true, force: true });
 
 const read = (src: string) => readFileSync(join(web, src), 'utf8');
+/** The running campaign's folder name (config/gaudy.toml's `[campaign] active`), if one runs. */
+const active = read('../config/gaudy.toml').match(/^\[campaign\][^[]*?^active\s*=\s*"([\w-]+)"/ms)?.[1];
 const sha256 = (data: string | Uint8Array) => createHash('sha256').update(data);
 
 function write(name: string, data: string | Uint8Array) {
@@ -174,7 +176,8 @@ function page(src: string, html: string) {
   });
 }
 
-write('index.html', page('index.html', index));
+// The page knows before its module loads whether a campaign runs: its splash differs.
+write('index.html', page('index.html', active ? index.replace('<html ', `<html data-campaign="${active}" `) : index));
 for (const src of new Bun.Glob('legal/*.html').scanSync(web)) write(src, page(src, read(src)));
 write(
   'legal/licences.html',
@@ -194,6 +197,9 @@ const glue = await import(join(out, hashed.get('pkg/gaudy.js')!));
 glue.initSync({ module: readFileSync(join(out, hashed.get('pkg/gaudy_bg.wasm')!)) });
 const site = glue.site();
 const connect = new Set([...site.rpc, new URL(site.horizon).origin]);
+// A running campaign's server, which its cards ask.
+const campaign = glue.campaign();
+if (campaign) connect.add(new URL(campaign.server).origin);
 const csp = [
   `default-src 'self'`,
   `script-src 'self' 'wasm-unsafe-eval'`,
@@ -205,6 +211,14 @@ const csp = [
   `base-uri 'none'`,
   `object-src 'none'`,
 ].join('; ');
+// The running campaign's art, at the paths its manifest names (`drawToken`'s
+// layers): cards fetch the layers a draw picks, so they keep their names, and
+// sw.js leaves them out (web/pwa.ts).
+if (campaign && active) {
+  const folder = join(web, '../campaigns', active);
+  for (const src of new Bun.Glob('{art,splash}/**/*.webp').scanSync(folder)) write(`campaign/${src}`, readFileSync(join(folder, src)));
+}
+
 write(
   '_headers',
   `# Sent with every response by the host, which applies only the headers its

@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Dripped by Gaudy</title>
+<meta name="claude:search" content="A playable demo that combines a word-hunting address miner with character NFTs. Type a word, hunt it, and lime acid pours over a gargoyle, an anglerfish or an ibex, which gets the word stitched on as a patch. Longer words take longer to mine and melt the character further. Black, acid lime and orange, thick ink cartoon portraits; a PFP generator.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anonymous+Pro:wght@400;700&family=Rubik+Mono+One&display=swap">
+<style>
+/* Gaudy's own night palette, in both themes */
+:root{color-scheme:dark;--bg:#050604;--ink:#eef3e2;--soft:#a9b39a;--line:#39442c;--field:#151a10;--acid:#c6ff1a;--hot:#ff5a1f;--mono:"Anonymous Pro",ui-monospace,Menlo,monospace;--big:"Rubik Mono One","Arial Black",Impact,sans-serif}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 var(--mono);overflow-x:clip}
+h1,h2{font-family:var(--big);font-weight:400;line-height:1.05;margin:0;text-wrap:balance}
+h1{font-size:clamp(28px,4.2vw,46px);color:var(--acid)}h2{font-size:clamp(20px,2.4vw,28px)}
+p{margin:0}button,input{font:inherit;color:inherit;border-radius:0}
+button{min-height:46px;padding:8px 16px;background:none;border:2px solid var(--ink);cursor:pointer}
+button:hover{background:var(--field)}button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
+canvas{display:block;width:100%;height:auto}
+.w{max-width:1240px;margin:auto;padding-inline:max(16px,3vw)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+#top{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:clamp(20px,3vw,44px);padding-block:clamp(16px,2.5vw,32px);align-items:start}
+#art{border:2px solid var(--line)}
+#side{display:grid;gap:20px}
+#crews,#act{display:flex;flex-wrap:wrap;gap:8px}
+#hunt{display:flex;border:2px solid var(--acid);background:var(--field)}
+#hunt b{font:400 20px/1 var(--big);padding:17px 0 0 14px;color:var(--soft)}
+#word{flex:1;background:none;border:0;padding:12px 10px 12px 6px;font:400 20px/1.2 var(--big);color:var(--acid);text-transform:uppercase}
+#word:focus{outline:none}#hunt:focus-within{outline:3px solid var(--hot);outline-offset:2px}
+#go{border:0;background:var(--acid);color:var(--bg);font:400 17px/1 var(--big);padding-inline:20px}#go:hover{background:var(--ink)}
+#note{min-height:1.5em;margin-top:8px;font-size:15px;color:var(--soft)}
+#addr{font:700 clamp(17px,2vw,22px)/1.35 var(--mono);color:var(--soft);overflow-wrap:anywhere}#addr i{font-style:normal;color:var(--acid)}
+#nums{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 20px;margin:0}
+#nums dt{grid-row:1;color:var(--soft);font-size:15px}#nums dd{grid-row:2;margin:0;font:400 clamp(19px,2.4vw,27px)/1.2 var(--big)}
+@media(max-width:640px){#top{grid-template-columns:minmax(0,1fr)}}
+</style>
+<main>
+<section class="w" id="top">
+<canvas id="art" width="900" height="900" role="img" aria-label="The current member"></canvas>
+<div id="side">
+<h1>Hunt a word, get dripped on</h1>
+<p>The address earns the acid. The longer the word you mine into it, the more your member melts.</p>
+<div id="crews" role="group" aria-label="Crew"></div>
+<div>
+<form id="hunt"><b aria-hidden="true">G</b><input id="word" name="word" maxlength="10" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Word to hunt" value="COPIUM"><button id="go">HUNT</button></form>
+<p id="note" role="status"></p>
+</div>
+<p id="addr"></p>
+<dl id="nums"><dt>Time to mine</dt><dd id="time"></dd><dt>State</dt><dd id="state"></dd></dl>
+<div id="act"><button id="dry" type="button">Wash it off</button><button id="next" type="button">Another member</button></div>
+</div>
+</section>
+<style>
+#cost{border-top:2px solid var(--line);padding-block:clamp(28px,4vw,52px)}
+#cost .w{display:grid;gap:22px}
+#bars{display:grid;gap:6px}
+#bars div{display:grid;grid-template-columns:7.2em minmax(0,1fr) 6.6em;gap:14px;align-items:center;font-size:16px}
+#bars span{height:22px;background:var(--soft);min-width:3px}#bars .m span{background:var(--acid)}
+#bars .on{font-weight:700;color:var(--acid)}#bars .on span{outline:2px solid var(--ink);outline-offset:2px}#bars em{font-style:normal;text-align:right}
+#cost label{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px}
+#melt{accent-color:var(--acid);width:min(260px,100%);height:44px}
+#cost small{font-size:15px;color:var(--soft);max-width:68ch}
+</style>
+<section id="cost"><div class="w">
+<h2>What a word costs</h2>
+<div id="bars"></div>
+<label for="melt">Fully melted from <input id="melt" type="range" min="5" max="10" value="7"><output id="mout"></output></label>
+<small>Average time at 180 million addresses a second. Each extra letter is 32 times harder, and the bars are on a log scale. Words starting with A to D come 9 times faster, since they can sit right after the G. The bars follow the word you hunted.</small>
+</div></section>
+<style>
+#wall{border-top:2px solid var(--line);padding-block:clamp(28px,4vw,52px)}
+#grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));margin-top:22px}
+#grid button{padding:0;border:0;min-height:0;position:relative}#grid button:hover canvas{filter:brightness(1.12)}
+@media(max-width:900px){#grid{grid-template-columns:repeat(4,minmax(0,1fr))}}@media(max-width:520px){#grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+footer{border-top:2px solid var(--line);padding-block:20px 32px;font-size:15px;color:var(--soft)}
+</style>
+<section id="wall"><div class="w">
+<h2>Twelve words off the Gaudy board</h2>
+<div id="grid"></div>
+</div></section>
+</main>
+<footer><div class="w">Demo. The addresses are random letters, not real accounts, so don't send anything to them. Mining times are averages, not measured here.</div></footer>
+<script>
+{
+const $=i=>document.getElementById(i),RATE=180e6;
+const BG=['#c6ff1a','#ff5a1f','#eef3e2','#050604'],DRY=['#e9a13b','#8fb3ad','#d9d2c1','#b4553d','#a9bccb','#e3a7a0'];
+const CREW={
+ s:{name:'Ledge Saints',wear:['bomber','leather','bowling','hoodie3','camo'],hat:[,,'beanie','captain','candles','shades'],tape:[700,936,-4]},
+ f:{name:'Bottom Feeders',wear:['oilskin','stripes','peacoat','aloha','camo'],hat:[,,,'patch','bucket','diver'],tape:[215,936,5]},
+ h:{name:'Last Hut',wear:['jumper','puffer','rope','hoodie2','camo'],hat:[,,,'goggles','felt','headlamp'],tape:[796,946,-3]}};
+const still=matchMedia('(prefers-reduced-motion: reduce)');
+let S={crew:'f',no:68,word:'COPIUM',melt:7,tail:''},run=0;
+
+const cache={},pic=n=>cache[n]??=new Promise((ok,no)=>{const i=new Image;i.onload=()=>ok(i);i.onerror=()=>no(new Error(n));i.src='layers/'+n+'.webp'});
+const rnd=s=>()=>{s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
+function traits(crew,no){const r=rnd(no*7919+crew.charCodeAt(0)),c=CREW[crew],p=a=>a[Math.floor(r()*a.length)];for(let i=0;i<4;i++)r();
+ return{skin:Math.floor(r()*5),wear:p(c.wear),hat:p(c.hat),halo:crew=='s'?p([,,0,1,2]):undefined,bg:p(BG),dry:p(DRY)}}
+const stage=(w,m)=>!w?0:w.length>=m?2:1;
+// chance per address: first letter after G is always A to D, then free base32
+const tries=w=>1/(32**-w.length+('ABCD'.includes(w[0])?1/(4*32**(w.length-1)):0));
+function span(s){for(const[u,n]of[[31557600,'year'],[86400,'day'],[3600,'hour'],[60,'minute'],[1,'second']])if(s>=u){const v=s/u,k=v<9.5?+v.toFixed(1):Math.round(v);return k.toLocaleString('en')+' '+n+(k==1?'':'s')}return s<.001?'under 1 ms':Math.round(s*1000)+' ms'}
+const tail=n=>Array.from({length:n},()=>'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'[Math.random()*32|0]).join('');
+
+async function draw(cv,{crew,no,word,melt}){
+ const t=traits(crew,no),a=stage(word,melt),k=a==2?5:t.skin,L=[],n=cv.width,c=document.createElement('canvas');c.width=c.height=n;const x=c.getContext('2d');
+ if(t.halo!=null)L.push(`s-halo${t.halo}`);L.push(`${crew}-back${k}`,`${crew}-wear-${t.wear}`);if(a)L.push(`${crew}-splat`,'TAPE');
+ if(crew=='h')L.push(`h-neck${k}`,`h-collar-${t.wear}`);L.push(`${crew}-head${k}-${a}`);if(t.hat)L.push(`${crew}-hat-${t.hat}`);
+ const im=await Promise.all(L.map(l=>l=='TAPE'?0:pic(l)));
+ x.fillStyle=a?t.bg:t.dry;x.fillRect(0,0,n,n);
+ im.forEach(i=>i?x.drawImage(i,0,0,n,n):patch(x,word,CREW[crew].tape,n/1000));
+ return c}
+function patch(x,w,[px,py,rot],z){const q=Math.min(31,230/w.length),wd=w.length*q+30;x.save();x.scale(z,z);x.translate(px,py);x.rotate(rot*Math.PI/180);
+ x.fillStyle='#050604';x.strokeStyle='#14110f';x.lineWidth=10;x.lineJoin='round';x.beginPath();x.rect(-wd/2,-27,wd,54);x.stroke();x.fill();
+ x.strokeStyle='#c6ff1a';x.lineWidth=3;x.setLineDash([8,5]);x.strokeRect(-wd/2+7,-20,wd-14,40);
+ x.fillStyle='#c6ff1a';x.font=`${q*1.1}px "Rubik Mono One","Arial Black",sans-serif`;x.textAlign='center';x.textBaseline='middle';x.fillText(w,0,2,wd-30);x.restore()}
+
+function addr(w,t){const A=$('addr'),i=document.createElement('i');A.textContent='';if(!w){A.textContent='No word yet. Your member is dry.';return}
+ const lead='G'+('ABCD'.includes(w[0])?'':'ABCD'[S.no%4]);i.textContent=w;A.append(lead,i,t.slice(0,16)+'…')}
+function facts(){const w=S.word,a=stage(w,S.melt);$('time').textContent=w?span(tries(w)/RATE):'0 ms';$('state').textContent=['Dry','Dripped','Melted'][a];$('state').style.color=a?'var(--acid)':'';
+ $('mout').textContent=S.melt+' letters';$('melt').value=S.melt;
+ const ez='ABCD'.includes(w[0]||'Z'),g=n=>32**n/(ez?9:1)/RATE,lo=Math.log(g(4)/4),hi=Math.log(g(10));
+ $('bars').innerHTML=[5,6,7,8,9,10].map(n=>`<div class="${n>=S.melt?'m':''} ${n==w.length?'on':''}">${n} letters<span style="width:${(100*(Math.log(g(n))-lo)/(hi-lo)).toFixed(1)}%"></span><em>${span(g(n))}</em></div>`).join('');
+ document.querySelectorAll('#crews button').forEach(b=>b.setAttribute('aria-pressed',b.value==S.crew));
+ $('art').setAttribute('aria-label',`${CREW[S.crew].name} number ${S.no}, ${['dry','with acid dripping down the head','fully melted'][a]}${w?', patch reads '+w:''}`)}
+const put=(c,y)=>{const x=$('art').getContext('2d');x.drawImage(c,0,0)};
+
+async function show(pour){const me=++run,cv=$('art');addr(S.word,S.tail);facts();keep();
+ try{const to=await draw(cv,S);if(me!=run)return;if(!pour||still.matches){put(to);return}
+  const from=document.createElement('canvas');from.width=from.height=900;from.getContext('2d').drawImage(cv,0,0);
+  const x=cv.getContext('2d'),t0=performance.now(),D=Array.from({length:13},(_,i)=>({r:90+Math.random()*190,w:26+Math.random()*20,x:i*75}));
+  const f=now=>{if(me!=run)return;const p=Math.min(1,(now-t0)/1300),y=-300+1220*p*p*(1.6-.6*p);x.drawImage(from,0,0);x.save();x.beginPath();x.rect(0,0,900,Math.max(0,y));
+   for(const d of D)x.roundRect(d.x-d.w/2,Math.min(0,y)-60,d.w,Math.max(0,y+d.r*Math.min(1,p*3)+60-Math.min(0,y)),d.w/2);x.clip();x.drawImage(to,0,0);x.restore();p<1?requestAnimationFrame(f):x.drawImage(to,0,0)};requestAnimationFrame(f)
+ }catch(e){$('note').textContent='A picture did not load. Reload the page to try again.'}}
+
+function clean(){const v=$('word').value.toUpperCase(),w=v.replace(/[^A-Z2-7]/g,'');$('note').textContent=/[0189]/.test(v)?'Addresses have no 0, 1, 8 or 9.':v!=w?'Letters and the digits 2 to 7 only.':'';return w}
+async function hunt(){const w=clean();$('word').value=w;if(!w){$('note').textContent='Type a word first.';return}
+ S.tail=tail(20);const me=++run,end=performance.now()+(still.matches?0:900);$('note').textContent='Hunting '+w+'…';
+ const spin=()=>{if(me!=run)return;if(performance.now()<end){$('addr').textContent='G'+tail(26)+'…';requestAnimationFrame(spin);return}S.word=w;$('note').textContent='Found, in demo time.';show(true)};spin()}
+
+$('crews').innerHTML=Object.entries(CREW).map(([k,c])=>`<button type="button" value="${k}">${c.name}</button>`).join('');
+$('crews').onclick=e=>{const b=e.target.closest('button');if(b){S.crew=b.value;show()}};
+$('hunt').onsubmit=e=>{e.preventDefault();hunt()};$('word').oninput=()=>{clean();keep()};
+$('dry').onclick=()=>{S.word='';$('note').textContent='';show()};
+$('next').onclick=()=>{S.no=1+Math.floor(Math.random()*9999);show()};
+$('melt').oninput=e=>{S.melt=+e.target.value;show();wall()};
+
+const WALL=[['f',7,'WHALE'],['s',6,'DEGEN'],['h',1,'TENDIES'],['f',2,'COPIUM'],['s',1,'CABAL'],['h',2,'ALPHA'],['s',75,'DIAMOND'],['f',4,'BASED'],['h',62,'STROOP'],['f',102,'CASINO'],['h',3,'BUIDL'],['s',17,'CANDLE']];
+$('grid').innerHTML=WALL.map(([c,n,w],i)=>`<button type="button" data-i="${i}" aria-label="Open ${w}, ${CREW[c].name}"><canvas width="420" height="420"></canvas></button>`).join('');
+$('grid').onclick=e=>{const b=e.target.closest('button');if(!b)return;const[c,n,w]=WALL[b.dataset.i];Object.assign(S,{crew:c,no:n,word:w,tail:tail(20)});$('word').value=w;$('note').textContent='';show();$('top').scrollIntoView({behavior:still.matches?'auto':'smooth'})};
+const wall=()=>document.querySelectorAll('#grid canvas').forEach(async(cv,i)=>{const[crew,no,word]=WALL[i];try{cv.getContext('2d').drawImage(await draw(cv,{crew,no,word,melt:S.melt}),0,0)}catch{}});
+
+const H=window.claude?.hot;function keep(){H?.snapshot?.(()=>({...S,typed:$('word').value}))}
+async function start(d){if(d?.crew){S={...S,...d};$('word').value=d.typed??S.word}S.tail||=tail(20);
+ await Promise.race([document.fonts.load('30px "Rubik Mono One"','A').catch(()=>{}),new Promise(r=>setTimeout(r,1500))]);show();wall()}
+H?.ready?H.ready(start):start(H?.data);
+}
+</script>
+</body>
+</html>

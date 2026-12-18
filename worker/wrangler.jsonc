@@ -1,0 +1,28 @@
+{
+  // The campaign's server (campaigns/dripped/PLAN.md, The server): sessions
+  // and their luck, claims, the payment check, and the operator's calls that
+  // deliver a sale's token, name and C placeholder. Everything the network,
+  // the prices and the campaign are comes from the page's own module
+  // (web/pkg, `make wasm`), compiled for GAUDY_NETWORK.
+  "name": "gaudy-campaign",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "observability": { "enabled": true, "head_sampling_rate": 1 },
+  "vars": {
+    // Where the page is served from: CORS answers only these.
+    "APP_ORIGINS": "https://gaudy.dev,http://localhost:8644,http://127.0.0.1:8644",
+    // New sessions, each a draw of luck, a client may open a day.
+    "SESSIONS_PER_DAY": "6",
+    // How long a session's draw lasts, in hours.
+    "SESSION_HOURS": "12",
+  },
+  // Secrets (.dev.vars locally, `wrangler secret put` deployed):
+  // OPERATOR_SECRET, an operator of the NFT contract, which pays the fees of
+  // its calls; LUCK_KEY, 64 hex digits, whose SHA-256 is published at launch
+  // and the key itself when the campaign ends.
+  "durable_objects": {
+    "bindings": [{ "name": "DESK", "class_name": "Desk" }],
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Desk"] }],
+}

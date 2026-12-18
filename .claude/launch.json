@@ -25,6 +25,17 @@
         "out"
       ],
       "port": 8644
+    },
+    {
+      "name": "campaign",
+      "runtimeExecutable": "bun",
+      "runtimeArgs": [
+        "run",
+        "--cwd",
+        "worker",
+        "dev"
+      ],
+      "port": 8645
     }
   ]
 }

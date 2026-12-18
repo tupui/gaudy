@@ -1,0 +1,17 @@
+[package]
+name = "gaudy-placeholder"
+version = "0.1.0"
+description = "What stands at a vanity C address Gaudy sold until its buyer upgrades it"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+doctest = false
+
+[dependencies]
+soroban-sdk = { workspace = true }
+
+[dev-dependencies]
+soroban-sdk = { workspace = true, features = ["testutils"] }

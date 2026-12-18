@@ -15,6 +15,7 @@
 //! - [`engine`]: a worker's grinder: its finds behind handles, and their sales.
 
 pub mod amount;
+pub mod claim;
 pub mod contract;
 pub mod engine;
 mod escrow;

@@ -26,6 +26,19 @@ test('no call leaves the page before a grab', async ({ page, context }) => {
   expect(errors).toEqual([]);
 });
 
+test('the splash rests the grinders on its find, and ENTER sets them going again', async ({ page }) => {
+  await page.goto('/');
+  // The splash's poster is the first find; the feed behind it stops there.
+  await expect(page.locator('.painter-hit')).toBeVisible({ timeout: 15_000 });
+  await page.waitForTimeout(1_000);
+  const rows = page.locator('#feed .hit');
+  const resting = await rows.count();
+  await page.waitForTimeout(5_000);
+  expect(await rows.count()).toBe(resting);
+  await page.getByRole('button', { name: 'ENTER' }).click();
+  await expect.poll(() => rows.count(), { timeout: 15_000 }).toBeGreaterThan(resting);
+});
+
 test('CONNECT opens the real wallet picker', async ({ page }) => {
   await enter(page);
   await page.locator('#connect').click();

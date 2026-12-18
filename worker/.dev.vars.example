@@ -1,0 +1,9 @@
+# Copy to .dev.vars for `wrangler dev`. Testnet only: `make campaign-dev`
+# writes this file with a throwaway operator that the NFT contract's admin
+# adds, and a throwaway luck key.
+#
+# An operator of the NFT contract: a secret key. It pays the fees of the
+# calls that deliver a sale.
+OPERATOR_SECRET=
+# 64 hex digits: a session's seed is HMAC-SHA256 of its nonce under it.
+LUCK_KEY=

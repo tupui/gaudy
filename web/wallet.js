@@ -1,5 +1,5 @@
 /**
- * The wallet, behind three calls. app.js imports it on the first CONNECT, so
+ * The wallet, behind four calls. app.js imports it on the first CONNECT, so
  * the feed never waits on it: as dist/wallet.js, which `bun run build` bundles
  * with the Stellar Wallets Kit for the unbundled page, and in the site as a
  * file of its own (build.ts).
@@ -66,6 +66,32 @@ export async function sign(xdr, { networkPassphrase, address }) {
   } finally {
     forget();
   }
+}
+
+/**
+ * Has the connected wallet sign a Soroban authorization's preimage (base64),
+ * for the campaign's name; resolves to the signature as the wallet gives it.
+ * Throws when the wallet cannot or will not: the sale then goes on without it.
+ */
+export async function signAuthEntry(preimage, { networkPassphrase, address }) {
+  start(networkPassphrase);
+  try {
+    const { signedAuthEntry } = await StellarWalletsKit.signAuthEntry(preimage, { networkPassphrase, address });
+    const signature = text(signedAuthEntry);
+    if (typeof signedAuthEntry !== 'string') console.info('The wallet signed the name as', Object.prototype.toString.call(signedAuthEntry), signedAuthEntry?.length);
+    if (!signature) throw new Error('The wallet gave no signature.');
+    return signature;
+  } finally {
+    forget();
+  }
+}
+
+/** A signature as text: wallets give base64, or bytes (a Buffer that crossed a message comes as `{ data }`). */
+function text(signature) {
+  if (typeof signature === 'string') return signature;
+  const bytes = signature?.data ?? signature;
+  if (!bytes || typeof bytes.length !== 'number' || bytes.length !== 64) return '';
+  return btoa(String.fromCharCode(...Uint8Array.from(bytes)));
 }
 
 export async function disconnect() {

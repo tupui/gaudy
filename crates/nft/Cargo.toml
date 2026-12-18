@@ -1,0 +1,20 @@
+[package]
+name = "nft"
+version = "0.1.0"
+description = "The running campaign, compiled from its folder: levels, the art's manifest and the one draw of a token's traits"
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+sha2.workspace = true
+
+# build.rs and tests/folder.rs share folder.rs, which reads the campaign.
+[build-dependencies]
+serde = { version = "1", features = ["derive"] }
+toml = { version = "0.9", default-features = false, features = ["parse", "serde"] }
+sha2.workspace = true
+
+[dev-dependencies]
+serde = { version = "1", features = ["derive"] }
+toml = { version = "0.9", default-features = false, features = ["parse", "serde"] }

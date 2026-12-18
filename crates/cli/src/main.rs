@@ -5,7 +5,9 @@
 //! - `rates`: how often each tier of listed words turns up at a given speed,
 //!   to set the feed's bars in `config/gaudy.toml`;
 //! - `ledger`: the books, every sale to `PAY_TO` priced in EUR with its VAT
-//!   (docs/bookkeeping.md).
+//!   (docs/bookkeeping.md);
+//! - `campaign`: the running campaign, the hash of its art's manifest, which
+//!   the NFT contract stores (`set_manifest`), and the token a seed draws.
 
 mod ledger;
 
@@ -15,9 +17,10 @@ use std::time::Instant;
 
 use clap::{Parser, Subcommand, ValueEnum};
 use vanity::amount::format_xlm;
+use vanity::claim::{Hunt, claim};
 use vanity::contract::{Deployer, SaltWalker};
 use vanity::grind::{Secret, Target, Walker, verify};
-use vanity::layout::{Kind, LEN, Pattern};
+use vanity::layout::{self, Kind, LEN, Pattern};
 use vanity::quote::quote;
 use vanity::site::{self, Network};
 use vanity::words::{self, Grade, Tier, WordIndex};
@@ -27,7 +30,10 @@ use vanity_fast::FastWalker;
 const BROWSER_KEYS_PER_SEC: f64 = 180e6;
 
 #[derive(Parser)]
-#[command(name = "gaudy", about = "GAUDY's command line: grind, quote, rates, ledger")]
+#[command(
+    name = "gaudy",
+    about = "GAUDY's command line: grind, quote, rates, ledger, campaign"
+)]
 struct Cli {
     #[command(subcommand)]
     command: Command,
@@ -114,6 +120,39 @@ enum Command {
         #[command(subcommand)]
         command: ledger::Command,
     },
+    /// The running campaign, its manifest's hash, and the token a seed draws.
+    Campaign {
+        /// A token's seed, 64 hex digits, to draw.
+        #[arg(long)]
+        seed: Option<String>,
+        /// A session's seed, 64 hex digits: with --address, the token's seed
+        /// is that address's in the session (nft::token_seed).
+        #[arg(long, conflicts_with = "seed", requires = "address")]
+        session: Option<String>,
+        #[arg(long, value_enum, default_value = "g")]
+        kind: KindArg,
+        /// The letters the work fixed.
+        #[arg(long, default_value_t = 4)]
+        letters: u32,
+        /// 0 plain, 1 cool, 2 legendary.
+        #[arg(long, default_value_t = 0)]
+        tier: u32,
+        /// Print the manifest itself.
+        #[arg(long)]
+        manifest: bool,
+        /// An address: what its token records, which then sets the kind,
+        /// letters and tier of the draw.
+        #[arg(long)]
+        address: Option<String>,
+        /// The typed word of the hunt that found the address, with the
+        /// prefix or suffix its quote placed it as.
+        #[arg(long, requires = "address")]
+        hunt: Option<String>,
+        #[arg(long, default_value = "", requires = "hunt")]
+        prefix: String,
+        #[arg(long, default_value = "", requires = "hunt")]
+        suffix: String,
+    },
 }
 
 fn main() {
@@ -146,11 +185,130 @@ fn main() {
             Ok(())
         }
         Command::Ledger { network, dir, command } => ledger::run(network.network(), &dir, command),
+        Command::Campaign {
+            seed,
+            session,
+            kind,
+            letters,
+            tier,
+            manifest,
+            address,
+            hunt,
+            prefix,
+            suffix,
+        } => {
+            let hunt = hunt.as_deref().map(|word| Hunt {
+                word,
+                prefix: &prefix,
+                suffix: &suffix,
+            });
+            let luck = match (seed.as_deref(), session.as_deref()) {
+                (Some(seed), _) => Luck::Seed(seed),
+                (_, Some(session)) => Luck::Session(session),
+                _ => Luck::None,
+            };
+            campaign(luck, kind.into(), letters, tier, manifest, address.as_deref(), hunt)
+        }
     };
     if let Err(e) = result {
         eprintln!("gaudy: {e}");
         std::process::exit(1);
     }
+}
+
+/// Where a drawn token's seed comes from: given, or a session's for the address.
+enum Luck<'a> {
+    None,
+    Seed(&'a str),
+    Session(&'a str),
+}
+
+fn campaign(
+    luck: Luck<'_>,
+    mut kind: Kind,
+    mut letters: u32,
+    mut tier: u32,
+    manifest: bool,
+    address: Option<&str>,
+    hunt: Option<Hunt>,
+) -> Result<(), String> {
+    let campaign = nft::CAMPAIGN.ok_or("no campaign runs: config/gaudy.toml has no [campaign] active")?;
+    if manifest {
+        println!("{}", campaign.manifest);
+        return Ok(());
+    }
+    if let Some(address) = address {
+        let (k, key) = layout::decode(address).ok_or("not an address")?;
+        let target = Target {
+            words: Some(site::index(k)),
+            ..Default::default()
+        };
+        let c = claim(&target, &layout::encode(k, &key), hunt).map_err(|e| e.to_string())?;
+        (kind, letters) = (k, c.letters);
+        tier = match c.tier {
+            Tier::Plain => 0,
+            Tier::Cool => 1,
+            Tier::Legendary => 2,
+        };
+        println!(
+            "{} ({}{}): {} letters, {:?}, level {}, {} XLM",
+            c.word,
+            campaign.prefix,
+            c.word.to_ascii_lowercase(),
+            c.letters,
+            c.tier,
+            campaign.levels[campaign.level(c.letters) as usize].0,
+            format_xlm(c.price)
+        );
+        if matches!(luck, Luck::None) {
+            return Ok(());
+        }
+    }
+    let derived = match (&luck, address) {
+        (Luck::Session(session), Some(address)) => {
+            let session: [u8; 32] = hex::decode(session)
+                .ok()
+                .and_then(|s| s.try_into().ok())
+                .ok_or("a session's seed is 64 hex digits")?;
+            let seed = hex::encode(nft::token_seed(&session, address));
+            println!("seed {seed}");
+            Some(seed)
+        }
+        _ => None,
+    };
+    let given = match luck {
+        Luck::Seed(seed) => Some(seed),
+        _ => None,
+    };
+    let Some(seed) = derived.as_deref().or(given) else {
+        println!(
+            "{}, {} tokens, NFT contract {}",
+            campaign.name, campaign.supply, campaign.nft
+        );
+        println!("manifest {}", hex::encode(campaign.manifest_hash));
+        return Ok(());
+    };
+    let seed: [u8; 32] = hex::decode(seed)
+        .ok()
+        .and_then(|s| s.try_into().ok())
+        .ok_or("a seed is 64 hex digits")?;
+    let crew = campaign.crew(kind.letter()).ok_or("no crew")?;
+    let level = campaign.level(letters);
+    let draw = crew.draw(&seed, level, tier);
+    println!(
+        "{}, {}, background {}",
+        crew.name, campaign.levels[level as usize].0, draw.background
+    );
+    for (name, value) in &draw.traits {
+        println!("  {name}: {value}");
+    }
+    for layer in &draw.layers {
+        match layer {
+            nft::Layer::File(path) => println!("  layer {path}"),
+            nft::Layer::Patch => println!("  layer (the word's patch)"),
+        }
+    }
+    Ok(())
 }
 
 /// `2^bits` tries at `keys_per_sec`, in words: `3 s`, `12 min`, `2.5 h`.

@@ -1,4 +1,4 @@
-.PHONY: dev test lint bench web wasm wasm-bench wasm-check bench-web probe smoke ledger-check e2e
+.PHONY: dev test lint bench web wasm wasm-bench wasm-check bench-web probe smoke ledger-check e2e contracts nft-smoke campaign-dev campaign-smoke
 
 # GAUDY_NETWORK picks the network a build compiles in: testnet unless .env
 # says mainnet. Deployed builds are always mainnet.
@@ -9,15 +9,20 @@ export GAUDY_NETWORK
 dev: wasm
 	cd web && bun install && bun run build && bun dev.ts
 
+# The contracts' tests import the placeholder's Wasm, so it is built first.
 test:
 	cargo test --workspace
 	cd web && bun test src
+	cd contracts && stellar contract build --package gaudy-placeholder -q && cargo test
 
 # The module again for the browser, whose kernels only compile there.
 lint:
 	cargo clippy --workspace --all-targets -- -D warnings
 	cargo clippy -p gaudy-web --features bench --target wasm32-unknown-unknown -- -D warnings
 	cargo fmt --all --check
+	cd contracts && stellar contract build --package gaudy-placeholder -q \
+		&& cargo clippy --all-targets -- -D warnings && cargo fmt --all --check
+	cd worker && bun install && bun run check
 
 bench:
 	cargo bench -p vanity-fast
@@ -115,6 +120,27 @@ probe:
 # throwaway friendbot wallet.
 smoke: wasm
 	cd scripts && bun install && bun smoke.ts
+
+# The campaign's contracts, for Soroban, in a workspace of their own.
+contracts:
+	cd contracts && stellar contract build
+
+# The campaign's contracts on testnet with the real registry, freshly
+# deployed: a C and a G sale, their tokens and names, a consent that never
+# came, a taken word, a squatted name, no transfers, the supply's end.
+nft-smoke: contracts
+	cd scripts && bun install && bun nft-smoke.ts
+
+# The campaign's server, ready for `wrangler dev` on testnet: a throwaway
+# operator that the NFT contract's admin adds, in worker/.dev.vars. The
+# server itself runs as the launch configuration `campaign`, on port 8645.
+campaign-dev: wasm
+	cd scripts && bun install && bun campaign-dev.ts
+	cd worker && bun install
+
+# Campaign sales on testnet through that server, which must be running.
+campaign-smoke:
+	cd scripts && bun install && bun campaign-smoke.ts
 
 # `gaudy ledger sync` on testnet's own sales, which `make smoke` adds to.
 ledger-check:

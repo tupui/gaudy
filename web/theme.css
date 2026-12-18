@@ -66,6 +66,11 @@
   --column: 960px;
   --edge: max(var(--gutter), calc((100% - var(--column)) / 2));
   --speed: 0.16s;
+
+  /* a campaign member's patch: its thread by the word's tier */
+  --patch-plain: #c6ff1a;
+  --patch-cool: #d8dde6;
+  --patch-legendary: #ffc83d;
 }
 
 /* ── reset ─────────────────────────────────────────────────────────────── */
@@ -576,6 +581,94 @@ button, input { font: inherit; color: inherit; border-radius: 0; }
   from { opacity: 0; transform: var(--at) rotate(-14deg) scale(1.8); }
 }
 
+/* A campaign's member and its address, one block: the portrait as tall as
+   the address beside it, its level stuck on its corner; under the address,
+   what it is and whether it is still there. On a phone, the portrait beside
+   those facts and the address under them. */
+.member {
+  display: grid;
+  grid-template: 'hero' minmax(0, 1fr) / minmax(0, 1fr);
+  min-height: 0;
+  max-width: 1600px;
+  container-type: size;
+}
+.member.is-nft {
+  grid-template: 'art hero' minmax(0, 1fr) 'art facts' auto / auto minmax(0, 1fr);
+  column-gap: clamp(16px, 3cqi, 40px);
+  row-gap: 12px;
+}
+.member .hero-wrap { grid-area: hero; }
+
+.nft {
+  grid-area: art;
+  position: relative;
+  align-self: start;
+  width: min(42cqi, 100cqb);
+  margin: 0;
+}
+.nft-art {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1;
+  border: var(--b) solid var(--bone);
+  background: var(--sludge);
+}
+/* the level, stuck on the corner like a label on a crate */
+.nft-level {
+  position: absolute;
+  left: -8px;
+  bottom: 14px;
+  padding: 6px 10px 5px;
+  background: var(--acid);
+  color: var(--void);
+  font: 400 clamp(12px, 1.6cqi, 18px)/1 var(--display);
+  transform: rotate(-4deg);
+  transform-origin: left bottom;
+}
+.nft-level:empty { display: none; }
+.member.is-none .nft-art { filter: grayscale(1) brightness(0.45); }
+.member.is-none .nft-level { background: var(--ash); }
+
+.nft-facts { grid-area: facts; display: grid; gap: 6px; min-width: 0; align-content: start; }
+.nft-facts p { margin: 0; }
+.nft-what { color: var(--bone); font: 400 clamp(14px, 1.8cqi, 20px)/1.2 var(--display); }
+.nft-traits { color: var(--ash); font: 400 14px/1.4 var(--data); }
+.nft-state { color: var(--acid); font: 400 var(--t-s)/1.5 var(--display); }
+.nft-state span { display: block; }
+.nft-state .is-off { color: var(--hazard); }
+
+/* upright, the facts go under both, and the portrait takes what they leave */
+@media (max-aspect-ratio: 6/5) {
+  .member.is-nft {
+    grid-template: 'art hero' minmax(0, 1fr) 'facts facts' auto / auto minmax(0, 1fr);
+    column-gap: 12px;
+    row-gap: 10px;
+  }
+  .nft { width: min(44cqi, calc(100cqb - 76px)); }
+  .nft-level { left: -4px; bottom: 8px; padding: 4px 6px 3px; font-size: 11px; }
+  .nft-what { font-size: 13px; }
+  .nft-traits { font-size: 12px; line-height: 1.3; }
+  .nft-state { font-size: 11px; line-height: 1.4; }
+}
+
+/* a hunt's find: its member small beside it */
+.found-art {
+  grid-area: art;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1;
+  border: var(--b) solid var(--bone);
+  background: var(--sludge);
+}
+.found.has-art {
+  --art: clamp(64px, 16cqi, 120px);
+  grid-template: 'art addr' auto 'art deal' auto / var(--art) minmax(0, 1fr);
+  column-gap: 16px;
+}
+.found.has-art .found-addr { grid-area: addr; font-size: min(calc((100cqi - var(--art) - 16px) / (var(--per) * var(--adv-display)) - 0.02px), 64px); }
+.found.has-art .found-deal { grid-area: deal; }
+
 /* the price, the consent and the one action, the status under them */
 .deal {
   display: grid;
@@ -913,6 +1006,52 @@ button, input { font: inherit; color: inherit; border-radius: 0; }
 .painter-hit:hover:not(:disabled) .painter-addr { color: var(--ash); }
 .painter-hit:hover:not(:disabled) .painter-addr .w { color: var(--acid); }
 
+/* While a campaign runs, his coat fades into the dark and one of its ibex
+   stands whole under his melting head, taking his acid; the campaign's lore
+   fills the dark beside him, over the find. --s is one pixel of his picture,
+   1536 by 864 and fitted whole into the splash, anchored bottom right. */
+.splash:has(.is-campaign) {
+  --col: min(400px, calc(46vw - max(clamp(16px, 4vw, 48px), (100vw - 960px) / 2) - 24px));
+}
+.splash:has(.is-campaign) .splash-line { max-width: var(--col); }
+.splash-art.is-campaign {
+  --s: min(100vw / 1536, 100vh / 864);
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  gap: 24px;
+}
+.splash-art.is-campaign .painter-hit { height: auto; width: var(--col); }
+/* his head and his hand stay; from his chin (y 345) down, his coat goes */
+.is-campaign .painter {
+  mask-image: linear-gradient(to bottom, #000 calc(100% - var(--s) * 470), transparent calc(100% - var(--s) * 250));
+}
+/* the ibex, its frame from y 360 to the foot, centred under his head (x 1110) */
+.ibex {
+  position: absolute;
+  z-index: 0;
+  bottom: 0;
+  right: calc(var(--s) * 174);
+  height: calc(var(--s) * 504);
+  width: auto;
+  aspect-ratio: 1;
+  pointer-events: none;
+  user-select: none;
+}
+.ibex-lore {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  gap: 1em;
+  align-content: start;
+  width: var(--col);
+  min-height: 0;
+  overflow: hidden;
+  color: var(--ash);
+  font: 400 clamp(13px, 1.4vw, 17px)/1.5 var(--data);
+}
+.ibex-lore p { margin: 0; }
+.ibex-lore p:first-child { color: var(--bone); }
+
 /* a screen taller than wide, as a phone's: he takes the top, whole, from head
    to hand, with the space left over split above and below him; the find and
    the action sit under him */
@@ -939,6 +1078,32 @@ button, input { font: inherit; color: inherit; border-radius: 0; }
   }
   .painter-hit { width: 100%; }
   .painter-addr { font-size: var(--find); }
+}
+/* upright, the ibex stands in his picture's cell, under his head, his coat
+   fading out above its shoulders; the lore's first paragraph goes under them,
+   and a short phone keeps the find for the drop */
+@media (max-aspect-ratio: 6/5) {
+  .splash:has(.is-campaign) .splash-line { max-width: none; }
+  .splash-art.is-painter.is-campaign {
+    grid-template: 'art' minmax(0, 1fr) 'lore' auto 'hit' auto / minmax(0, 1fr);
+    gap: 12px;
+  }
+  .is-campaign .painter { grid-area: art; mask-image: linear-gradient(to bottom, #000 42%, transparent 68%); }
+  .is-campaign .ibex {
+    grid-area: art;
+    position: static;
+    place-self: end center;
+    margin-left: 12%;
+    height: calc(min(100%, 100vw * 864 / 896) * 0.62);
+    /* its base fades, standing in the dark rather than cut */
+    mask-image: linear-gradient(to bottom, #000 86%, transparent);
+  }
+  .is-campaign .ibex-lore { grid-area: lore; width: auto; font-size: 13px; }
+  .is-campaign .ibex-lore p + p { display: none; }
+  .splash-art.is-campaign .painter-hit { grid-area: hit; width: auto; }
+}
+@media (max-aspect-ratio: 6/5) and (max-height: 720px) {
+  .is-campaign .painter-hit { display: none; }
 }
 @media (max-width: 720px) {
   .splash { padding-block: 12px; gap: 12px; }

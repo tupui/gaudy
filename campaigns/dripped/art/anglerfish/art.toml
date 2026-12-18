@@ -1,0 +1,39 @@
+# The Bottom Feeders: an anglerfish, on a C contract.
+#
+# Each folder NN-slot is one slot, drawn in the order of NN; each file in it
+# is an option, <option>.webp, or a level variant, <option>@<level>.webp, used
+# from that level until a higher one. An option's weight is 1 unless
+# [slots.<slot>.weights] says otherwise, and [slots.<slot>.needs] can keep one
+# for a level or tier: needs.crown = { level = 3, tier = 2 }.
+name = "Bottom Feeders"
+
+# The word's patch: centre x, y and rotation in degrees on a 1000-wide canvas,
+# drawn between the slots numbered below `order` and the rest.
+[patch]
+at = [215, 936, 5]
+order = 35
+
+# The colour behind everything, from each level on.
+[background]
+0 = ["#e9a13b", "#8fb3ad", "#d9d2c1", "#b4553d", "#a9bccb", "#e3a7a0"]
+1 = ["#c6ff1a", "#ff5a1f", "#eef3e2", "#050604"]
+
+# Drawn by luck and shown through the slots that follow it. From Molten on,
+# the skin is melted.
+[traits.skin]
+options = ["0", "1", "2", "3", "4"]
+from_level = { 4 = "melted" }
+
+[slots.back]
+follows = "skin"
+
+[slots.head]
+follows = "skin"
+
+# The acid on the ground, from Splashed on.
+[slots.splat]
+from_level = 1
+
+# Half the anglerfish wear nothing on the head.
+[slots.headwear]
+none = 3

@@ -1,6 +1,8 @@
 [workspace]
 resolver = "3"
-members = ["crates/vanity", "crates/fast", "crates/web", "crates/cli"]
+members = ["crates/vanity", "crates/fast", "crates/nft", "crates/web", "crates/cli"]
+# The campaign's contracts build for Soroban in a workspace of their own.
+exclude = ["contracts"]
 
 [workspace.package]
 edition = "2024"
@@ -9,6 +11,7 @@ rust-version = "1.95"
 [workspace.dependencies]
 vanity = { path = "crates/vanity" }
 vanity-fast = { path = "crates/fast" }
+nft = { path = "crates/nft" }
 # The precomputed basepoint table (about 30 KB) is a feature of `vanity`
 # (`precomputed`): native builds turn it on, the browser module leaves it out.
 curve25519-dalek = { version = "5.0.0", default-features = false, features = ["alloc", "zeroize"] }

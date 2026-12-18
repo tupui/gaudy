@@ -6,7 +6,8 @@
  * renders the 1200×630 social card.
  *
  * The picture is an `art` object:
- *   mount(root, ctx)  draws into root; ctx = { card, reduced, grab() }
+ *   mount(root, ctx)  draws into root; ctx = { card, reduced, grab(), line },
+ *                     line the splash's one line, which an art may reword
  *   show(hit)         presents the hit, the first one offered
  *   stop()            the splash leaves: clear timers
  *
@@ -140,7 +141,7 @@ export function createSplash({ art, onEnter }) {
     }, { passive: true });
     go.focus({ preventScroll: true });
   }
-  art.mount(stage, { card, reduced, grab: () => enter(true) });
+  art.mount(stage, { card, reduced, grab: () => enter(true), line });
 
   const api = {
     up: true,
