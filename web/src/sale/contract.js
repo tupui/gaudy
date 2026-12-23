@@ -11,6 +11,9 @@
 // (`settlePending`), and a second try on the same address waits for the
 // first payment instead of making another.
 //
+// It takes two steps, as an account's (account.js): `offerContract`, then
+// `payContract` once the wallet may open.
+//
 // Network: one account read and one existence check, then the send and the
 // wait for its answer; on a later visit, one read per pending escrow.
 
@@ -21,12 +24,11 @@ const windowOf = (record) => ({ from: record.from, until: record.until });
 const hex = (bytes) => [...bytes].map((b) => b.toString(16).padStart(2, '0')).join('');
 
 /**
- * `{status: 'bought', hash, address, salt, price, wallet, deployer, time}`,
- * or `{status: 'taken'|'expired'|'failed'|'noaccount', hash?}`.
- * Anything else throws an error whose `name` says what; `sealed` means paid,
- * and the salt did not open.
+ * What the wallet will sign: `{status: 'offer', …}`, or `{status:
+ * 'taken'|'noaccount'}`. An address already paid for is not offered again:
+ * its first payment is waited for, and this is that sale's answer.
  */
-export async function buyContract({ gaudy, chain, engine, find, wallet, deployer, sign, escrows, now = () => Date.now(), onStep = () => {} }) {
+export async function offerContract({ gaudy, chain, engine, find, wallet, escrows, now = () => Date.now(), onStep = () => {} }) {
   onStep('check');
   const pending = (await escrows.all()).find((r) => r.address === find.address);
   if (pending) {
@@ -40,20 +42,35 @@ export async function buyContract({ gaudy, chain, engine, find, wallet, deployer
   const [seq, taken] = await Promise.all([chain.account(wallet), chain.exists(find.address)]);
   if (taken) return { status: 'taken' };
   if (seq === null) return { status: 'noaccount' };
-
   const from = Math.floor(now() / 1000);
   const offer = await engine.sellContract(find.handle, find.address, wallet, seq, from, find.price);
+  return { status: 'offer', from, ...offer };
+}
+
+/**
+ * `{status: 'bought', hash, address, salt, price, wallet, deployer, time}`,
+ * or `{status: 'taken'|'expired'|'failed', hash}`. Anything else throws an
+ * error whose `name` says what; `sealed` means paid, and the salt did not
+ * open. `sign` is called at once.
+ */
+export async function payContract({ gaudy, chain, engine, find, wallet, deployer, offer, sign, escrows, onStep = () => {} }) {
   onStep('sign');
   const signed = fromBase64(await sign(toBase64(offer.unsigned)));
   onStep('submit');
   // The payment goes out as the wallet signed it: the module refuses it here
   // if the wallet changed anything, before money moves.
   gaudy.checkSigned(offer.tx, wallet, signed);
-  const record = { hash: offer.hash, escrow: offer.escrow, signed, from, until: offer.maxTime, address: find.address, price: offer.price, wallet, deployer };
+  const record = { hash: offer.hash, escrow: offer.escrow, signed, from: offer.from, until: offer.maxTime, address: find.address, price: offer.price, wallet, deployer };
   await escrows.put(record);
   const result = await settle(gaudy, escrows, record, await chain.send(signed, offer.hash, windowOf(record)));
   if (result.status === 'bought') await engine.forget(find.handle);
   return result;
+}
+
+/** The offer, paid at once: `payContract`'s answer, or that of `offerContract`. */
+export async function buyContract(sale) {
+  const offer = await offerContract(sale);
+  return offer.status === 'offer' ? payContract({ ...sale, offer }) : offer;
 }
 
 /** Every sale closed tabs left: one read each, and the salts that are ready. The rest wait for the next visit. */

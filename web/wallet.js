@@ -78,7 +78,6 @@ export async function signAuthEntry(preimage, { networkPassphrase, address }) {
   try {
     const { signedAuthEntry } = await StellarWalletsKit.signAuthEntry(preimage, { networkPassphrase, address });
     const signature = text(signedAuthEntry);
-    if (typeof signedAuthEntry !== 'string') console.info('The wallet signed the name as', Object.prototype.toString.call(signedAuthEntry), signedAuthEntry?.length);
     if (!signature) throw new Error('The wallet gave no signature.');
     return signature;
   } finally {

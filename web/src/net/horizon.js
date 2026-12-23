@@ -1,4 +1,4 @@
-// Horizon, which keeps a year of history where RPC keeps days, for two
+// Horizon, which keeps a year of history where RPC keeps days, for three
 // questions:
 // - `payments(wallet)`: what did this wallet pay in the last year? It walks
 //   /accounts/{wallet}/payments (with the transactions joined in) from the
@@ -8,7 +8,6 @@
 //   per pending sale, on the visit after a tab closed.
 // - `created(account)`: the transaction that created an account, for a
 //   campaign sale whose tab closed before it learnt its own hash. One read.
-
 
 import { createCache } from './cache.js';
 

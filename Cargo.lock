@@ -574,7 +574,6 @@ version = "0.1.0"
 dependencies = [
  "js-sys",
  "nft",
- "sha2 0.11.2",
  "vanity",
  "vanity-fast",
  "wasm-bindgen",

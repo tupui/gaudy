@@ -8,6 +8,7 @@
 //! - [`random`]: the one source of randomness, which refuses a broken generator.
 //! - [`site`]: the compiled config: prices, words, feed, sale, seller, networks.
 //! - [`pricing`], [`quote`]: what an address or a placement costs.
+//! - [`claim`]: what a campaign's token records of its address.
 //! - [`amount`], [`vat`], [`rate`], [`receipt`]: the money of a sale, shared by the page and the books.
 //! - [`xdr`]: raw XDR, for exactly the shapes the module writes and reads, so the browser build has no `stellar-xdr`.
 //! - [`sale`]: the sale transactions.

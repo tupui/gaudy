@@ -15,6 +15,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
+import { active } from '../web/active.ts';
 import { initSync } from '../web/pkg/gaudy.js';
 import * as gaudy from '../web/pkg/gaudy.js';
 
@@ -34,7 +35,6 @@ function stellar(...args: string[]): string {
 }
 
 // The campaign's settings name the contract: their [network.<network>] nft line, there before anything is paid for.
-const active = readFileSync(join(root, 'config/gaudy.toml'), 'utf8').match(/^\[campaign\][^[]*?^active\s*=\s*"([\w-]+)"/ms)?.[1];
 const settings = join(root, 'campaigns', active!, 'campaign.toml');
 const text = readFileSync(settings, 'utf8');
 const section = new RegExp(`(\\[network\\.${network}\\][^\\[]*?^nft = )"C[A-Z2-7]{55}"`, 'm');

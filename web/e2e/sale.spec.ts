@@ -5,13 +5,13 @@
 // shell has none, so the CPU workers find everything (gpu.spec.ts has one).
 // The tests run in order: each sale moves the wallet's sequence number.
 
-// It is the shop as mainnet sells, without a campaign: `make e2e` builds it so.
+// It is the shop without a campaign: `make e2e` builds it so.
 // A build that runs one sells through its campaign (campaign.spec.ts).
 
 import { expect, test } from '@playwright/test';
 
 import { campaign } from '../pkg/gaudy.js';
-import { AT, PHONE, Wallet, closeSalt, consentAndBuy, contractId, enter, expectFits, expectOwned, horizon, huntAndGrab, line, short, site, stroops, stubKit } from './helpers';
+import { AT, PHONE, Wallet, closeSalt, consent, consentAndBuy, contractId, enter, expectFits, expectOwned, horizon, huntAndGrab, line, short, site, stroops, stubKit } from './helpers';
 
 test.skip(!!campaign(), 'a campaign runs in this build: its sales are campaign.spec.ts');
 test.describe.configure({ mode: 'serial' });
@@ -88,7 +88,20 @@ test.describe('on a small phone', () => {
     expect(address).toMatch(/^G.*QZ7A$/);
     await expectFits(page, '#stage');
     await funded;
-    await consentAndBuy(page);
+    // Minutes later, the wallet is not asked to sign an offer about to expire:
+    // the press makes a new one, and the next opens the wallet.
+    await consent(page);
+    const act = page.locator('#act');
+    await expect(act).toBeEnabled({ timeout: 15_000 });
+    await page.evaluate(() => {
+      const now = Date.now.bind(Date);
+      Date.now = () => now() + 4 * 60_000;
+    });
+    const { signs } = buyer;
+    await act.click();
+    await expect(page.locator('#status')).not.toBeEmpty({ timeout: 15_000 });
+    expect(buyer.signs).toBe(signs);
+    await act.click();
     await expect(page.locator('#stamp')).toHaveText('YOURS', { timeout: 30_000 });
     await expectFits(page, '#stage');
     await expectOwned(address, buyer);

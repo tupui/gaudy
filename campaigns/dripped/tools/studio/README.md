@@ -21,8 +21,8 @@ uv run tools/studio/check.py ibex --no-sheets   # one crew
 uv run --with pillow python tools/studio/chews_sheet.py art/ibex tools/studio/sheets/ibex-chews.png
 ```
 
-`chew_proof.py` is the chew artist's own proof, with outfits and faces
-since dropped; `chews_sheet.py` replaces it, drawn from the real layers.
+`chews_sheet.py` draws every chew from the real layers. `flair_proof.py`
+draws the eyes and horns straight from code, without rendering.
 
 `check.py` fails on any layer with alpha in the 4 px band at the top, left or
 right edge, alpha on the bottom edge outside `20-outfit`, a layer of another

@@ -190,6 +190,12 @@ function consent(preimage: string) {
   return Buffer.from(wallet.sign(hash(Buffer.from(preimage, 'base64')))).toString('base64');
 }
 
+/**
+ * Whether this client is past its day's share of draws, as a machine that ran
+ * this twice is on a deployed server: a new session then repeats the luck of
+ * its latest one, and a token stores that one's nonce, not its own session's.
+ */
+const repeats = async (seed: string) => (await ask('POST', '/session', { nonce: nonce() })).seed === seed;
 /** The token on `address`, as the chain holds it, is the one the claim drew. */
 async function holds(address: string, kind: 'G' | 'C', claim: any, session: string, seed: string) {
   const id = await read(campaign.nft, 'token_of', [addr(address)]);
@@ -200,7 +206,7 @@ async function holds(address: string, kind: 'G' | 'C', claim: any, session: stri
     token.owner === address &&
     token.word === claim.word &&
     token.level === claim.level &&
-    hex(token.nonce) === originOf(session) &&
+    (hex(token.nonce) === originOf(session) || (await repeats(seed))) &&
     hex(token.seed) === hex(gaudy.tokenSeed(Buffer.from(seed, 'hex'), address)) &&
     Bun.deepEquals(drawn, claim.draw)
   );

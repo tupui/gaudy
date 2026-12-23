@@ -2,8 +2,8 @@
 //!
 //! These exports are the module's whole surface, and none of them returns a
 //! key or a salt, except [`release_contract`] once its payment succeeded:
-//! - [`site()`], [`quote`], [`format_xlm`], [`funding`]: the compiled config
-//!   and prices;
+//! - [`site()`], [`landing`], [`quote`], [`format_xlm`], [`funding`]: the
+//!   compiled config and prices;
 //! - [`Engine`]: one per Web Worker; finds sit behind handles, and sales are
 //!   built from the engine's own data;
 //! - [`finalize_account`], [`check_signed`], [`release_contract`]: the checks
@@ -12,11 +12,15 @@
 //!   [`oracle_call`], [`price_data`], [`outcome`]: the XDR the page sends to
 //!   RPC and reads back;
 //! - [`Rate`], [`receipt`]: the numbers of a receipt;
-//! - [`campaign`], [`claim`], [`draw_token`]: the running campaign, what an
-//!   address's token records and the traits a seed draws, for the card and
-//!   for the campaign's server, which runs this same module;
+//! - [`campaign`], [`claim`], [`nonce`], [`token_seed`], [`draw_token`]: the
+//!   running campaign, what an address's token records, and the traits a
+//!   session's luck draws for it, for the card and for the campaign's server,
+//!   which runs this same module;
+//! - [`registry_call`], [`consent_preimage`]: who holds a name, and what a
+//!   wallet signs to give the address its own.
 //!
-//! The `bench` feature adds the exports of `bench`, for the speed bench and
+//! The `render` feature, the server's build, adds the networks the campaign
+//! runs on and a token's files. The `bench` feature adds the exports of `bench`, for the speed bench and
 //! the checks of `make wasm-check`. The page ships without it.
 //!
 //! Bytes cross as `Uint8Array`, addresses as strkeys, amounts in stroops as
@@ -197,6 +201,20 @@ thread_local! {
     static QUOTING: [OnceCell<Target>; 2] = const { [OnceCell::new(), OnceCell::new()] };
 }
 
+/// Runs `act` on the pricing target of `kind`.
+fn pricing<T>(kind: Kind, act: impl FnOnce(&Target) -> T) -> T {
+    let slot = match kind {
+        Kind::Account => 0,
+        Kind::Contract => 1,
+    };
+    QUOTING.with(|targets| {
+        act(targets[slot].get_or_init(|| Target {
+            words: Some(site::index(kind)),
+            ..Default::default()
+        }))
+    })
+}
+
 /// Every placement of `word`, priced as a find would be.
 #[wasm_bindgen]
 pub fn quote(kind_letter: &str, word: &str, second: &str) -> Result<Array, JsValue> {
@@ -206,18 +224,7 @@ pub fn quote(kind_letter: &str, word: &str, second: &str) -> Result<Array, JsVal
         .next()
         .filter(|c| (b'A'..=b'D').contains(c))
         .unwrap_or(b'A');
-    let slot = match kind {
-        Kind::Account => 0,
-        Kind::Contract => 1,
-    };
-    let placements = QUOTING.with(|targets| {
-        let target = targets[slot].get_or_init(|| Target {
-            words: Some(site::index(kind)),
-            ..Default::default()
-        });
-        quoting::quote(target, kind, word, second)
-    });
-    let placements = placements.map_err(|e| match e {
+    let placements = pricing(kind, |target| quoting::quote(target, kind, word, second)).map_err(|e| match e {
         QuoteError::Denied => fail("denied", e),
         QuoteError::Pattern(_) => fail("pattern", e),
     })?;
@@ -649,11 +656,13 @@ pub fn receipt(price: f64, rate: Option<Rate>) -> Object {
     ])
 }
 
-fn tier_number(tier: Tier) -> u32 {
-    match tier {
-        Tier::Plain => 0,
-        Tier::Cool => 1,
-        Tier::Legendary => 2,
+/// A tier's name as the number a token stores.
+fn tier_number(name: &str) -> Result<u32, JsValue> {
+    match name {
+        "plain" => Ok(0),
+        "cool" => Ok(1),
+        "legendary" => Ok(2),
+        other => Err(input(format!("no tier {other}"))),
     }
 }
 
@@ -701,13 +710,8 @@ pub fn campaign() -> JsValue {
         .collect();
     object(&[
         ("name", c.name.into()),
-        ("line", c.line.into()),
         ("end", c.end.into()),
         ("supply", c.supply.into()),
-        (
-            "lore",
-            c.lore.iter().map(|p| JsValue::from_str(p)).collect::<Array>().into(),
-        ),
         (
             "levels",
             c.levels
@@ -756,15 +760,7 @@ pub fn claim(address: &str, hunt: JsValue) -> Result<Object, JsValue> {
         prefix: &prefix,
         suffix: &suffix,
     });
-    let slot = match kind {
-        Kind::Account => 0,
-        Kind::Contract => 1,
-    };
-    let claimed = QUOTING.with(|targets| {
-        let target = targets[slot].get_or_init(|| Target {
-            words: Some(site::index(kind)),
-            ..Default::default()
-        });
+    let claimed = pricing(kind, |target| {
         claiming::claim(target, &layout::encode(kind, &key), hunt)
     });
     let c = claimed.map_err(|e| match e {
@@ -809,7 +805,6 @@ pub fn registry_call(name: &str) -> Result<Vec<u8>, JsValue> {
 /// ledger `until`: the preimage, which the page checks the server's against.
 #[wasm_bindgen(js_name = consentPreimage)]
 pub fn consent_preimage(address: &str, name: &str, nonce: &str, until: u32) -> Result<Vec<u8>, JsValue> {
-    use sha2::{Digest, Sha256};
     let campaign = nft::CAMPAIGN.ok_or_else(|| fail("config", "no campaign runs"))?;
     let (Kind::Account, account) =
         layout::decode(address).ok_or_else(|| input(format!("{address} is not an address")))?
@@ -823,9 +818,8 @@ pub fn consent_preimage(address: &str, name: &str, nonce: &str, until: u32) -> R
     let nonce: i64 = nonce
         .parse()
         .map_err(|_| input("a consent's nonce is a 64-bit integer"))?;
-    let network: [u8; 32] = Sha256::digest(site::NETWORK.passphrase.as_bytes()).into();
     Ok(xdr::consent_preimage(
-        &network,
+        &site::NETWORK.id,
         nonce,
         until,
         &contract(campaign.registry)?,
@@ -852,19 +846,14 @@ pub fn token_seed(session: &[u8], address: &str) -> Result<Vec<u8>, JsValue> {
 pub fn draw_token(seed: &[u8], kind_letter: &str, level: u32, tier_name: &str) -> Result<Object, JsValue> {
     let campaign = nft::CAMPAIGN.ok_or_else(|| fail("config", "no campaign runs"))?;
     let seed: &[u8; 32] = seed.try_into().map_err(|_| input("a seed is 32 bytes"))?;
-    let tier = match tier_name {
-        "plain" => Tier::Plain,
-        "cool" => Tier::Cool,
-        "legendary" => Tier::Legendary,
-        other => return Err(input(format!("no tier {other}"))),
-    };
+    let tier = tier_number(tier_name)?;
     let crew = campaign
         .crew(kind(kind_letter)?.letter())
         .ok_or_else(|| input("no crew for that kind"))?;
     if level as usize >= campaign.levels.len() {
         return Err(input(format!("no level {level}")));
     }
-    let drawn = crew.draw(seed, level, tier_number(tier));
+    let drawn = crew.draw(seed, level, tier);
     let traits: Array = drawn
         .traits
         .iter()
@@ -942,12 +931,7 @@ pub fn token_files(
     use nft::render;
     let campaign = nft::CAMPAIGN.ok_or_else(|| fail("config", "no campaign runs"))?;
     let seed: &[u8; 32] = seed.try_into().map_err(|_| input("a seed is 32 bytes"))?;
-    let tier = match tier_name {
-        "plain" => 0,
-        "cool" => 1,
-        "legendary" => 2,
-        other => return Err(input(format!("no tier {other}"))),
-    };
+    let tier = tier_number(tier_name)?;
     let crew = campaign
         .crew(kind(kind_letter)?.letter())
         .ok_or_else(|| input("no crew for that kind"))?;

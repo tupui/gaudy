@@ -17,6 +17,7 @@ export async function createGrinder({ wasmUrl, glueUrl, backend, onSlice, onGpu,
   let hunts = [];
   /** How many workers the last start uses, the first ones. */
   let grinding = 0;
+  let resting = false;
   // Only theirs: while the others grind `C`, the GPU's worker keeps its last
   // `G` engine, with its finds, and a `G` engine refuses a `C` hunt.
   const sendHunts = () => {
@@ -46,15 +47,21 @@ export async function createGrinder({ wasmUrl, glueUrl, backend, onSlice, onGpu,
         grinding++;
       }
       sendHunts();
+      if (resting) pool.stop();
     },
     hunts(next) {
       hunts = next;
       sendHunts();
     },
-    stop: () => pool.stop(),
-    /** Grinds again after stop() with the same engines, whose finds stay for sale. */
-    resume() {
-      for (let i = 0; i < grinding; i++) pool.post(i, { type: 'resume' });
+    /** Nothing to grind until the next start. */
+    stop() {
+      grinding = 0;
+      pool.stop();
+    },
+    /** Rests the workers, or sets them going again: the same engines, whose finds stay for sale all along. */
+    rest(on) {
+      resting = on;
+      for (let i = 0; i < grinding; i++) pool.post(i, { type: on ? 'stop' : 'resume' });
     },
     /** The engine holding `find`: what the sale flows call. */
     engineFor(find) {

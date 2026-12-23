@@ -92,4 +92,4 @@ Then commit, and `make deploy-pages`, then `make live`. A mainnet campaign also 
 
 - Once the supply is gone, the server answers `over` and the cards say the end message.
 - Publish the luck key (`security find-generic-password -s gaudy -a luck-mainnet -w`), so that anyone can check every token: the HMAC-SHA256 of its stored `nonce` (a hash of the session's) under the key is the session's seed, and `nft::token_seed` of that and the address is the token's. `make campaign-smoke` does the same locally.
-- Remove `[network.mainnet]` from `campaign.toml`, or the campaign from `config/gaudy.toml`, and deploy: the site sells as before the campaign.
+- Remove the campaign from `config/gaudy.toml` (`[campaign] active`) and deploy: the site sells plain addresses. Without `[network.mainnet]` in `campaign.toml` alone, mainnet does too, but still opens on the campaign's splash, with its `soon` line.

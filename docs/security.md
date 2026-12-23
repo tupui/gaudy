@@ -1,7 +1,7 @@
 # Trust and security
 
-This document lists what a buyer has to trust when they buy an address, and
-what the design removes from that list, and what the design does not stop.
+This document lists what a buyer has to trust when they buy an address,
+what the design removes from that list, and what it does not stop.
 It has not been audited.
 
 ## Guarantees of the design
@@ -55,14 +55,14 @@ The visitor's machine grinds, prices and builds the sale in a WebAssembly module
 - **The GPU.** On a desktop with WebGPU, one worker also grinds `G` on the GPU. Page scripts can read what a GPU is given, so it only gets public data: points (the centers of the walk), multiples of the base point, and the word filters. No scalar leaves the module. The GPU answers with positions, and the module makes each key from its own scalar. The key has to have the `y` the GPU gave, and the find is checked like any other. Hence a wrong or forged answer can lose a find, but it can never sell a wrong key. Each GPU job starts from a random scalar of its own, so the keys of two jobs are unrelated. Its scalar is wiped once the GPU answers, or once the job is given up. Within a job, as within a batch of the CPU's, keys differ by small known amounts. This does not help to forge a signature, since Ed25519 hashes the public key with the message. `C` salts never go to the GPU, since it would need them.
 - **`C` salts.** The salt is sealed with the payment transaction into an escrow (XChaCha20-Poly1305, `vanity::gate`). `release` opens it only for that transaction, carrying the wallet's signature, with a success result. The page gets the escrow when the sale is built, before the wallet signs, and the escrow key is in the public config and in every build. Anyone who takes that key can open the escrow without paying. The escrow keeps the salt hidden in normal use and out of plainly readable storage, nothing more.
 
-For an account, this protects against normal use and against scripts that call the module. It does not protect against someone who reads the module's memory or patches the binary. For a contract, it protects against normal use only. A script that opens the escrow with the public key gets the salt without paying, and so does one that passes `release` a forged success result, since the module cannot tell a forged RPC answer from a real one. A sale is worth at most 50 XLM, and this risk is accepted. Only a server could close it, by holding half of each `G` key and each salt until its payment lands, and the owner chose to run none.
+For an account, this protects against normal use and against scripts that call the module. It does not protect against someone who reads the module's memory or patches the binary. For a contract, it protects against normal use only. A script that opens the escrow with the public key gets the salt without paying, and so does one that passes `release` a forged success result, since the module cannot tell a forged RPC answer from a real one. A sale is worth at most 50 XLM, and this risk is accepted. Only a server could close it, by holding half of each `G` key and each salt until its payment lands, and the owner chose not to: a campaign's server only delivers.
 
 ## What the browser holds
 
 - **No secret of ours.** `PAY_TO` is a public address that receives the
-  payments. We hold no account, send no XLM and run no server for a sale. A
-  campaign's server (`worker/`) delivers its NFTs, and deploys the `C`
-  addresses it sells; its operator key never signs for a buyer.
+  payments. The sale itself needs no server and no key of ours. A campaign's
+  server (`worker/`) delivers its NFTs, and deploys the `C` addresses it
+  sells; its operator key pays for that alone, and never signs for a buyer.
 - **Vanity keys in memory only.** A key lives in its worker's memory from the
   moment it is found to the sale, and is wiped when the page forgets the find
   or the sale lands. It never touches the disk.

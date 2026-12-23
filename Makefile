@@ -1,4 +1,4 @@
-.PHONY: dev test lint bench web wasm worker-wasm wasm-bench wasm-check bench-web probe smoke ledger-check e2e contracts nft-smoke campaign-dev campaign-smoke campaign-e2e
+.PHONY: dev demo test lint bench web wasm worker-wasm wasm-bench wasm-check bench-web probe smoke ledger-check e2e contracts nft-smoke campaign-dev campaign-smoke campaign-e2e
 
 # GAUDY_NETWORK picks the network of the command line: testnet unless .env says mainnet. The page has both networks'
 # modules, always.
@@ -10,7 +10,9 @@ export GAUDY_NETWORK
 dev campaign-dev: export GAUDY_CAMPAIGN_SERVER ?= http://localhost:8645
 
 # The page on http://localhost:8644/, and what it needs: the module and the wallet kit.
-dev: wasm
+# `make demo` is the same page on the deployed campaign server, so a fresh clone
+# needs nothing else running to buy an address with its NFT on testnet.
+dev demo: wasm
 	cd web && bun install && bun run build && bun dev.ts
 
 # The contracts' tests import the placeholder's Wasm, so it is built first.
@@ -19,8 +21,12 @@ test:
 	cd web && bun test src
 	cd contracts && stellar contract build --package gaudy-placeholder -q && cargo test
 
-# The module again for the browser, whose kernels only compile there.
-lint:
+# The module again for the browser, whose kernels only compile there. The
+# server's types come from its own module, built first when it is not there.
+worker/pkg/gaudy.js:
+	$(MAKE) worker-wasm
+
+lint: worker/pkg/gaudy.js
 	cargo clippy --workspace --all-targets -- -D warnings
 	cargo clippy -p gaudy-web --features bench --target wasm32-unknown-unknown -- -D warnings
 	cargo fmt --all --check
@@ -159,7 +165,7 @@ ledger-check:
 	cargo test -p gaudy-cli --test ledger -- --ignored
 
 # The built site end to end in headless Chromium, under its CSP, on testnet,
-# without a campaign, as mainnet sells: G and C bought at either end with a
+# without a campaign: G and C bought at either end with a
 # stub wallet, BOUGHT and RECEIPT, the real wallet picker, no call before a
 # grab, every RPC down; and the GPU, its finds sold, or left out when it is wrong.
 e2e: export GAUDY_CAMPAIGN = off

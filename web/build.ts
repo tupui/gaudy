@@ -30,6 +30,7 @@ import type { BunPlugin } from 'bun';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, dirname, extname, join, normalize, relative, resolve } from 'node:path';
+import { active } from './active.ts';
 import { crates, fonts, noticesPage, packages } from './licences.ts';
 import { rewriteManifest, writeServiceWorker } from './pwa.ts';
 
@@ -58,8 +59,6 @@ if (!Object.values(MODULES).every((wasm) => existsSync(join(web, wasm)))) throw 
 rmSync(out, { recursive: true, force: true });
 
 const read = (src: string) => readFileSync(join(web, src), 'utf8');
-/** The running campaign's folder name (config/gaudy.toml's `[campaign] active`), if one runs. */
-const active = read('../config/gaudy.toml').match(/^\[campaign\][^[]*?^active\s*=\s*"([\w-]+)"/ms)?.[1];
 const sha256 = (data: string | Uint8Array) => createHash('sha256').update(data);
 
 function write(name: string, data: string | Uint8Array) {

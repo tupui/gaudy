@@ -8,9 +8,9 @@ every 20 ms, so a message lands at once, and reports what it tried and found
 every 250 ms (`web/src/grind/protocol.js`).
 
 There are `min(cores − 1, 8)` workers, and at most 4 on phones. A desktop with
-WebGPU adds one for the [GPU](#the-gpu). Workers keep running in a hidden tab,
-where the browser and the OS slow them down, while the page's own timers may
-wait a minute. If a worker's module stops, as when its random generator is
+WebGPU adds one for the [GPU](#the-gpu). They all rest
+while the page is hidden, and go on with the same engines, finds and hunt once
+it shows again. If a worker's module stops, as when its random generator is
 broken, the page says so and asks for a reload.
 
 ## The module

@@ -1,6 +1,6 @@
 //! Compiles the running campaign into `nft::CAMPAIGN`: config/gaudy.toml's
 //! `[campaign] active` names its folder in campaigns/, which folder.rs reads
-//! and checks. Without that line, `CAMPAIGN` is `None`: today's Gaudy.
+//! and checks. Without that line, `CAMPAIGN` is `None`: plain addresses.
 //! `GAUDY_NETWORK` (testnet unless set) picks the campaign's contracts; on a
 //! network it has none on, no campaign runs.
 // The build reads the folder; the crate it builds does no I/O.
@@ -35,8 +35,8 @@ fn main() {
         .get("campaign")
         .and_then(|c| c.get("active"))
         .and_then(|a| a.as_str());
-    // GAUDY_CAMPAIGN=off builds today's GAUDY whatever the config runs: what
-    // the e2e stories of a plain sale run on testnet, as mainnet sells.
+    // GAUDY_CAMPAIGN=off builds without a campaign whatever the config runs: what
+    // the e2e stories of a plain sale run on testnet.
     let off = env::var("GAUDY_CAMPAIGN").is_ok_and(|v| v == "off");
     let Some(active) = active.filter(|_| !off) else {
         return no_campaign(&out, "No campaign runs.", "None");
@@ -48,7 +48,7 @@ fn main() {
     let dir = root.join("campaigns").join(active);
     println!("cargo:rerun-if-changed={}", dir.join("campaign.toml").display());
     // A campaign runs only on the networks it has contracts on: a build for
-    // another is today's GAUDY, so main always builds for mainnet.
+    // another sells plain addresses.
     let settings: toml::Table = toml::from_str(
         &fs::read_to_string(dir.join("campaign.toml"))
             .unwrap_or_else(|e| fail(format!("campaigns/{active}/campaign.toml: {e}"))),
@@ -146,13 +146,11 @@ fn main() {
     let _ = writeln!(
         rs,
         "/// The running campaign, `{active}`, on {network}.\npub static CAMPAIGN: Option<&Campaign> = Some(&Campaign {{\n    \
-         name: {:?},\n    line: {:?},\n    end: {:?},\n    lore: &{:?},\n    supply: {},\n    levels: &[{}],\n    \
+         name: {:?},\n    end: {:?},\n    supply: {},\n    levels: &[{}],\n    \
          registry_name: {:?},\n    prefix: {:?},\n    nft: {:?},\n    registry: {:?},\n    server: {:?},\n    gateway: {:?},\n    crews: [{}],\n    manifest: {:?},\n    \
          manifest_hash: {:?},\n}});",
         campaign.name,
-        campaign.line,
         campaign.end,
-        campaign.lore,
         campaign.supply,
         levels.join(", "),
         campaign.registry_name,
@@ -205,7 +203,7 @@ fn main() {
     fs::write(out, rs).expect("OUT_DIR is writable");
 }
 
-/// Today's GAUDY: no campaign, and no art for the builds that carry it.
+/// No campaign, and no art for the builds that carry it.
 fn no_campaign(out: &Path, why: &str, landing: &str) {
     let mut rs = format!(
         "/// {why}\npub static CAMPAIGN: Option<&Campaign> = None;\n/// The page's landing.\npub static LANDING: Option<&Landing> = {landing};\n"

@@ -10,12 +10,8 @@ use sha2::{Digest, Sha256};
 /// A campaign, as its folder says.
 pub struct Campaign {
     pub name: &'static str,
-    /// The splash's line.
-    pub line: &'static str,
     /// The closing screen's message.
     pub end: &'static str,
-    /// The splash's story, paragraph by paragraph.
-    pub lore: &'static [&'static str],
     pub supply: u32,
     /// `(name, from letters)`, from 0 and rising.
     pub levels: &'static [(&'static str, u32)],

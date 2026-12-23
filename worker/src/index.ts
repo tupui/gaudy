@@ -12,10 +12,10 @@
 //     can say the sale is paid first. `consent` is the wallet's signature of
 //     the claim's `consent`.
 // - GET /sale/:address: what a paid sale got, or is still waiting for.
-// Every call names its network, `?network=testnet` or `?network=mainnet`: each
-// has its own contracts, keys and desk (networks.ts).
 // - GET /about: the network, the contract, the art's manifest and the hash of
 //   the luck key, published so that every seed can be checked once the key is.
+// Every call names its network, `?network=testnet` or `?network=mainnet`: each
+// has its own contracts, keys and desk (networks.ts).
 // A refusal answers `{error}` with a name the page tells apart.
 
 import { StrKey, xdr } from "@stellar/stellar-sdk";
@@ -179,7 +179,6 @@ app.post("/claim", async (c) => {
     word: claimed.word,
     name: claimed.name,
     level: claimed.level,
-    levelName: campaign.levels[claimed.level],
     tier: claimed.tier,
     price: due,
     token,

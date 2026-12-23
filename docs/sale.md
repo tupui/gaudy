@@ -14,11 +14,21 @@ huge, its price in XLM with the euro value beside it, and for an account the
 starting balance the wallet will put into it.
 
 The buyer connects a wallet, ticks the consent to immediate delivery, and
-presses BUY NOW. Pressed before the consent, BUY NOW only points at it. The
-page then reads three things from the network, at once: the latest ledger for
-the base reserve (cached a minute), the wallet's sequence number, and whether
-the address already exists. An address on the network shows TAKEN, and
-nothing is signed.
+presses BUY NOW. Pressed before the consent, BUY NOW only points at it.
+
+A browser lets a page open a wallet's window only while it handles a press,
+and one window per press. Hence everything the sale waits for comes before
+BUY NOW. Once the consent is ticked, the page reads three things from the
+network, at once: the latest ledger for the base reserve (cached a minute),
+the wallet's sequence number, and whether the address already exists. An
+address on the network shows TAKEN, and nothing is signed. The worker then
+builds the transaction, and BUY NOW hands it to the wallet at once. An offer
+older than two minutes is made again first, on a press of its own.
+
+While a campaign runs, the consent also asks its server what comes with the
+address. An account whose word is free as a name gets one more press before
+BUY NOW, SIGN THE NAME, since the wallet signs that apart from the payment. A
+wallet that will not sign it buys the address and its NFT without the name.
 
 ## The transactions
 

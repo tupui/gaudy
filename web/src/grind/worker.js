@@ -73,21 +73,28 @@ self.onmessage = async ({ data }) => {
   }
 };
 
-/** Adds up what is tried and found, and posts it every SLICE_MS. */
+/** Adds up what is tried and found, and posts it every SLICE_MS, and what is left when its loop ends. */
 function reporter() {
+  const mine = engine;
   let tried = 0;
   let finds = [];
   let since = performance.now();
-  return (slice) => {
-    tried += slice.tried;
-    finds = finds.concat(slice.finds);
-    const now = performance.now();
-    if (now - since >= SLICE_MS) {
-      self.postMessage({ type: 'slice', epoch, tried, finds });
-      tried = 0;
-      finds = [];
-      since = now;
-    }
+  const send = () => {
+    self.postMessage({ type: 'slice', epoch, tried, finds });
+    tried = 0;
+    finds = [];
+    since = performance.now();
+  };
+  return {
+    add(slice) {
+      tried += slice.tried;
+      finds = finds.concat(slice.finds);
+      if (performance.now() - since >= SLICE_MS) send();
+    },
+    /** A hunt's one find may be in the last slice. Finds of an engine a new start replaced went with it. */
+    end() {
+      if (engine === mine && tried) send();
+    },
   };
 }
 
@@ -112,9 +119,10 @@ async function loop() {
     const took = performance.now() - c0;
     if (took < 10) batches *= 2;
     else if (took > 40 && batches > 1) batches >>= 1;
-    report(slice);
+    report.add(slice);
     await breathe();
   }
+  report.end();
   port1.close();
 }
 
@@ -140,7 +148,7 @@ async function gpuGrind(going) {
       gpu ??= await openGpu(glue);
       if (!going()) return;
       self.postMessage({ type: 'gpu', on: true });
-      await grindOn(gpu, mine, going, report);
+      await grindOn(gpu, mine, going, report.add);
     } catch (error) {
       gpu?.close();
       gpu = null;
@@ -151,6 +159,7 @@ async function gpuGrind(going) {
     // Stopped or failed, the jobs it never answered hold the scalars of keys:
     // wiped now, unless this engine is freed, and they went with it.
     if (engine === mine) mine.gpuStop();
+    report.end();
     if (going() && gpuFailures <= GPU_RETRIES) await new Promise((resolve) => setTimeout(resolve, GPU_RETRY_MS));
   }
 }

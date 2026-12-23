@@ -56,7 +56,7 @@
   <ul>
     <li>when the page shows its first find, or you open a card: a random number that stands for
     your visit;</li>
-    <li>when you open a card with your wallet connected, and at BUY NOW: the address on the card,
+    <li>when you open a card with your wallet connected, and when you tick its consent: the address on the card,
     your wallet's public address and, for a hunt, the pattern you typed;</li>
     <li>after you buy: the transaction, for a contract address its salt, and the consent to the
     name if your wallet signed one;</li>
@@ -98,8 +98,9 @@
   </p>
   <p>
     While a campaign runs, also the random number that stands for your visit, until you close the
-    tab, and, from BUY NOW until our server has delivered, what it needs to deliver: that number,
-    the address, the pattern you typed, the transaction, the salt and the consent.
+    tab, and, from the consent you tick on a card until our server has delivered, what it needs to deliver: that number,
+    the address, the pattern you typed, the transaction, the salt and the consent. If you do not
+    buy, closing the card deletes it, or else your first visit a day or more later.
   </p>
   <p>
     All of these are strictly necessary for the service you ask for (§165(3) TKG 2021), so they need no

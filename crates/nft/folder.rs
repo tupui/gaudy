@@ -17,11 +17,13 @@ include!("rule.rs");
 #[serde(deny_unknown_fields)]
 struct CampaignToml {
     name: String,
+    #[allow(dead_code)] // build.rs reads these three for the landing
     line: String,
-    #[allow(dead_code)] // build.rs reads it for the landing
+    #[allow(dead_code)]
     soon: String,
-    end: String,
+    #[allow(dead_code)]
     lore: String,
+    end: String,
     supply: u32,
     /// The campaign's server (worker/): an https URL, or http on localhost.
     server: String,
@@ -111,10 +113,7 @@ struct NeedsToml {
 /// A checked campaign.
 pub struct Folder {
     pub name: String,
-    pub line: String,
     pub end: String,
-    /// Paragraphs, split on blank lines.
-    pub lore: Vec<String>,
     pub supply: u32,
     /// `(name, from letters)`, from 0 and rising.
     pub levels: Vec<(String, u32)>,
@@ -591,15 +590,8 @@ pub fn read(root: &Path, active: &str, network: &str, deny: &[String]) -> Result
     };
     Ok(Folder {
         name: campaign.name,
-        line: campaign.line,
         end: campaign.end,
         supply: campaign.supply,
-        lore: campaign
-            .lore
-            .split("\n\n")
-            .map(|p| p.split_whitespace().collect::<Vec<_>>().join(" "))
-            .filter(|p| !p.is_empty())
-            .collect(),
         levels,
         registry_name: campaign.names.registry,
         prefix: campaign.names.prefix,

@@ -23,8 +23,8 @@ import { createLiveRate } from './src/net/rate.js';
 import { createRegistry } from './src/net/registry.js';
 import { createRpc } from './src/net/rpc.js';
 import { createStellar } from './src/net/stellar.js';
-import { buyAccount } from './src/sale/account.js';
-import { buyContract, settlePending } from './src/sale/contract.js';
+import { offerAccount, payAccount } from './src/sale/account.js';
+import { offerContract, payContract, settlePending } from './src/sale/contract.js';
 import { createDeliveries, createEscrows } from './src/sale/escrows.js';
 import { toBase64 } from './src/net/bytes.js';
 import { purchases } from './src/sale/purchases.js';
@@ -71,8 +71,12 @@ if (network === 'testnet') document.querySelector('.mark').href = './?network=te
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 const narrow = matchMedia('(max-width: 720px)');
 
-/** The module, the chain and the grinder, once `boot` has them. */
-const app = { site: null, rpc: null, chain: null, horizon: null, escrows: null, rate: null, grinder: null };
+/** The module's config, the chain, what the browser keeps and the grinder, once `boot` has them. */
+const app = {
+  site: null, rpc: null, chain: null, horizon: null, escrows: null, deliveries: null, rate: null, grinder: null,
+  // While a campaign runs: its settings, its server and the registry of names.
+  campaign: null, server: null, registry: null,
+};
 
 const state = {
   mode: 'G',
@@ -101,11 +105,15 @@ const state = {
   places: [],
   /** The live hunt: its placement, when it started, and its ETA. */
   hunt: null,
+  /** The splash shows its find: the grinders rest until ENTER. */
+  resting: false,
   /**
    * The id of the last hunt. Only its finds count, the stragglers of one
    * that just ended too; counting on drops them all.
    */
   huntId: 0,
+  /** That hunt as a campaign's token records it: its word as typed, and where it was placed. */
+  typed: null,
   finds: [],
   shown: 0,
   stage: null,
@@ -234,7 +242,7 @@ function row(hit) {
   b.setAttribute('aria-label', `${wordsOf(hit).join(' ')}, ${hit.address}`);
   const addr = node('span', 'addr');
   paintAddress(addr, hit);
-  // The cost column stays empty until the row is SOLD.
+  // The cost column stays empty until the row is sold.
   b.append(addr, node('span', 'cost'));
   li.append(b);
   return li;
@@ -249,7 +257,7 @@ function freeWords(hit) {
 
 function place(hit) {
   // One row per word: the same word twice on screen reads as spam. Only
-  // rows still for sale hold their word; a SOLD row gives way to a fresh hit.
+  // rows still for sale hold their word; a sold row gives way to a fresh hit.
   const words = wordsOf(hit);
   if (words.some((w) => state.words.has(w))) return drop(hit);
   for (const b of el.feed.querySelectorAll('.hit.is-gone')) {
@@ -268,7 +276,7 @@ function place(hit) {
     // The splash shows one find: the grinders rest until ENTER.
     if (splash.up && splash.hit && !state.resting) {
       state.resting = true;
-      app.grinder.stop();
+      rest();
       // Finds already waiting for their turn stay unseen too.
       for (const waiting of state.queue.splice(0)) drop(waiting);
       drop(state.best);
@@ -312,14 +320,15 @@ function onHit(hit) {
   schedule();
 }
 
-/** Sold to this visitor, or already taken: strike the address everywhere. */
-function markSold(address) {
+/** Bought by this visitor (`yours`), or taken by another: the address shows as sold everywhere. */
+function markSold(address, yours) {
   for (const hit of [...state.hits.values(), ...state.finds]) {
     if (hit.address !== address || hit.sold) continue;
-    hit.sold = true;
+    hit.sold = yours ? 'YOURS' : 'TAKEN';
     const button = el.feed.querySelector(`[data-id="${hit.id}"]`);
     if (!button) continue;
     button.classList.add('is-gone');
+    button.classList.toggle('is-yours', yours);
     button.disabled = true;
     freeWords(hit);
   }
@@ -350,8 +359,7 @@ function better(a, b) {
 /**
  * A feed find: the window keeps its best one whose words are not cooling
  * down. The others go at once, not when the window closes: an engine holds
- * only so many finds, a hunt's included, and a hidden tab's timers may wait a
- * minute while its workers do not.
+ * only so many finds, a hunt's included.
  */
 function onFeed(hit) {
   // Resting on the splash's find: one still in flight from a worker stays unseen.
@@ -373,8 +381,33 @@ function closeWindow() {
   onHit(hit);
 }
 
+/** Since when the grinders rest, or null while they grind. */
+let restedAt = null;
+/**
+ * The grinders rest while the splash shows its find, and while the page is
+ * hidden: nobody looks, and they take the whole machine. Their finds stay for
+ * sale, and a hunt goes on from where it was.
+ */
+function rest() {
+  const on = state.resting || document.hidden;
+  if (!app.grinder || on === (restedAt !== null)) return;
+  app.grinder.rest(on);
+  const now = performance.now();
+  if (on) {
+    restedAt = now;
+    return;
+  }
+  // The rest counts neither in a hunt's ETA nor in the rate.
+  if (state.hunt) state.hunt.t0 += now - restedAt;
+  state.tried = 0;
+  rated = now;
+  restedAt = null;
+}
+document.addEventListener('visibilitychange', rest);
+
 let rated = performance.now();
 function tickRate() {
+  if (restedAt !== null) return;
   const now = performance.now();
   const kps = (state.tried * 1000) / (now - rated);
   state.tried = 0;
@@ -643,7 +676,7 @@ function startHunt(p) {
   paintFound();
   paintHunting();
   app.grinder.hunts([{ id: ++state.huntId, prefix: p.prefix, suffix: p.suffix }]);
-  // A campaign token records the word as typed: its finds keep it.
+  // Its finds keep it.
   state.typed = { id: state.huntId, word: typed(el.word), prefix: p.prefix, suffix: p.suffix };
 }
 
@@ -743,8 +776,9 @@ function paintFound() {
   el.foundEur.replaceChildren(eurTag(hit.price));
   paintFunding(el.foundFunding, hit.kind === 'G' ? state.funding : null);
   el.found.classList.toggle('is-gone', !!hit.sold);
+  el.found.classList.toggle('is-yours', hit.sold === 'YOURS');
   el.foundGrab.disabled = !!hit.sold;
-  el.foundGrab.textContent = hit.sold ? 'SOLD' : 'GRAB';
+  el.foundGrab.textContent = hit.sold ?? 'GRAB';
   const last = n - 1;
   el.pager.hidden = n < 2;
   el.foundCount.replaceChildren(node('b', null, String(state.shown + 1)), `/${n}`);
@@ -822,7 +856,7 @@ async function connectWallet() {
     const address = await w.connect(app.site.passphrase);
     if (kindOf(address) !== 'G') throw new Error('The wallet gave no G address.');
     state.wallet = address;
-    // Kept, so BUY NOW waits for what the card will show.
+    // Kept, so the card shows what comes with the address before it can be bought.
     if (state.stage?.token) state.stage.token.checking = checkToken(state.stage).catch(() => {});
   } catch {
     // Closing the picker rejects too: that is a cancel, not an error worth shouting.
@@ -933,8 +967,8 @@ function setBehind(inert) {
 /** A salt's card closed sooner was not read, whatever closed it: the salt shows again on the next visit. */
 const READ_MS = 1000;
 
-/** Phases the stage can close in: none while a sale runs, so its answer always shows. */
-const CLOSABLE = new Set(['ready', 'connecting', 'lost', 'won']);
+/** Phases the stage can close in: none from the wallet's signature to the chain's answer, which always shows. */
+const CLOSABLE = new Set(['ready', 'connecting', 'check', 'lost', 'won']);
 
 function closeStage() {
   const s = state.stage;
@@ -946,6 +980,8 @@ function closeStage() {
   setBehind(false);
   dropReceipt();
   if (s.phase === 'won' && s.sale.kind === 'C' && performance.now() - s.wonAt >= READ_MS) forgetSalt(s.sale).catch(() => {});
+  // Consented to, but never sent: the server has nothing to deliver.
+  if (s.hit.claimed && !s.hit.sent) app.deliveries.delete(s.hit.address).catch(() => {});
   drop(s.hit);
   if (s.from?.isConnected && !s.from.disabled) s.from.focus({ preventScroll: true });
   else el.feed.querySelector('.hit:not(:disabled)')?.focus({ preventScroll: true });
@@ -953,10 +989,9 @@ function closeStage() {
 }
 
 const PHASES = {
-  ready: () => [state.wallet ? 'BUY NOW' : 'CONNECT', false],
+  ready: (s) => [!state.wallet ? 'CONNECT' : asksName(s) ? 'SIGN THE NAME' : 'BUY NOW', false],
   connecting: () => ['CONNECTING…', true],
   check: () => ['CHECKING…', true],
-  name: () => ['SIGN THE NAME', true],
   sign: () => ['SIGN IN YOUR WALLET', true],
   submit: () => ['SENDING…', true],
 };
@@ -970,13 +1005,13 @@ function paintAct() {
   const s = state.stage;
   const paint = PHASES[s?.phase];
   if (!paint) return;
-  const [label, busy] = paint();
+  const [label, busy] = paint(s);
   el.act.textContent = label;
   el.act.disabled = busy;
   el.act.setAttribute('aria-busy', String(s.phase !== 'ready' && busy));
   // BUY NOW stays focusable without the consent: a press shows what it waits for.
   el.act.setAttribute('aria-disabled', String(s.phase === 'ready' && !!state.wallet && !el.consentBox.checked));
-  el.consentBox.disabled = s.phase !== 'ready';
+  el.consentBox.disabled = !['ready', 'check'].includes(s.phase);
 }
 
 /** BUY NOW pressed before the consent: the consent line flashes and takes the focus. */
@@ -991,6 +1026,12 @@ function say(text) {
   el.status.textContent = text;
 }
 
+/**
+ * A press does one thing: it connects, signs the name, or pays. A browser lets
+ * a page open a wallet's window only while it handles a press, and one per
+ * press, so all that needs waiting for was done when the consent was ticked
+ * (`prepare`).
+ */
 async function onAct() {
   const s = state.stage;
   if (!s || s.phase !== 'ready') return;
@@ -1005,55 +1046,94 @@ async function onAct() {
       if (state.stage !== s) return;
     }
     setPhase('ready');
-    return;
+    return onConsent();
   }
   if (!el.consentBox.checked) return askConsent();
-  return buy(s);
+  if (!offered(s)) {
+    await prepare(s);
+    if (state.stage === s && s.phase === 'ready' && !el.status.textContent) say('Checked again. Press once more to open your wallet.');
+    return;
+  }
+  return asksName(s) ? signName(s) : saleStep(s, s.hit.kind === 'G' ? payAccount : payContract);
 }
 
-/** One sale, start to end: the module builds it, the wallet signs, the chain decides. */
-async function buy(s) {
+/** An offer older than this when its button is pressed is made again: the wallet needs time left to sign (`valid_secs`, five minutes). */
+const OFFER_MS = 120_000;
+const offered = (s) => !!s.offer && Date.now() - s.offeredAt < OFFER_MS;
+
+/** The consent ticked: everything the wallet will be asked for is made ready. */
+function onConsent() {
+  paintAct();
+  const s = state.stage;
+  if (el.consentBox.checked && state.wallet && s?.phase === 'ready' && !offered(s)) prepare(s);
+}
+
+/** Everything a sale needs but the wallet: the campaign's claim, the chain's answers and the transaction to sign. */
+async function prepare(s) {
   const { hit } = s;
   say('');
+  s.offer = null;
+  setPhase('check');
   // A sale sent without an answer is tried again as it was: a new claim would date after its payment.
-  if (s.token && !hit.unanswered && !(await readyToken(s))) return;
+  if (s.token && !hit.unanswered && !(await claimToken(s))) return;
+  const offer = await saleStep(s, hit.kind === 'G' ? offerAccount : offerContract);
+  if (!offer) return;
+  s.offer = offer;
+  s.offeredAt = Date.now();
+  setPhase('ready');
+}
+
+/**
+ * One step of a sale: the module builds it (`offer…`), then the wallet signs
+ * and the chain decides (`pay…`). Returns the offer, or nothing once the card
+ * shows how the sale ended.
+ */
+async function saleStep(s, step) {
+  const { hit, offer } = s;
   let result;
   try {
-    const sale = hit.kind === 'G' ? buyAccount : buyContract;
-    result = await sale({
+    result = await step({
       gaudy,
       chain: app.chain,
       engine: app.grinder.engineFor(hit.find),
       find: hit.find,
       wallet: state.wallet,
       deployer: state.deployer,
+      offer,
       sign: signWith,
       escrows: app.escrows,
-      onStep: (step) => {
-        if (state.stage === s) setPhase(step);
+      onStep: (phase) => {
+        // From here on a payment may land, and the server has it to deliver.
+        if (phase === 'submit') hit.sent = true;
+        if (state.stage === s) setPhase(phase);
       },
     });
   } catch (error) {
-    if (state.stage !== s) return;
+    if (state.stage !== s) return null;
+    // Nothing was signed: the same offer still stands.
     if (error.name === 'cancelled') {
       setPhase('ready');
       say(error.message ? `Not signed: ${error.message.slice(0, 160)}` : 'Cancelled.');
-      return;
+      return null;
     }
+    s.offer = null;
     if (error.name === 'unknown') {
       app.horizon.forget(state.wallet);
       hit.unanswered = true;
       // A C payment without an answer stays in its escrow: trying again waits for it.
-      return lose(hit.kind === 'C' ? 'pending' : 'unknown');
-    }
-    return lose(error.name, error.message);
+      lose(hit.kind === 'C' ? 'pending' : 'unknown');
+    } else lose(error.name, error.message);
+    return null;
   }
+  if (result.status === 'offer') return state.stage === s ? result : null;
+  s.offer = null;
   if (result.status === 'bought' && s.token?.claim) deliver(s, result);
-  if (state.stage !== s) return;
+  if (state.stage !== s) return null;
   if (result.status === 'bought') win(result);
   // The payment that got no answer may be the one that took the address.
   else if (result.status === 'taken' && hit.unanswered) lose('unknown');
   else lose(result.status);
+  return null;
 }
 
 /** Why a sale did not happen, by the `status` it returned or the `name` of what it threw. */
@@ -1089,7 +1169,7 @@ function lose(kind, detail) {
   else el.lostDetail.textContent = kind === 'error' && typeof detail === 'string' ? detail : '';
   el.lostRetry.hidden = !retry;
   el.lostRetry.textContent = retry ?? '';
-  if (kind === 'taken') markSold(s.hit.address);
+  if (kind === 'taken') markSold(s.hit.address, false);
   (retry ? el.lostRetry : el.lostBack).focus({ preventScroll: true });
 }
 
@@ -1106,21 +1186,26 @@ function slam(word, cls) {
 const hexBytes = (hex) => Uint8Array.from(hex.match(/../g) ?? [], (b) => parseInt(b, 16));
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
+/** What a campaign's token would record of a find, or `why` it carries none. */
+function claimOf(hit) {
+  try {
+    return { claim: gaudy.claim(hit.address, hit.typed), why: '' };
+  } catch (error) {
+    return { claim: null, why: error.name === 'denied' ? 'a word not for sale' : 'no word a token can carry' };
+  }
+}
+
 /**
  * What a find would mint while a campaign runs: the module's claim of its
  * address and the token the session's luck draws for that address alone.
  * Kept on the hit for its session, so the card and the hunt show the same
- * member, and drawn again once the session changes. Rejects with `why` when
- * the address carries no word, or as the server did when it gave no session
- * (the next ask tries again).
+ * member, and drawn again once the session changes. Rejects when the address
+ * carries no word, or as the server did when it gave no session (the next ask
+ * tries again).
  */
 function memberOf(hit) {
-  let claim;
-  try {
-    claim = gaudy.claim(hit.address, hit.typed);
-  } catch (error) {
-    return Promise.reject(Object.assign(new Error(), { why: error.name === 'denied' ? 'a word not for sale' : 'no word a token can carry' }));
-  }
+  const { claim, why } = claimOf(hit);
+  if (!claim) return Promise.reject(new Error(why));
   const session = app.server.luck();
   if (hit.memberOf !== session) {
     hit.memberOf = session;
@@ -1151,14 +1236,25 @@ function openToken(s) {
   el.nft.hidden = !on;
   el.nftFacts.hidden = !on;
   if (!on) return;
-  const t = (s.token = { claim: null, why: '', drawn: null, painted: null, answer: null, nameTaken: undefined, down: false, refused: null, noName: false, consent: null, dropped: false, delivery: null });
+  const t = (s.token = {
+    ...claimOf(s.hit),
+    /** The member: as drawn, and as the canvas shows it. */
+    drawn: null,
+    painted: null,
+    /** What the registry said of its name before any wallet: taken, free, or `null` for no answer. */
+    nameTaken: undefined,
+    /** The server's claim, or why there is none: it does not answer, or it refused. */
+    answer: null,
+    down: false,
+    refused: null,
+    /** The wallet would not sign the name. */
+    noName: false,
+    /** Once sold: the delivery, and whether the server refused the name's signature. */
+    delivery: null,
+    dropped: false,
+  });
   el.nftLevel.textContent = '';
   el.nftArt.getContext('2d').clearRect(0, 0, el.nftArt.width, el.nftArt.height);
-  try {
-    t.claim = gaudy.claim(s.hit.address, s.hit.typed);
-  } catch (error) {
-    t.why = error.name === 'denied' ? 'a word not for sale' : 'no word a token can carry';
-  }
   paintNft(s);
   if (!t.claim) return;
   // Whether its name is free, from the registry itself, before any wallet:
@@ -1209,21 +1305,21 @@ async function checkToken(s, again = true) {
 }
 
 /**
- * BUY NOW during a campaign: the server's claim, asked afresh. What it
- * changed shows and waits for another press; then the wallet signs the name's
- * consent when the name comes with it. False: the sale does not go ahead.
+ * The campaign's side of a sale, once the consent is ticked: the server's
+ * claim, asked afresh, and the name's consent for the wallet to sign when the
+ * name comes with it. What changed shows before the wallet can be opened.
+ * False: the sale does not go ahead.
  */
-async function readyToken(s) {
-  const t = s.token;
+async function claimToken(s) {
+  const { hit, token: t } = s;
   // A C address only the campaign's contract can deploy: without a claim, nothing would.
   if (!t.claim) {
-    if (s.hit.kind !== 'C') return true;
+    if (hit.kind !== 'C') return true;
     lose('error', 'This address carries no word for the campaign.');
     return false;
   }
   const shown = t.answer;
   const luck = t.drawn;
-  setPhase('check');
   let answer;
   try {
     answer = await checkToken(s);
@@ -1236,47 +1332,67 @@ async function readyToken(s) {
     return false;
   }
   if (state.stage !== s) return false;
-  if (answer.price !== s.hit.price) {
+  if (answer.price !== hit.price) {
     lose('price');
     return false;
   }
-  if (!shown || shown.token !== answer.token || shown.named !== answer.named || luck !== t.drawn) {
-    setPhase('ready');
-    say('Look again: this is what comes with it now.');
-    return false;
-  }
-  t.consent = null;
-  if (answer.consent && !t.noName) {
+  if (shown && (shown.token !== answer.token || shown.named !== answer.named || luck !== t.drawn)) say('Look again: this is what comes with it now.');
+  let preimage = null;
+  if (answer.consent) {
     // The wallet signs only the consent the module builds for this address and name.
-    let own;
     try {
-      own = toBase64(gaudy.consentPreimage(s.hit.address, t.claim.name, answer.consentNonce, answer.consentUntil));
+      preimage = toBase64(gaudy.consentPreimage(hit.address, t.claim.name, answer.consentNonce, answer.consentUntil));
     } catch {
-      own = null;
+      // Said below.
     }
-    if (own !== answer.consent) {
+    if (preimage !== answer.consent) {
       lose('error', 'The campaign\'s server asked the wallet to sign something other than the name\'s consent.');
       return false;
     }
-    setPhase('name');
-    try {
-      t.consent = await (await kit()).signAuthEntry(own, { networkPassphrase: app.site.passphrase, address: state.wallet });
-    } catch {
-      if (state.stage !== s) return false;
-      t.noName = true;
-      paintNft(s);
-      setPhase('ready');
-      say('The wallet did not sign the name: BUY NOW buys the address and its NFT without it.');
-      return false;
-    }
-    if (state.stage !== s) return false;
   }
-  // Before the wallet signs the sale: a tab closed from here on leaves what a
-  // later visit needs to tell the server.
   const { nonce } = await app.server.luck();
-  t.nonce = nonce;
-  await app.deliveries.put({ address: s.hit.address, nonce, hunt: s.hit.typed, consent: t.consent ?? undefined, at: Date.now() }).catch(() => {});
+  // The server keeps the consent it offered, so a name already signed stays signed.
+  const consent = hit.claimed?.preimage === preimage ? hit.claimed.consent : undefined;
+  hit.claimed = { nonce, preimage, consent };
+  await keepDelivery(hit);
   return true;
+}
+
+/** Whether the wallet has still to sign the name's consent: the card's next press. */
+function asksName({ hit, offer, token }) {
+  return !!offer && !!hit.claimed?.preimage && !hit.claimed.consent && !token?.noName;
+}
+
+/** The wallet signs the name's consent, or the sale goes on without the name. */
+async function signName(s) {
+  const { hit, token: t } = s;
+  say('');
+  setPhase('sign');
+  try {
+    hit.claimed.consent = await (await kit()).signAuthEntry(hit.claimed.preimage, { networkPassphrase: app.site.passphrase, address: state.wallet });
+    await keepDelivery(hit);
+    say('The name is signed. BUY NOW opens your wallet for the payment.');
+  } catch {
+    t.noName = true;
+    say('The wallet did not sign the name: BUY NOW buys the address and its NFT without it.');
+  }
+  paintNft(s);
+  setPhase('ready');
+  // The wallet took its time: BUY NOW gets a fresh offer rather than one more press.
+  if (!offered(s)) await prepare(s);
+}
+
+/**
+ * Keeps what a later visit needs to tell the server of a sale, before the
+ * wallet signs it: a tab may close from then on. `sale`: its hash and salt,
+ * once it landed. Returns the record. Its nonce and its consent are the
+ * find's, so a card closed and opened again tells the server the same.
+ */
+async function keepDelivery(hit, sale) {
+  const { nonce, consent } = hit.claimed;
+  const record = { address: hit.address, nonce, hunt: hit.typed, consent, ...sale };
+  await app.deliveries.put({ ...record, at: Date.now() }).catch(() => {});
+  return record;
 }
 
 /**
@@ -1293,13 +1409,11 @@ async function deliver(s, result) {
   const t = s.token;
   t.delivery = { state: 'paying' };
   paintNft(s);
-  const body = { nonce: t.nonce, address: s.hit.address, hash: result.hash, salt: result.salt, hunt: s.hit.typed, consent: t.consent ?? undefined };
-  await app.deliveries.put({ ...body, at: Date.now() }).catch(() => {});
+  const body = await keepDelivery(s.hit, { hash: result.hash, salt: result.salt });
   for (let i = 1; ; i++) {
     try {
       const paid = await app.server.paid(body);
       t.dropped = !!body.consent && !paid.consent;
-      if (t.dropped) console.warn(`The server dropped the name's consent: the wallet's signature, ${body.consent.length} characters, did not check.`);
       break;
     } catch (error) {
       const later = untold(error);
@@ -1493,7 +1607,7 @@ function win(result) {
   el.yoursAct.hidden = false;
   state.sales.unshift(s.sale);
   app.horizon.forget(result.wallet);
-  markSold(hit.address);
+  markSold(hit.address, true);
   el.yours.querySelector('a, button')?.focus({ preventScroll: true });
 }
 
@@ -1695,7 +1809,7 @@ function wire() {
   el.connect.addEventListener('click', () => (state.wallet ? openShelf() : connectWallet()));
   el.shelfBack.addEventListener('click', closeShelf);
   el.disconnect.addEventListener('click', () => { disconnectWallet(); closeShelf(); });
-  el.consentBox.addEventListener('change', paintAct);
+  el.consentBox.addEventListener('change', onConsent);
   el.act.addEventListener('click', onAct);
   // A double click's second click may land on the next salt's card.
   el.back.addEventListener('click', (e) => { if (e.detail < 2) closeStage(); });
@@ -1712,7 +1826,7 @@ function wire() {
     el.lost.hidden = true;
     el.deal.hidden = false;
     s.phase = 'ready';
-    paintAct();
+    onConsent();
   });
 }
 
@@ -1847,6 +1961,8 @@ async function boot() {
   setInterval(closeWindow, app.site.feed.windowMs);
   setInterval(tickRate, 1000);
   openFeed();
+  // A page opened in a background tab waits for its first look.
+  rest();
   onWord();
 }
 
@@ -1862,10 +1978,8 @@ const splash = createSplash({
     ? ibexArt({ painter: painterArt({ src: './assets/painter.webp' }), ready })
     : painterArt({ src: './assets/painter.webp' }),
   onEnter(hit, grabbed) {
-    if (state.resting) {
-      state.resting = false;
-      app.grinder.resume();
-    }
+    state.resting = false;
+    rest();
     if (grabbed) return openStage(hit, null);
     drop(hit);
     showRecovered();

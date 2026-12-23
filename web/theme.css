@@ -350,8 +350,6 @@ button, input { font: inherit; color: inherit; border-radius: 0; }
   word-break: break-all;
 }
 .found-addr .w { color: var(--acid); }
-.found.is-gone .found-addr,
-.found.is-gone .found-addr .w { color: var(--rot); text-decoration: line-through var(--b) var(--hazard); }
 .found-deal { display: flex; align-items: center; gap: 8px; }
 .found-price {
   display: inline-flex;
@@ -448,9 +446,36 @@ button, input { font: inherit; color: inherit; border-radius: 0; }
 .hit:hover:not(:disabled) .addr { color: var(--bone); }
 
 .hit.is-gone { cursor: default; animation: none; }
-.hit.is-gone .addr,
-.hit.is-gone .addr .w { color: var(--rot); text-decoration: line-through var(--b) var(--hazard); }
-.hit.is-gone .cost::before { content: 'SOLD'; color: var(--hazard); font: 400 var(--t-s)/1 var(--display); }
+.hit.is-gone .cost::before { content: 'TAKEN'; color: var(--ash); font: 400 var(--t-s)/1 var(--display); }
+.hit.is-yours .cost::before { content: 'YOURS'; color: var(--acid); }
+
+/* sold: goo runs over the address and drips off its lower edge, the word still
+   legible in it. Acid over the visitor's own, ash over one somebody else took.
+   It pours once nothing covers the page: a sale's card is up when it lands. */
+.is-gone :is(.addr, .found-addr) {
+  --goo: var(--ash);
+  --drip: 0.7em;
+  position: relative;
+  z-index: 1;
+  justify-self: start;
+  pointer-events: none; /* its drips hang over what is under it */
+  margin-bottom: calc(-1 * var(--drip));
+  padding: 0 0.2em var(--drip);
+  margin-inline: -0.2em;
+  box-sizing: content-box;
+  border-radius: 0.3em 0.3em 0 0;
+  background: var(--goo);
+  color: color-mix(in srgb, var(--void) 55%, var(--goo));
+  mask:
+    linear-gradient(#000 0 0) top / 100% calc(100% - var(--drip) + 1.5px) no-repeat,
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 20' preserveAspectRatio='none'%3E%3Cpath d='M0 0H400V3H391C387 3 386 4 385 5C384 9 378 9 377 5C376 4 375 3 371 3H365C361 3 360 4 359 16C358 20 346 20 345 16C344 4 343 3 339 3H321C317 3 316 4 315 4C314 6 306 6 305 4C304 4 303 3 299 3H268C264 3 263 4 262 7C261 11 255 11 254 7C253 4 252 3 248 3H250C246 3 245 4 244 12C243 16 229 16 228 12C227 4 226 3 222 3H199C195 3 194 4 193 4C192 8 184 8 183 4C182 4 181 3 177 3H149C145 3 144 4 143 17C142 21 136 21 135 17C134 4 133 3 129 3H133C129 3 128 4 127 9C126 13 116 13 115 9C114 4 113 3 109 3H80C76 3 75 4 74 4C73 7 67 7 66 4C65 4 64 3 60 3H60C56 3 55 4 54 14C53 18 41 18 40 14C39 4 38 3 34 3H25C21 3 20 4 19 6C18 10 10 10 9 6C8 4 7 3 3 3H0Z'/%3E%3C/svg%3E") bottom left / 16.7em var(--drip) repeat-x;
+  animation: pour 0.9s cubic-bezier(0.3, 0.1, 0.2, 1) both, drip 2.4s cubic-bezier(0.3, 0.55, 0.15, 1) both;
+}
+.is-gone :is(.addr, .found-addr) .w { color: var(--void); }
+.is-yours :is(.addr, .found-addr) { --goo: var(--acid); }
+.is-staged .is-gone :is(.addr, .found-addr) { animation-play-state: paused; }
+@keyframes pour { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
+@keyframes drip { from { mask-size: 100% calc(100% - var(--drip) + 1.5px), 16.7em 0; mask-position: top, 0 calc(100% - var(--drip)); } }
 
 .ghost {
   display: grid;
@@ -550,7 +575,6 @@ button, input { font: inherit; color: inherit; border-radius: 0; }
 }
 .drips.is-still .drop { animation: none; }
 @keyframes ooze { from { transform: scaleY(0.02); } }
-
 
 .stamp {
   position: absolute;
@@ -845,7 +869,6 @@ button, input { font: inherit; color: inherit; border-radius: 0; }
 .legal a:hover { color: var(--bone); text-decoration: underline; text-underline-offset: 3px; }
 
 /* ── narrow: two rows, only the bar sticks ────────────────────────────── */
-
 
 @media (max-width: 720px) {
   :root { --t-m: 18px; }

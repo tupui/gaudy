@@ -3,10 +3,10 @@
 // server (make campaign-dev, run on :8645) delivers the token. A build
 // without a campaign skips these.
 
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page, type Route } from '@playwright/test';
 
 import { campaign as campaignOf } from '../pkg/gaudy.js';
-import { AT, TESTNET, Wallet, consentAndBuy, enter, huntAndGrab, line, short, stubKit } from './helpers';
+import { AT, TESTNET, Wallet, consent, consentAndBuy, enter, huntAndGrab, line, short, stubKit } from './helpers';
 
 const campaign = campaignOf() as { supply: number; server: string } | null;
 test.skip(!campaign, 'no campaign runs in this build');
@@ -130,7 +130,8 @@ test('a wallet that will not sign the name buys the address and its NFT without 
   const signs = buyer.signs;
   buyer.refusal = 'The user rejected this request.';
   await funded;
-  await consentAndBuy(page);
+  await consent(page);
+  await page.getByRole('button', { name: 'SIGN THE NAME' }).click({ timeout: 20_000 });
   await expect(page.locator('#nft-state')).toContainText('NO NAME: NOT SIGNED', { timeout: 20_000 });
   // Nothing was paid: the sale itself waits for another press.
   expect(buyer.signs).toBe(signs);
@@ -145,7 +146,7 @@ test('a sale whose tab closed before it told the server is delivered on the next
   await openFresh(page);
   const address = (await page.locator('#found-addr').getAttribute('data-address'))!;
   // The server hears nothing from this tab: it closes once the sale has landed.
-  await page.route('**/paid', (route) => route.abort());
+  await page.route(/\/paid\?/, (route) => route.abort());
   await funded;
   await consentAndBuy(page);
   await expect(page.locator('#stamp')).toHaveText('YOURS', { timeout: 60_000 });
@@ -198,9 +199,35 @@ test('a sale whose tab closed at once survives a visit that cannot read the chai
   expect((await (await fetch(`${server}/sale/${address}?network=testnet`)).json()).token).not.toBeNull();
 });
 
+test('a C sale without an answer, its card closed and opened again, still brings its NFT', async ({ page }) => {
+  await enter(page);
+  await page.locator('.mode [data-mode="C"]').click();
+  await openFresh(page);
+  await funded;
+  // The payment goes out, then the chain says nothing for longer than the page waits.
+  const asks = (route: Route) => (route.request().postData()?.includes('getTransaction') ? route.abort() : route.fallback());
+  await page.route('**/*', asks);
+  const sent = page.waitForResponse((r) => !!r.request().postData()?.includes('sendTransaction'), { timeout: 60_000 });
+  await consentAndBuy(page);
+  await sent;
+  await page.evaluate(() => {
+    const now = Date.now;
+    Date.now = () => now() + 600_000;
+  });
+  await expect(page.locator('#stamp')).toHaveText('NO SIGNAL', { timeout: 60_000 });
+  await page.locator('#lost-back').click();
+  await page.unroute('**/*', asks);
+  // The same find again: its first payment is waited for, no other is made.
+  const { signs } = buyer;
+  await page.locator('#found-grab').click();
+  await consent(page);
+  await delivered(page);
+  expect(buyer.signs).toBe(signs);
+});
+
 test('a server that asks the wallet to sign another consent gets no signature', async ({ page }) => {
   // The claim's consent, one byte off at its end: the NFT contract it would authorize.
-  await page.route('**/claim', async (route) => {
+  await page.route(/\/claim\?/, async (route) => {
     const response = await route.fetch();
     const answer = await response.json();
     if (answer.consent) {
@@ -214,7 +241,7 @@ test('a server that asks the wallet to sign another consent gets no signature', 
   await openFresh(page);
   const { signs, authSigns } = buyer;
   await funded;
-  await consentAndBuy(page);
+  await consent(page);
   await expect(page.locator('#lost')).toBeVisible({ timeout: 20_000 });
   await expect(page.locator('#lost')).toContainText('other than the name');
   expect(buyer.authSigns).toBe(authSigns);
@@ -232,7 +259,7 @@ test('testnet sales stay on testnet: the page on mainnet neither sees nor settle
   await page.locator('.mode [data-mode="C"]').click();
   await openFresh(page);
   const address = (await page.locator('#found-addr').getAttribute('data-address'))!;
-  await page.route('**/paid', (route) => route.abort());
+  await page.route(/\/paid\?/, (route) => route.abort());
   await funded;
   await consentAndBuy(page);
   await expect(page.locator('#stamp')).toHaveText('YOURS', { timeout: 60_000 });

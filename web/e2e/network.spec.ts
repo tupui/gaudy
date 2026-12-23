@@ -3,7 +3,7 @@
 // before the wallet is asked to sign.
 
 import { expect, test } from '@playwright/test';
-import { TESTNET, Wallet, consentAndBuy, enter, expectFits, site, stubKit } from './helpers';
+import { AT, TESTNET, Wallet, consent, enter, expectFits, site, stubKit } from './helpers';
 
 test('no call leaves the page before a grab', async ({ page, context }) => {
   // Every request of the context, the grind workers' included.
@@ -39,6 +39,30 @@ test('the splash rests the grinders on its find, and ENTER sets them going again
   await expect.poll(() => rows.count(), { timeout: 15_000 }).toBeGreaterThan(resting);
 });
 
+test('a hidden page rests the grinders, and a hunt goes on once it shows again', async ({ page }) => {
+  await enter(page);
+  const show = (visible: boolean) =>
+    page.evaluate((hidden) => {
+      Object.defineProperty(document, 'hidden', { value: hidden, configurable: true });
+      document.dispatchEvent(new Event('visibilitychange'));
+    }, !visible);
+  // Found about once a second, so that the page hides in the middle of its hunt.
+  await page.locator('#word').fill('QZ7QZ');
+  await page.locator('#chips .chip').nth(AT.second).click();
+  const finds = () => page.locator('#hunting-eta b').textContent().then(Number);
+  await expect.poll(finds, { timeout: 30_000 }).toBeGreaterThan(0);
+  await show(false);
+  // What the workers had found reaches the page.
+  await page.waitForTimeout(1_000);
+  const [rows, found] = [await page.locator('#feed .hit').count(), await finds()];
+  expect(found).toBeLessThan(20);
+  await page.waitForTimeout(4_000);
+  expect([await page.locator('#feed .hit').count(), await finds()]).toEqual([rows, found]);
+  await show(true);
+  await expect(page.locator('#found-count')).toHaveText(/\/20$/, { timeout: 30_000 });
+  await expect.poll(() => page.locator('#feed .hit').count(), { timeout: 10_000 }).toBeGreaterThan(rows);
+});
+
 test('CONNECT opens the real wallet picker', async ({ page }) => {
   await enter(page);
   await page.locator('#connect').click();
@@ -72,7 +96,7 @@ test('every RPC down: an error stamp and nothing signed', async ({ page, context
   await row.click();
 
   await page.locator('#act').click();
-  await consentAndBuy(page);
+  await consent(page);
 
   await expect(page.locator('#stamp')).toHaveText('NO SIGNAL', { timeout: 30_000 });
   await expect(page.locator('#stamp')).toHaveClass(/is-loss/);

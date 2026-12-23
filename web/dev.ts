@@ -15,10 +15,11 @@
 import { readFileSync } from 'node:fs';
 import { extname, join, normalize } from 'node:path';
 
+import { active } from './active.ts';
+
 const built = process.argv[2] === 'out';
 const root = built ? join(import.meta.dir, 'out') : import.meta.dir;
 const port = Number(process.env.PORT ?? 8644);
-const active = readFileSync(join(import.meta.dir, '../config/gaudy.toml'), 'utf8').match(/^\[campaign\][^[]*?^active\s*=\s*"([\w-]+)"/ms)?.[1];
 // build.ts marks the built page so too, but on mainnet unless the query says.
 const glue = built ? null : await import(join(import.meta.dir, 'pkg/gaudy.js'));
 glue?.initSync({ module: readFileSync(join(import.meta.dir, 'pkg/gaudy_bg.wasm')) });
@@ -57,7 +58,7 @@ Bun.serve({
     // The page knows before its module loads its network and whether a campaign runs.
     if (marks && path === '/index.html') {
       const html = (await file.text()).replace('<html ', `<html ${marks} `);
-      return new Response(html, { headers: { 'content-type': types['.html'], 'cache-control': 'no-store', ...(csp && { [csp[1]]: csp[2] }) } });
+      return new Response(html, { headers: { 'content-type': types['.html'], 'cache-control': 'no-store' } });
     }
     return new Response(file, {
       headers: {

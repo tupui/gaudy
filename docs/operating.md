@@ -1,8 +1,10 @@
 # Operating GAUDY
 
-GAUDY has nothing to run: the site is static files, and every visitor's
-browser does the work. Operating it means setting the config, building, and
-deploying, plus keeping the books with `gaudy ledger`.
+The site is static files, and every visitor's browser does the work.
+Operating it means setting the config, building, and deploying, plus keeping
+the books with `gaudy ledger`. Only a campaign adds a server, which delivers
+its NFTs: its keys, its deployment and what to watch are in its
+[RUNBOOK](../campaigns/dripped/RUNBOOK.md).
 
 ## The config
 
@@ -40,14 +42,14 @@ cargo run --release -p gaudy-cli -- rates --keys-per-sec 180e6
 
 The page holds both networks' modules: it runs on mainnet, and on testnet with
 `?network=testnet`. `GAUDY_NETWORK` picks the network of the command line,
-testnet unless it says `mainnet`; the campaign's server serves both. `make` reads it
-from `.env` (copy `.env.example`). Cargo alone reads only the environment, and
-the command line takes `--network`.
+testnet unless it says `mainnet`; the campaign's server serves both. `make`
+reads it from `.env` (copy `.env.example`). Cargo alone reads only the
+environment, and the command line takes `--network`.
 
 `make dev` builds the module and the wallet kit, and serves the page on
-<http://localhost:8644/>, on testnet unless `?network=mainnet`. `make web` builds the deployable site into
-`web/out/`, hashed and with its `_headers`. The other commands are in
-[AGENTS.md](../AGENTS.md#commands).
+<http://localhost:8644/>, on testnet unless `?network=mainnet`. `make web`
+builds the deployable site into `web/out/`, hashed and with its `_headers`.
+The other commands are in [AGENTS.md](../AGENTS.md#commands).
 
 The module needs Rust's `wasm32-unknown-unknown` target, `wasm-bindgen`
 0.2.130 (the version of the crate) and `wasm-opt`.
@@ -64,7 +66,8 @@ make live                                 # gaudy.dev serves the pages branch
 ```
 
 `deploy-pages` needs a clean tree, since a publish names the commit it was
-built from. It builds both modules and the site, and pushes the `pages` branch to Radicle.
+built from. It builds both modules and the site, and pushes the `pages` branch
+to Radicle.
 
 A new release reaches open pages through the service worker: the page reloads
 into it, unless that would lose something, such as a card, a hunt or its

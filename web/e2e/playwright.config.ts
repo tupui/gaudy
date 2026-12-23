@@ -23,7 +23,7 @@ export default defineConfig({
     {
       name: 'gpu',
       testMatch: /gpu\.spec/,
-      use: { ...devices['Desktop Chrome'], channel: 'chromium', launchOptions: { args: ['--enable-unsafe-webgpu', '--enable-gpu'] } },
+      use: { ...devices['Desktop Chrome'], channel: 'chromium', launchOptions: { args: ['--enable-unsafe-webgpu', '--enable-gpu'], ignoreDefaultArgs: ['--disable-popup-blocking'] } },
     },
   ],
   use: {
@@ -31,6 +31,8 @@ export default defineConfig({
     headless: true,
     // It would answer before the tests' own routes.
     serviceWorkers: 'block',
+    // Playwright turns it off; the wallet's window must get past it (helpers.ts, stubKit).
+    launchOptions: { ignoreDefaultArgs: ['--disable-popup-blocking'] },
   },
   webServer: { command: 'bun ../dev.ts out', url, reuseExistingServer: true, env: { PORT: port } },
 });

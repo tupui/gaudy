@@ -57,6 +57,11 @@ export class Wallet {
  * unbundled page loads it) on every tab of `context`, with the same four
  * exports, and stubs window.print to count its calls and navigator.share to
  * keep what it was given.
+ *
+ * It signs as a wallet that opens a window does (xBull, Albedo, GHOSTSIG): a
+ * browser lets the page open one only while it handles a press, Safari in the
+ * press's own task, and one per press (playwright.config.ts leaves Chromium's
+ * popup blocker on). On a phone it covers the page, which rests meanwhile.
  */
 export async function stubKit(context: BrowserContext, wallet: Wallet) {
   await context.exposeFunction('e2eSign', (unsigned: string) => wallet.sign(unsigned));
@@ -64,9 +69,21 @@ export async function stubKit(context: BrowserContext, wallet: Wallet) {
   await context.route(/\/(dist\/wallet|wallet-[^/]+)\.js$/, (route) =>
     route.fulfill({
       contentType: 'text/javascript',
-      body: `export async function connect() { return ${JSON.stringify(wallet.address)}; }
-export async function sign(xdr) { return window.e2eSign(xdr); }
-export async function signAuthEntry(preimage) { return window.e2eSignAuth(preimage); }
+      body: `let pressed = false;
+addEventListener('click', () => { pressed = true; setTimeout(() => { pressed = false; }); }, true);
+function cover(hidden) {
+  Object.defineProperty(document, 'hidden', { value: hidden, configurable: true });
+  document.dispatchEvent(new Event('visibilitychange'));
+}
+async function inWindow(sign) {
+  const wallet = pressed && window.open('', '', 'popup,width=420,height=680');
+  if (!wallet) throw new Error('The browser blocked the wallet window.');
+  cover(true);
+  try { return await sign(); } finally { wallet.close(); cover(false); }
+}
+export async function connect() { return ${JSON.stringify(wallet.address)}; }
+export async function sign(xdr) { return inWindow(() => window.e2eSign(xdr)); }
+export async function signAuthEntry(preimage) { return inWindow(() => window.e2eSignAuth(preimage)); }
 export async function disconnect() {}`,
     }),
   );
@@ -123,8 +140,8 @@ export async function huntAndGrab(page: Page, word: string, at = AT.top) {
   return address;
 }
 
-/** Presses BUY NOW, which first asks for the consent, then ticks the consent and buys. */
-export async function consentAndBuy(page: Page) {
+/** Presses BUY NOW, which first asks for the consent, then ticks it: the card makes the sale ready. */
+export async function consent(page: Page) {
   const act = page.locator('#act');
   await expect(act).toHaveText('BUY NOW');
   await expect(act).toHaveAttribute('aria-disabled', 'true');
@@ -132,7 +149,17 @@ export async function consentAndBuy(page: Page) {
   await act.click({ force: true });
   await expect(page.locator('#consent-box')).toBeFocused();
   await page.locator('#consent-box').check();
-  await expect(act).toHaveAttribute('aria-disabled', 'false');
+}
+
+/** Consents and buys: a press signs the name, when one comes with the address, and the next one pays. */
+export async function consentAndBuy(page: Page) {
+  await consent(page);
+  const act = page.locator('#act');
+  await expect(act).toHaveText(/^(SIGN THE NAME|BUY NOW)$/, { timeout: 20_000 });
+  if ((await act.textContent()) === 'SIGN THE NAME') {
+    await act.click();
+    await expect(act).toHaveText('BUY NOW', { timeout: 20_000 });
+  }
   await act.click();
 }
 

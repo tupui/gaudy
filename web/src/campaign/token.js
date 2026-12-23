@@ -50,7 +50,7 @@ function patch(x, word, [px, py, rot], scale, { cloth, thread }) {
  * Paints `drawn` (from `drawToken`) with `word` on its patch into `canvas`.
  * Resolves once painted; a newer paint of the same canvas wins.
  */
-export async function paintToken(canvas, drawn, { word, tier, at, bare = false }) {
+export async function paintToken(canvas, drawn, { word, tier, at }) {
   const run = (canvas.dataset.run = String(Number(canvas.dataset.run ?? 0) + 1));
   const files = await Promise.all(drawn.layers.map((p) => (p === null ? null : image(p))));
   if (canvas.dataset.run !== run) return;
@@ -59,12 +59,8 @@ export async function paintToken(canvas, drawn, { word, tier, at, bare = false }
   // The patch's colours are the theme's: its cloth, and a thread per tier.
   const css = getComputedStyle(canvas);
   const colours = { cloth: css.getPropertyValue('--void').trim(), thread: css.getPropertyValue(`--patch-${tier}`).trim() };
-  // bare: the member alone, on whatever is behind the canvas
-  x.clearRect(0, 0, n, n);
-  if (!bare) {
-    x.fillStyle = drawn.background;
-    x.fillRect(0, 0, n, n);
-  }
+  x.fillStyle = drawn.background;
+  x.fillRect(0, 0, n, n);
   for (const f of files) {
     if (f) x.drawImage(f, 0, 0, n, n);
     else patch(x, word, at, n / 1000, colours);

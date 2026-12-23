@@ -67,8 +67,8 @@ export function createEscrows(network) {
 /**
  * Campaign sales the server has still to deliver, by address: the session's
  * nonce, which only this browser knows and which the server asks for, the
- * name's consent, and the sale's hash once known. Written at BUY NOW, before
- * the wallet signs, so a tab closed at any point leaves enough for a later
+ * name's consent, and the sale's hash once known. Written once the buyer consents,
+ * before the wallet signs, so a tab closed at any point leaves enough for a later
  * visit to tell the server; deleted once the server has delivered, or when
  * the sale never landed.
  */
