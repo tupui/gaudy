@@ -11,6 +11,109 @@ files, and everything runs in the browser, in a WebAssembly module built from
 this repository. Only a campaign, when one runs, has a server (`worker/`),
 which delivers its NFTs.
 
+A campaign runs now: each address comes with an NFT bound to it and a name in
+the Stellar Registry, 1,000 in all. Try it with play money at
+<https://gaudy.dev/?network=testnet>, or for real at <https://gaudy.dev>.
+
+**Who it is for.** People who show their address in public and want it
+recognised: collectors and traders, creators who take tips, projects with a
+treasury to point at. And teams who deploy a contract and want its id to carry
+their word. The address says the word, the registry name lets people type it,
+and the NFT shows how rare the find was.
+
+## The campaign: an NFT and a name with the address
+
+This is the work of the hackathon [Stellar Hacks: Full
+Orbit](https://dorahacks.io/hackathon/stellar-hacks-full-orbit/detail), written
+from 2026-12-17 on. The sale of plain `G` and `C` addresses was there before,
+up to commit `1737489`. What was added since:
+
+```bash
+git diff --stat 1737489 HEAD -- . ':!*.webp' ':!*test_snapshots*'
+```
+
+- **An NFT bound to the address.** `contracts/nft` is a
+  [SEP-50](https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0050.md)
+  contract that mints one token onto the address that was sold, one per
+  address and one per word. Transfers and approvals refuse, so the token goes
+  where the address goes.
+- **A name in the Stellar Registry.** The same call registers the word:
+  `copium` resolves to `GCOPIUM…`. The address has to consent. For a `G`
+  account the buyer's wallet signs that consent before the account exists.
+- **A contract at each `C` address.** The NFT contract is the deployer the
+  browser grinds salts for. Once the sale is paid, it deploys
+  `contracts/placeholder` there, which only the payer can upgrade to their own
+  code.
+- **Art that records the work.** Each letter more takes about 32 times the
+  work, and brings more acid: Clean, Splashed, Dripping, Soaked, Molten. A `G`
+  account gets an ibex, a `C` contract an anglerfish, drawn from 467 layers.
+  The card shows the exact NFT before the buyer pays.
+- **A server that delivers.** `worker/` is a Cloudflare Worker that checks the
+  payment on the chain, renders the picture, pins it with its metadata on
+  IPFS, and mints. It runs the same Rust code as the page, so both draw the
+  same token. The design is in
+  [campaigns/dripped/PLAN.md](campaigns/dripped/PLAN.md).
+
+![An ibex from Clean to Molten, five renders from one seed](https://raw.githubusercontent.com/tupui/gaudy/submission-assets/ibex-strip.png)
+![An anglerfish from Clean to Molten, five renders from one seed](https://raw.githubusercontent.com/tupui/gaudy/submission-assets/anglerfish-strip.png)
+
+### On chain
+
+| | Mainnet | Testnet |
+|---|---|---|
+| NFT contract | [`CCI6QVWUAHPMZRKXDZL35MGYYGFWJXTSPK3IZS3FMBYIUVU6SJUW4VMU`](https://stellar.expert/explorer/public/contract/CCI6QVWUAHPMZRKXDZL35MGYYGFWJXTSPK3IZS3FMBYIUVU6SJUW4VMU) | [`CAA24AC5O5X57PIGDQ6LHLGTY5UC5EUOU4MOFCFIK6MPZHBXF22CVRLQ`](https://stellar.expert/explorer/testnet/contract/CAA24AC5O5X57PIGDQ6LHLGTY5UC5EUOU4MOFCFIK6MPZHBXF22CVRLQ) |
+| Stellar Registry, `unverified` | `CDGXRABY27IUZ5Q5TCA3ALKMJL3QQYUHSD2K5M3APXPSJLCDPVZBZ6OJ` | `CDBL7MNO7UI5OAAIC67UIWKQ4P3S6RVQSFCQXUHUW6TOFCXSYRPNHY4S` |
+
+Two sales went through on mainnet, on 2026-12-18. We bought both ourselves,
+with our own wallet and real XLM, to check the whole path. They are tests, not
+customers.
+
+| Token | Address | Payment | Mint |
+|---|---|---|---|
+| 0 | `GCOPIUMDRN5FW5OPWUOV7YIBHKM3IN3SNRYLXYD2T5EHM3LMA55TVHAE` | [`a489d396…520669a`](https://stellar.expert/explorer/public/tx/a489d39614d900498529a41979cb97802d2416fef1b3b2c1053d714de520669a) | [`44a26e50…f8e32cb`](https://stellar.expert/explorer/public/tx/44a26e50a0e5a618ba583d4fc823a6464fe1c10c61f9b28ef7f8e56e8f8e32cb) |
+| 1 | `CAMO2SGNUEKVDL2S6Y6BC663AK4Q67W2HUJAX4GIN6EOU3RYXTX6SAKM` | [`bfb59544…874c409`](https://stellar.expert/explorer/public/tx/bfb595442a391a6826067108175f383a1edf2048533d3606ba0414e5f874c409) | [`eb9d7539…74d8c47`](https://stellar.expert/explorer/public/tx/eb9d7539048713d96cc8374c943d991428155f440da9033e139832c1d74d8c47) |
+
+The name resolves to the address, and the token's metadata is on IPFS:
+
+```bash
+SOURCE=GCOPIUMDRN5FW5OPWUOV7YIBHKM3IN3SNRYLXYD2T5EHM3LMA55TVHAE
+stellar contract invoke --network mainnet --source-account $SOURCE --send no \
+  --id CDGXRABY27IUZ5Q5TCA3ALKMJL3QQYUHSD2K5M3APXPSJLCDPVZBZ6OJ \
+  -- fetch_account_id --account_name copium
+stellar contract invoke --network mainnet --source-account $SOURCE --send no \
+  --id CCI6QVWUAHPMZRKXDZL35MGYYGFWJXTSPK3IZS3FMBYIUVU6SJUW4VMU \
+  -- token_uri --token_id 0
+```
+
+The contract on both networks is built from this source, byte for byte. With
+Rust 1.95 and Stellar CLI 30.0.1, the two hashes below are the same,
+`e03df5d68ee3765a76dfc99bd9269c4906d068b47d9942dc9361fbb4b00b0e55`:
+
+```bash
+make contracts
+stellar contract fetch --network mainnet --out-file onchain.wasm \
+  --id CCI6QVWUAHPMZRKXDZL35MGYYGFWJXTSPK3IZS3FMBYIUVU6SJUW4VMU
+shasum -a 256 onchain.wasm contracts/target/wasm32v1-none/release/gaudy_nft.wasm
+```
+
+### What is unfinished, and what to trust
+
+- **Not built:** the closing screen once the 1,000 are gone (a card then says
+  the campaign is over), and the page's lists of bought addresses reading the
+  token from the chain.
+- **Names can be squatted.** They go to the registry's open `unverified` part.
+  When a word's name is taken, the NFT comes without it, and the card says so
+  before the sale.
+- **One NFT per word.** When a word's NFT is taken, the address still sells,
+  without one.
+- **Our keys.** Only our server's operator key mints. The NFT contract's admin
+  can pause it, change its operators and upgrade its code, so the art's hash,
+  frozen at the first mint, is frozen short of an upgrade.
+- **The pictures** are read through one IPFS gateway, and stay as long as
+  someone pins them. The contract keeps each token's content id.
+- **Not audited.** The automated stories run on testnet. Nothing automated
+  pays real XLM.
+
 ## How a sale works
 
 An account is sold with a single transaction from the buyer's wallet. It is
@@ -110,28 +213,56 @@ it can be sold. More on the address layout,
 the word index, the feed and hunts is in [docs/grinding.md](docs/grinding.md),
 and the measurements are in [docs/browser.md](docs/browser.md).
 
-## Running it
+## How to run
 
-The project needs Rust 1.95 with the `wasm32-unknown-unknown` target,
-[bun](https://bun.sh), `wasm-bindgen` 0.2.130 and `wasm-opt`.
+Nothing to install: open <https://gaudy.dev/?network=testnet>, connect a wallet
+on testnet, press a find or hunt a word, and buy.
+
+From a clone, one command starts the page on <http://localhost:8644/>, on
+testnet, with the deployed campaign server:
 
 ```bash
-make dev
+make demo
 ```
 
-This builds the modules and the wallet kit, and serves the page on
-<http://localhost:8644/>, on testnet. The site at <https://gaudy.dev> runs on
-mainnet, and on testnet with `?network=testnet`.
+It needs Rust 1.95 with the `wasm32-unknown-unknown` target,
+[bun](https://bun.sh), `wasm-bindgen` 0.2.130 and `wasm-opt`:
 
 ```bash
+rustup target add wasm32-unknown-unknown wasm32v1-none
+cargo install wasm-bindgen-cli --version 0.2.130
+brew install binaryen oven-sh/bun/bun stellar-cli
+```
+
+The contracts and the tests also need the
+[Stellar CLI](https://developers.stellar.org/docs/tools/cli) and the
+`wasm32v1-none` target. No secret is needed, and no environment variable but
+the one in the commands below.
+
+**To see it work without a wallet**, these buy on testnet with throwaway
+accounts that friendbot funds, and check on the network what came out:
+
+```bash
+make wasm
+CAMPAIGN_SERVER=https://gaudy-campaign.tansu-964.workers.dev make campaign-smoke
+make nft-smoke
 make smoke
-make e2e
 ```
 
-The first buys on testnet through the module, from a throwaway funded wallet,
-and checks on the network what the wallet signed and what it got. The second
-buys through the page in a browser. [AGENTS.md](AGENTS.md#commands) lists the
-other checks.
+- `campaign-smoke` buys a `G` and a `C` address through the page's own sale
+  code and the deployed server: the token, its name, its pinned picture, and
+  the payments that buy nothing.
+- `nft-smoke` deploys a fresh NFT contract with a supply of 7 against the real
+  registry: a taken word, a squatted name, a late consent, no transfers, the
+  supply's end.
+- `smoke` buys plain addresses, without the campaign.
+
+`make test` runs the tests of the workspace, the contracts and the sale's
+answers, `make lint` the linters. `make e2e` and `make campaign-e2e` buy through
+the page in a browser, without and with the campaign; the GPU stories of the
+first need a real GPU. `make dev` is `make demo` with a campaign server of your
+own, which needs its keys ([RUNBOOK](campaigns/dripped/RUNBOOK.md)).
+[AGENTS.md](AGENTS.md#commands) lists the other commands.
 
 ## Documentation
 
@@ -157,6 +288,11 @@ other checks.
 - `crates/fast`: the account kernel, on the CPU and the GPU.
 - `crates/web`: the WebAssembly module the page runs.
 - `crates/cli`: the `gaudy` command line, for grinding, quotes and the books.
+- `crates/nft`: the running campaign, compiled from its folder, and the draw
+  and picture of a token.
+- `contracts/`: the campaign's Soroban contracts, the NFT and the placeholder.
+- `worker/`: the campaign's server.
+- `campaigns/`: a folder per campaign: its settings, art, plan and runbook.
 - `web/`: the page, in plain JavaScript and one stylesheet, with the splash in
   front of it.
 - `brand/`: the logo and the script that draws it, and the splash art.
@@ -169,3 +305,11 @@ The buyer's wallet must be able to sign for an account whose signer is
 another key. Not every wallet does this today. Agents can already buy through
 the module from Node, and an API paid with [x402](https://www.x402.org) can
 sit on top of the same sale logic later.
+
+## Licence
+
+The code is under the [BSD 3-Clause licence](LICENSE). The GAUDY name, the logo
+and the pictures in `brand/`, `campaigns/` and `web/assets/` are
+not: they remain the property of their owners. `words/plain.txt` comes from
+the EFF's word list, under CC BY 4.0 ([words/README.md](words/README.md)), and
+the fonts are under the OFL.
