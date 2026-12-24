@@ -23,11 +23,16 @@ test.beforeEach(async ({ context }) => {
   await stubKit(context, buyer);
 });
 
-/** A word nobody has hunted, so its NFT and its name are free: a letter, then three of the address alphabet. */
+/**
+ * A word nobody has hunted, so its NFT and its name are free: a letter, then
+ * three of the address alphabet. The letter is no `G` or `C`: an address's own
+ * may stand for it, and what sells is then the word after it.
+ */
 function fresh() {
   const [a, ...rest] = crypto.getRandomValues(new Uint8Array(4));
   const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
-  return letters[a! % 26] + rest.map((b) => `${letters}234567`[b % 32]).join('');
+  const first = letters.replace(/[GC]/g, '');
+  return first[a! % first.length]! + rest.map((b) => `${letters}234567`[b % 32]).join('');
 }
 
 /**
@@ -136,7 +141,7 @@ test('a campaign G sale delivers the NFT its card showed, with the name it said,
   // chain answers once finds stream in: none stays, nor comes up after.
   const late = await context.newPage();
   await late.route(/rpc|soroban/, async (route) => {
-    if (route.request().postData()?.includes('simulateTransaction')) await late.locator('#found').waitFor({ timeout: 10_000 }).catch(() => {});
+    if (route.request().postData()?.includes('simulateTransaction')) await late.locator('#found').waitFor({ timeout: 5_000 }).catch(() => {});
     await route.continue();
   });
   await enter(late);
