@@ -88,8 +88,8 @@ New art, new odds or new code go into the contract that sells, never into a new 
 
 1. Rehearse it: `make nft-smoke` upgrades a fresh contract between two sales, and `bun scripts/campaign-deploy.ts testnet upgrade <contract>` any contract of the testnet admin's, such as one deployed from the code that sells now.
 2. `make contracts wasm worker-wasm`, with the ids in `campaign.toml` untouched.
-3. Pick a quiet moment. A token's picture is drawn when it is delivered, so a buyer who claimed before the change and pays after it would get other traits than the card showed. An offer lives five minutes: wait until `bunx wrangler tail gaudy-campaign` has shown no `/claim` for that long, and until every sale is delivered. The server knows only the sales its pages told it of; the chain knows them all, so compare `gaudy ledger --network mainnet sync` with `GET /sale/<address>?network=mainnet` for each address it lists since the last check.
-4. Both networks, then at once the server, which refuses every claim while its art is not the contract's (some 80 seconds, `NO SIGNAL` on the card):
+3. Check that every sale is delivered. A token's picture is drawn when it is delivered, so a sale paid before the change and delivered after it can get other traits than its card showed. The owner accepts that for a buyer caught in the switch, and settles it with them. The server knows only the sales its pages told it of; the chain knows them all, so compare `gaudy ledger --network mainnet sync` with `GET /sale/<address>?network=mainnet` for each address it lists since the last check.
+4. Both networks, then at once the server, which refuses every claim while its art is not the contract's (some 40 seconds on 2026-12-24, `NO SIGNAL` on the card):
 
    ```bash
    bun scripts/campaign-deploy.ts testnet upgrade
@@ -99,7 +99,7 @@ New art, new odds or new code go into the contract that sells, never into a new 
 
 5. `make campaign-e2e`, then `make deploy-pages` and `make live`. Pages still open sell on: the contract is theirs too, and a card shows the server's draw before it pays.
 
-Tokens minted before keep their pictures, which are pinned and drawn from the art of their day: tokens 0 to 2 from the manifest `b76ac835…`, commit 5fe8277. The contract keeps only the latest hash, so write here, in `PLAN.md` (The art freezes at launch) and in the README the first token of each new one: the contract's `next` at the upgrade.
+Tokens minted before keep their pictures, which are pinned and drawn from the art of their day: tokens 0 to 2 from the manifest `b76ac835…`, commit 5fe8277. The contract keeps only the latest hash, so write here and in `PLAN.md` (The art freezes at launch) the first token of each new one: the contract's `next` at the upgrade.
 
 ## While it runs
 
