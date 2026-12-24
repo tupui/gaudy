@@ -8,6 +8,7 @@
 
 import { DurableObject } from "cloudflare:workers";
 
+import { api } from "./api";
 import { balance } from "./chain";
 import { deliver } from "./deliver";
 import type { Net } from "./module";
@@ -314,6 +315,11 @@ export class Desk extends DurableObject<Env> {
     if (next === null) return;
     const set = await this.ctx.storage.getAlarm();
     if (set === null || set > next) await this.ctx.storage.setAlarm(Math.max(next, Date.now()));
+  }
+
+  /** Answers the page's calls (api.ts). */
+  override fetch(request: Request): Response | Promise<Response> {
+    return api.fetch(request, { env: this.env, desk: this, net: this.net });
   }
 
   /** Delivers the sale waiting longest, then sets the alarm for the next one. */

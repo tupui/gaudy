@@ -47,11 +47,19 @@ function keypair(text: string): Keypair {
   return keys;
 }
 
-/** The network's keys, or null when one is missing, or is not the key declared. */
-function keysOf(env: Env, net: Net): Settings | null {
+/** The network's secrets as they are kept, or null when one is missing. */
+function secretsOf(env: Env, net: Net): { operatorSecret: string; luckKey: string } | null {
   const prefix = net.network.toUpperCase();
   const [operatorSecret, luckKey] = [secret(env, `${prefix}_OPERATOR_SECRET`), secret(env, `${prefix}_LUCK_KEY`)];
-  if (!operatorSecret || !/^[0-9a-f]{64}$/.test(luckKey)) return null;
+  return operatorSecret && /^[0-9a-f]{64}$/.test(luckKey) ? { operatorSecret, luckKey } : null;
+}
+
+/** The network's keys, or null when one is missing, or is not the key declared. */
+function keysOf(env: Env, net: Net): Settings | null {
+  const kept = secretsOf(env, net);
+  if (!kept) return null;
+  const { operatorSecret, luckKey } = kept;
+  const prefix = net.network.toUpperCase();
   let operator: Keypair;
   try {
     operator = keypair(operatorSecret);
@@ -72,7 +80,17 @@ export function settings(env: Env, net: Net): Settings {
   return keys;
 }
 
-/** The network `name`, if this server serves it. */
+/**
+ * The network `name`, if this server holds secrets for it: all the Worker checks
+ * before it asks the network's desk, since deriving a key from its phrase takes
+ * more CPU than a Worker's request has.
+ */
+export function named(env: Env, name: string | undefined): Net | null {
+  const net = networks.find((n) => n.network === name);
+  return net && secretsOf(env, net) ? net : null;
+}
+
+/** The network `name`, if this server serves it: its keys are the ones declared. */
 export function serves(env: Env, name: string | undefined): Net | null {
   const net = networks.find((n) => n.network === name);
   return net && keysOf(env, net) ? net : null;

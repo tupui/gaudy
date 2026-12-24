@@ -688,6 +688,8 @@ async function stopIfTaken(p, id) {
   const taken = await app.taken(state.mode, p).catch(() => false);
   if (!taken || state.huntId !== id) return;
   endHunt();
+  // No longer the hunt's: finds still on their way from the workers are dropped.
+  state.huntId++;
   clearFinds();
   paintFound();
   tell(`${p.word} is taken: each word sells once during the campaign.`, 'bad');

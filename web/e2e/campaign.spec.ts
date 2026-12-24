@@ -132,15 +132,22 @@ test('a campaign G sale delivers the NFT its card showed, with the name it said,
   await consent(other);
   await expect(other.locator('#stamp')).toHaveText('TAKEN', { timeout: 20_000 });
   expect([buyer.signs, buyer.authSigns]).toEqual([signs, authSigns]);
-  // Nor does anyone's machine grind for it, on an address of either kind.
+  // Nor does anyone's machine grind for it, on an address of either kind. The
+  // chain answers once finds stream in: none stays, nor comes up after.
   const late = await context.newPage();
+  await late.route(/rpc|soroban/, async (route) => {
+    if (route.request().postData()?.includes('simulateTransaction')) await late.locator('#found').waitFor({ timeout: 10_000 }).catch(() => {});
+    await route.continue();
+  });
   await enter(late);
   for (const kind of ['G', 'C']) {
     await late.locator(`.mode [data-mode="${kind}"]`).click();
     await late.locator('#word').fill(word);
-    await late.locator('#chips .chip').first().click();
-    await expect(late.locator('#hunt-msg')).toHaveText(`${word} is taken: each word sells once during the campaign.`, { timeout: 15_000 });
+    await late.locator('#chips .chip').nth(AT.second).click();
+    await expect(late.locator('#hunt-msg')).toHaveText(`${word} is taken: each word sells once during the campaign.`, { timeout: 20_000 });
     await expect(late.locator('#hunting')).toBeHidden();
+    await late.waitForTimeout(1000);
+    await expect(late.locator('#found')).toBeHidden();
   }
 });
 
