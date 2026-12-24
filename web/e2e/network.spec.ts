@@ -52,8 +52,8 @@ test('a hidden page rests the grinders, and a hunt goes on once it shows again',
   const finds = () => page.locator('#hunting-eta b').textContent().then(Number);
   await expect.poll(finds, { timeout: 30_000 }).toBeGreaterThan(0);
   await show(false);
-  // What the workers had found reaches the page.
-  await page.waitForTimeout(1_000);
+  // What the workers had found reaches the page, the last row as its window of a second ends.
+  await page.waitForTimeout(2_000);
   const [rows, found] = [await page.locator('#feed .hit').count(), await finds()];
   expect(found).toBeLessThan(20);
   await page.waitForTimeout(4_000);
