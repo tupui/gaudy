@@ -4,8 +4,10 @@
   GAUDY's books (docs/bookkeeping.md): every 6 hours and at load, sync
   mainnet into the repository's ledger/, commit the books when they changed,
   push them to Radicle, and show a notification when they are stale or not
-  pushed. The sed line in the guide fills in @HOME@ and @REPO@, since launchd
-  expands neither ~ nor $HOME. PATH adds Radicle's git-remote-rad.
+  pushed. The hours are local time. They are a StartCalendarInterval because
+  launchd runs one the Mac slept through once on wake, and skips a
+  StartInterval. The sed line in the guide fills in @HOME@ and @REPO@, since
+  launchd expands neither ~ nor $HOME. PATH adds Radicle's git-remote-rad.
   Everything it reads is public; it holds no secret.
 -->
 <plist version="1.0">
@@ -30,8 +32,33 @@
     <key>PATH</key>
     <string>@HOME@/.radicle/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
   </dict>
-  <key>StartInterval</key>
-  <integer>21600</integer>
+  <key>StartCalendarInterval</key>
+  <array>
+    <dict>
+      <key>Hour</key>
+      <integer>0</integer>
+      <key>Minute</key>
+      <integer>0</integer>
+    </dict>
+    <dict>
+      <key>Hour</key>
+      <integer>6</integer>
+      <key>Minute</key>
+      <integer>0</integer>
+    </dict>
+    <dict>
+      <key>Hour</key>
+      <integer>12</integer>
+      <key>Minute</key>
+      <integer>0</integer>
+    </dict>
+    <dict>
+      <key>Hour</key>
+      <integer>18</integer>
+      <key>Minute</key>
+      <integer>0</integer>
+    </dict>
+  </array>
   <key>RunAtLoad</key>
   <true/>
   <key>ProcessType</key>

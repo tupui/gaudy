@@ -102,8 +102,13 @@ Every sale should be priced through Reflector, so `sync` runs every 6 hours.
 Each sale is then inside Reflector's 18-hour window for three runs, and two of
 them can be missed. `scripts/launchd/dev.gaudy.ledger.plist` runs
 `gaudy ledger --network mainnet sync --commit --push --alert` on the repository's
-`ledger/` every 21600 seconds and when it is loaded. It writes its output to
-`~/Library/Logs/gaudy-ledger.log`.
+`ledger/` at 0:00, 6:00, 12:00 and 18:00 local time, and when it is loaded. It
+writes its output to `~/Library/Logs/gaudy-ledger.log`.
+
+When the Mac sleeps through one or more of these times, launchd runs the sync
+once on wake. That is why the plist uses `StartCalendarInterval`: launchd skips
+a `StartInterval` that passes during sleep (`man launchd.plist`). A sale the Mac
+sleeps on for more than 18 hours still takes Kraken's rate.
 
 - `--commit` commits `ledger/` when it differs from `HEAD`, with a message
   that counts the new rows, such as `Book 2 sales and 1 other payment`. It
@@ -116,9 +121,9 @@ them can be missed. `scripts/launchd/dev.gaudy.ledger.plist` runs
   After a restart the agent is empty until `rad auth`.
 - `--alert` shows a notification. "GAUDY books are stale" appears when no
   sync has read to the end for more than 12 hours, which means two runs in a
-  row failed, or when none ever finished. `status` exits with 1 on the same
-  rule. "GAUDY books not committed" and "GAUDY books not pushed" appear when
-  a commit or a push fails.
+  row failed or were slept through, or when none ever finished. `status`
+  exits with 1 on the same rule. "GAUDY books not committed" and "GAUDY books
+  not pushed" appear when a commit or a push fails.
 
 macOS keeps background jobs out of `~/Documents` unless they are granted
 access. launchd starts `gaudy`, so `gaudy` needs that access when the
@@ -154,10 +159,17 @@ Apple Development identity, which stays the same across builds.
    launchctl print gui/$(id -u)/dev.gaudy.ledger | grep -E 'state|last exit'
    ```
 
-`launchctl kickstart gui/$(id -u)/dev.gaudy.ledger` runs it now, and
-`launchctl bootout gui/$(id -u)/dev.gaudy.ledger` stops it. When the Mac
-sleeps, launchd runs the missed sync once on wake. A sync or a `void` locks
-the directory, so one started while another runs stops with an error.
+launchd keeps the plist it loaded, so a changed one counts only once the job is
+reloaded. Unload it as below, then repeat steps 2 and 3. Loading it runs a sync
+at once.
+
+```bash
+launchctl bootout gui/$(id -u)/dev.gaudy.ledger
+```
+
+`launchctl kickstart gui/$(id -u)/dev.gaudy.ledger` runs it now, and the
+`bootout` line alone stops it. A sync or a `void` locks the directory, so one
+started while another runs stops with an error.
 
 ## Reports and receipts
 
