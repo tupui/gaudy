@@ -64,14 +64,17 @@ git diff --stat 1737489 HEAD -- . ':!*.webp' ':!*test_snapshots*'
 | NFT contract | [`CCI6QVWUAHPMZRKXDZL35MGYYGFWJXTSPK3IZS3FMBYIUVU6SJUW4VMU`](https://stellar.expert/explorer/public/contract/CCI6QVWUAHPMZRKXDZL35MGYYGFWJXTSPK3IZS3FMBYIUVU6SJUW4VMU) | [`CAA24AC5O5X57PIGDQ6LHLGTY5UC5EUOU4MOFCFIK6MPZHBXF22CVRLQ`](https://stellar.expert/explorer/testnet/contract/CAA24AC5O5X57PIGDQ6LHLGTY5UC5EUOU4MOFCFIK6MPZHBXF22CVRLQ) |
 | Stellar Registry, `unverified` | `CDGXRABY27IUZ5Q5TCA3ALKMJL3QQYUHSD2K5M3APXPSJLCDPVZBZ6OJ` | `CDBL7MNO7UI5OAAIC67UIWKQ4P3S6RVQSFCQXUHUW6TOFCXSYRPNHY4S` |
 
-Two sales went through on mainnet, on 2026-12-18. We bought both ourselves,
-with our own wallet and real XLM, to check the whole path. They are tests, not
-customers.
+Three sales went through on mainnet by 2026-12-24. We bought tokens 0 and 1
+ourselves on 2026-12-18, with our own wallet and real XLM, to check the whole
+path. Token 2 is the campaign's first customer: someone we do not know paid
+2 XLM for it on 2026-12-22. Its NFT landed 25 seconds after the payment, on the
+server's second try.
 
 | Token | Address | Payment | Mint |
 |---|---|---|---|
 | 0 | `GCOPIUMDRN5FW5OPWUOV7YIBHKM3IN3SNRYLXYD2T5EHM3LMA55TVHAE` | [`a489d396…520669a`](https://stellar.expert/explorer/public/tx/a489d39614d900498529a41979cb97802d2416fef1b3b2c1053d714de520669a) | [`44a26e50…f8e32cb`](https://stellar.expert/explorer/public/tx/44a26e50a0e5a618ba583d4fc823a6464fe1c10c61f9b28ef7f8e56e8f8e32cb) |
 | 1 | `CAMO2SGNUEKVDL2S6Y6BC663AK4Q67W2HUJAX4GIN6EOU3RYXTX6SAKM` | [`bfb59544…874c409`](https://stellar.expert/explorer/public/tx/bfb595442a391a6826067108175f383a1edf2048533d3606ba0414e5f874c409) | [`eb9d7539…74d8c47`](https://stellar.expert/explorer/public/tx/eb9d7539048713d96cc8374c943d991428155f440da9033e139832c1d74d8c47) |
+| 2 | `GBR74HWZNYSHJXUPWQPC3QY7LTM6VEGBZJYNUWXJVCOOE67JI2IGXCAT` | [`ea2739ab…9d36c95`](https://stellar.expert/explorer/public/tx/ea2739ab9b009275bcd5ad451d9770c707e90cd717160e7917a0e52659d36c95) | [`ad0e422f…7daf246`](https://stellar.expert/explorer/public/tx/ad0e422fd7a98594646c0ff11ed1ada351510c1e48f05637598e2d7fa7daf246) |
 
 The name resolves to the address, and the token's metadata is on IPFS:
 
