@@ -204,8 +204,9 @@ not in the row.
 ## Tests
 
 `crates/cli/tests/report.rs` writes a quarter's list from a directory of
-books, offline, in `make test`. The test of `sync` makes two real runs against
-testnet's `PAY_TO`. It needs the network, so it doesn't run there:
+books, offline, in `make test`. The tests of `sync` book testnet's 20 newest
+payments to `PAY_TO`, twice, and its first, the funding. They need the network,
+so they don't run there:
 
 ```bash
 cargo test -p gaudy-cli --test ledger -- --ignored
