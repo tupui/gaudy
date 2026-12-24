@@ -1,9 +1,10 @@
 // The campaign's server: what the page asks before and after a sale.
 // - POST /session {nonce}: the session's seed, its luck for every card.
 // - POST /claim {nonce, nft, address, buyer, hunt?}: what the address's token
-//   would be, whether it is still there and its name free; kept until paid.
+//   and its name would be, kept until paid. A word whose token or name is
+//   taken is refused: each sells once.
 //   `nft`: the contract the page sells for. A C address deploys from that one
-//   alone, so a tab older than a new contract is refused before it pays.
+//   alone, so a page built for another contract is refused before it pays.
 //   For a G address whose name is free, `consent`: what the wallet signs.
 // - POST /paid {nonce, address, hash, salt?, consent?, hunt?}: the sale
 //   landed; the server checks its payment on chain and delivers.
@@ -103,7 +104,8 @@ app.post("/claim", async (c) => {
   const [nonce, address, buyer] = [text(b.nonce), text(b.address), text(b.buyer)];
   if (!HEX32.test(nonce) || !StrKey.isValidEd25519PublicKey(buyer)) return refuse(c, 400, "input");
   if (!StrKey.isValidEd25519PublicKey(address) && !StrKey.isValidContract(address)) return refuse(c, 400, "input");
-  if (b.nft !== net.nft) return refuse(c, 409, "release", "the page sells for another NFT contract");
+  // A page of before 2026-12-24 names none: it sells for this same contract.
+  if (b.nft !== undefined && b.nft !== net.nft) return refuse(c, 409, "release", "the page sells for another NFT contract");
   const session = await desk(c).session(nonce, Date.now());
   if (!session) return refuse(c, 409, "session", "the session is unknown or over");
   let claimed;
@@ -150,8 +152,10 @@ app.post("/claim", async (c) => {
   // Paid sales not yet minted hold their word and their token already.
   const pending = await desk(c).pending(claimed.word);
   const left = Math.max(0, max - next - pending.count);
-  const token = left > 0 && wordToken == null && !pending.word;
-  const named = token && nameHolder === null && claimed.nameable;
+  if (left === 0) return refuse(c, 410, "over", "every token is minted or paid for: the campaign is over");
+  // A word sells once, with its token and its name: once either is another's, it no longer does.
+  const named = claimed.nameable;
+  if (wordToken != null || pending.word || (named && nameHolder !== null)) return refuse(c, 409, "word", "the word is taken");
   const due = claimed.price;
   const tier = TIERS.indexOf(claimed.tier);
   // The wallet's claim of the address again keeps the consent it offered, so a
@@ -176,7 +180,7 @@ app.post("/claim", async (c) => {
     claimed: Date.now(),
     consent_nonce: consent ? consent.nonce.toString() : null,
     consent_until: consent?.until ?? null,
-    token_offered: token ? 1 : 0,
+    token_offered: 1,
   });
   if (!stored) return refuse(c, 409, "taken", "the address is sold");
   return c.json({
@@ -185,10 +189,11 @@ app.post("/claim", async (c) => {
     level: claimed.level,
     tier: claimed.tier,
     price: due,
-    token,
+    // For pages of before 2026-12-24, which sold without a token too.
+    token: true,
     named,
     left,
-    draw: token ? draw(Buffer.from(seed, "hex"), address[0]!, claimed.level, claimed.tier) : null,
+    draw: draw(Buffer.from(seed, "hex"), address[0]!, claimed.level, claimed.tier),
     consent: consent ? preimage(net, address, claimed.name, consent.nonce, consent.until) : null,
     consentNonce: consent ? consent.nonce.toString() : null,
     consentUntil: consent?.until ?? null,

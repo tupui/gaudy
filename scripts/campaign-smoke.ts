@@ -14,6 +14,8 @@
 //   the server, which puts the placeholder at the address, with the payer as
 //   its admin, and the token and the name on it. A salt for another address
 //   is refused.
+// - A word sells once: another address of a word sold, or of a word whose
+//   name someone else holds, is refused before anything is paid.
 // - A C sale whose claim the server does not have: the payer still gets the
 //   address, without the NFT. Less than the address's price deploys nothing.
 // - What a token stores of its session checks its luck under the luck key
@@ -133,12 +135,13 @@ function freshWord() {
 }
 
 /**
- * A find of `kind` (an engine of that kind) for a fresh word behind `?`, as
- * the page would hunt it: `{find, hunt}`, the hunt as the claim takes it.
+ * A find of `kind` (an engine of that kind) for a word, fresh unless given,
+ * behind `?`, as the page would hunt it: `{find, hunt}`, the hunt as the claim
+ * takes it.
  */
-function hunted(engine: gaudy.Engine, kind: 'G' | 'C') {
+function hunted(engine: gaudy.Engine, kind: 'G' | 'C', given?: string) {
   for (;;) {
-    const word = freshWord();
+    const word = given ?? freshWord();
     let placements;
     try {
       placements = gaudy.quote(kind, word.toLowerCase(), 'A');
@@ -154,13 +157,13 @@ function hunted(engine: gaudy.Engine, kind: 'G' | 'C') {
   }
 }
 
-/** A claim with a token and a name still free, regrinding if an earlier run took the word. */
+/** A claim with its name, regrinding if an earlier run took the word. */
 async function claimed(engine: gaudy.Engine, kind: 'G' | 'C', session: string) {
   for (;;) {
     const { find, hunt } = hunted(engine, kind);
     const answer = await ask('POST', '/claim', { nonce: session, nft: campaign.nft, address: find.address, buyer: wallet.publicKey(), hunt });
-    if (answer.status !== 200) throw new Error(`claim refused: ${JSON.stringify(answer)}`);
-    if (answer.token && answer.named) return { find, hunt, answer };
+    if (answer.status !== 200 && answer.error !== 'word') throw new Error(`claim refused: ${JSON.stringify(answer)}`);
+    if (answer.named) return { find, hunt, answer };
     engine.forget(find.handle);
   }
 }
@@ -215,6 +218,19 @@ async function holds(address: string, kind: 'G' | 'C', claim: any, session: stri
 const nameOf = (kind: 'G' | 'C', name: string) =>
   read(campaign.registry, kind === 'G' ? 'fetch_account_id' : 'fetch_contract_id', [str(name)]).catch(() => null);
 
+/** Someone else registers `name`, for an account of their own. */
+async function register(name: string) {
+  const tx = new TransactionBuilder(await server.getAccount(wallet.publicKey()), { fee: BASE_FEE, networkPassphrase: Networks.TESTNET })
+    .addOperation(Operation.invokeContractFunction({ contract: campaign.registry, function: 'register_account', args: [str(name), addr(wallet.publicKey()), addr(wallet.publicKey())] }))
+    .setTimeout(60)
+    .build();
+  const ready = await server.prepareTransaction(tx);
+  ready.sign(wallet);
+  const { hash: sent } = await server.sendTransaction(ready);
+  const got = await server.pollTransaction(sent, { attempts: 30 });
+  if (got.status !== 'SUCCESS') throw new Error(`${name} was not registered: ${got.status}`);
+}
+
 // A session's luck.
 const session = nonce();
 const { seed } = await ask('POST', '/session', { nonce: session });
@@ -235,8 +251,8 @@ check(
 const reclaimed = await ask('POST', '/claim', { nonce: session, nft: campaign.nft, address: g.find.address, buyer: wallet.publicKey(), hunt: g.hunt });
 const others: { address: string; hunt: object; draw: any }[] = [];
 for (let k = 0; k < 4; k++) {
-  const { find, hunt } = hunted(accounts, 'G');
-  others.push({ address: find.address, hunt, draw: (await ask('POST', '/claim', { nonce: session, nft: campaign.nft, address: find.address, buyer: wallet.publicKey(), hunt })).draw });
+  const { find, hunt, answer } = await claimed(accounts, 'G', session);
+  others.push({ address: find.address, hunt, draw: answer.draw });
   accounts.forget(find.handle);
 }
 check(Bun.deepEquals(reclaimed.draw, g.answer.draw), 'the same address claimed again shows the same NFT');
@@ -264,6 +280,9 @@ check(replay.error === 'session', `the session id a token stores opens no sessio
 // A C address deploys from the contract its page knew: after a new one, a tab still open must not sell.
 const stale = await ask('POST', '/claim', { nonce: session, nft: campaign.registry, address: others[0]!.address, buyer: wallet.publicKey(), hunt: others[0]!.hunt });
 check(stale.error === 'release', `a page of another NFT contract is refused before it pays ${JSON.stringify(stale)}`);
+// A page of before 2026-12-24 names no contract. It sells for this one, so it goes on.
+const older = await ask('POST', '/claim', { nonce: session, address: others[0]!.address, buyer: wallet.publicKey(), hunt: others[0]!.hunt });
+check(older.status === 200 && older.token, `a page open since before the upgrade still sells ${JSON.stringify(older.error ?? older.word)}`);
 // What the token's URI leads to: its metadata on IPFS, whose picture is pinned too.
 const gToken = await read(campaign.nft, 'token', [u32(gSale.token)]);
 const gUri = await read(campaign.nft, 'token_uri', [u32(gSale.token)]);
@@ -291,6 +310,15 @@ const admin = await read(c.find.address, 'admin').catch(() => null);
 check(admin && Address.fromString(admin).toString() === wallet.publicKey(), 'the placeholder stands at the address, the payer its admin');
 check(await holds(c.find.address, 'C', c.answer, cSession, cSeed), 'it holds exactly the token the claim drew');
 check((await nameOf('C', c.answer.name)) === c.find.address, `${c.answer.name} points at it`);
+
+// A word sells once, on an address of either kind, and with its name.
+const twin = hunted(contracts, 'C', g.answer.word);
+const refused = await ask('POST', '/claim', { nonce: cSession, nft: campaign.nft, address: twin.find.address, buyer: wallet.publicKey(), hunt: twin.hunt });
+check(refused.error === 'word', `${g.answer.word} is sold: another address of it is refused before it pays ${JSON.stringify(refused)}`);
+const named = await claimed(accounts, 'G', session);
+await register(named.answer.name);
+const squatted = await ask('POST', '/claim', { nonce: session, nft: campaign.nft, address: named.find.address, buyer: wallet.publicKey(), hunt: named.hunt });
+check(squatted.error === 'word', `someone else takes the name ${named.answer.name}: the address no longer sells ${JSON.stringify(squatted)}`);
 
 // A C sale the server has no claim of: a claim pruned, lost, or of another session.
 const lost = hunted(contracts, 'C');

@@ -8,6 +8,8 @@
 // - A G sale: the wallet signs the name's consent for the vanity account
 //   before it exists; the name lands once the account is the wallet's.
 // - A G sale whose consent came late: the token, then the name.
+// - An upgrade in place, with new art, between two sales: the tokens and
+//   their words stay, and the contract sells on.
 // - A taken word: the address is still delivered, without a token.
 // - A squatted name: the token, without the name, which stays the squatter's.
 //   An account of that name takes nothing from a contract.
@@ -289,6 +291,18 @@ check((await read(nft, 'token', [u32(lateToken)])).named === false && (await acc
 await sendConsent(late.publicKey(), lateWord, await consent(late.publicKey(), lateWord));
 await invoke(operator, nft, 'register_name', [addr(operator.publicKey()), u32(lateToken)]);
 check((await read(nft, 'token', [u32(lateToken)])).named && (await accountOf(lateWord)) === late.publicKey(), `the consent comes later, and ${name(lateWord)} follows`);
+
+// An upgrade in place with new art, which the contract's own code froze at the
+// first mint: through contracts/migrate, as campaign-deploy.ts upgrades it.
+const art = random32();
+const migrateHash = await upload(wasm('gaudy_migrate'));
+check((await refusal(invoke(admin, nft, 'set_manifest', [bytes(art)]))) !== 'nothing', 'the art is frozen once a token is minted');
+await invoke(admin, nft, 'upgrade', [bytes(migrateHash)]);
+const onwards = (who: Keypair) => invoke(who, nft, 'migrate', [bytes(placeholderHash), bytes(art), bytes(nftHash)]);
+check((await refusal(onwards(squatter))) !== 'nothing', 'a stranger cannot take part in its upgrade');
+await onwards(admin);
+check(Buffer.from(await read(nft, 'manifest')).equals(Buffer.from(art)), 'the admin upgrades it to other art');
+check((await read(nft, 'next')) === lateToken + 1 && (await read(nft, 'token_of_word', [str(cWord)])) === cToken, 'its tokens, their words and its count stay');
 
 // A taken word: a second address that holds the first's three letters.
 const firstSalt = random32();

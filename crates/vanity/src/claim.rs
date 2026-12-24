@@ -15,7 +15,7 @@ use thiserror::Error;
 
 use crate::grind::Target;
 use crate::layout::{ANY, Kind, LEN, Pattern, PatternError, letters};
-use crate::quote::{QuoteError, quote};
+use crate::quote::{QuoteError, quote, sample};
 use crate::words::Tier;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -31,6 +31,7 @@ pub struct Claim {
 
 /// A hunt as the page placed it: the typed word, and the prefix or suffix
 /// [`quote`] gave it.
+#[derive(Clone, Copy)]
 pub struct Hunt<'a> {
     pub word: &'a str,
     pub prefix: &'a str,
@@ -82,6 +83,13 @@ pub fn claim(target: &Target, address: &[u8; LEN], hunt: Option<Hunt>) -> Result
         tier: target.words.as_ref().map_or(Tier::Plain, |w| w.tier_of(&pattern)),
         price: appraisal.price,
     })
+}
+
+/// What a find of `hunt` claims, unless it also shows a dearer word: what a
+/// page asks about before it grinds. A wildcard inside the word reads `0`.
+pub fn hunted(target: &Target, kind: Kind, hunt: Hunt) -> Result<Claim, ClaimError> {
+    let (pattern, _) = placed(target, kind, hunt)?;
+    claim(target, &sample(kind, &pattern), Some(hunt))
 }
 
 /// The hunt's pattern, if [`quote`] places its word so behind some second

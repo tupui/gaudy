@@ -16,8 +16,9 @@
 //!   running campaign, what an address's token records, and the traits a
 //!   session's luck draws for it, for the card and for the campaign's server,
 //!   which runs this same module;
-//! - [`registry_call`], [`consent_preimage`]: who holds a name, and what a
-//!   wallet signs to give the address its own.
+//! - [`token_call`], [`registry_call`], [`consent_preimage`]: whether a word
+//!   has its token, who holds its name, and what a wallet signs to give the
+//!   address its own.
 //!
 //! The `render` feature, the server's build, adds the networks the campaign
 //! runs on and a token's files. The `bench` feature adds the exports of `bench`, for the speed bench and
@@ -215,10 +216,13 @@ fn pricing<T>(kind: Kind, act: impl FnOnce(&Target) -> T) -> T {
     })
 }
 
-/// Every placement of `word`, priced as a find would be.
+/// Every placement of `word`, priced as a find would be. With a campaign
+/// running, each also says the `word` its token would carry and its `name`,
+/// unless a wildcard inside leaves it open.
 #[wasm_bindgen]
 pub fn quote(kind_letter: &str, word: &str, second: &str) -> Result<Array, JsValue> {
     let kind = kind(kind_letter)?;
+    let typed = word;
     let second = second
         .bytes()
         .next()
@@ -231,16 +235,41 @@ pub fn quote(kind_letter: &str, word: &str, second: &str) -> Result<Array, JsVal
     Ok(placements
         .into_iter()
         .map(|p| {
-            JsValue::from(object(&[
-                ("prefix", p.prefix.into()),
-                ("suffix", p.suffix.into()),
+            let hunt = Hunt {
+                word: typed,
+                prefix: &p.prefix,
+                suffix: &p.suffix,
+            };
+            let claimed = pricing(kind, |target| claiming::hunted(target, kind, hunt)).ok();
+            let out = object(&[
+                ("prefix", p.prefix.as_str().into()),
+                ("suffix", p.suffix.as_str().into()),
                 ("from", (p.from as u32).into()),
                 ("picked", p.picked.into()),
                 ("bits", p.bits.into()),
                 ("price", (p.price as f64).into()),
-            ]))
+            ]);
+            if let (Some(campaign), Some(claimed)) = (nft::CAMPAIGN, claimed)
+                && !claimed.word.contains('0')
+            {
+                carries(&out, campaign, &claimed.word);
+            }
+            JsValue::from(out)
         })
         .collect())
+}
+
+/// On `out`, what a token of `campaign` carries: its `word`, and the registry
+/// `name` the word would take, if it can be one (`nameable`).
+fn carries(out: &Object, campaign: &nft::Campaign, word: &str) {
+    let name = format!("{}{}", campaign.prefix, word.to_ascii_lowercase());
+    for (key, value) in [
+        ("word", word.into()),
+        ("nameable", nft::nameable(&name).into()),
+        ("name", name.as_str().into()),
+    ] {
+        Reflect::set(out, &JsValue::from_str(key), &value).expect("a plain object");
+    }
 }
 
 /// Stroops as XLM text without trailing zeros: `25`, `7.5`.
@@ -775,10 +804,8 @@ pub fn claim(address: &str, hunt: JsValue) -> Result<Object, JsValue> {
         ("price", (c.price as f64).into()),
     ]);
     if let Some(campaign) = nft::CAMPAIGN {
-        let name = format!("{}{}", campaign.prefix, c.word.to_ascii_lowercase());
         Reflect::set(&out, &"level".into(), &campaign.level(c.letters).into()).expect("a plain object");
-        Reflect::set(&out, &"nameable".into(), &nft::nameable(&name).into()).expect("a plain object");
-        Reflect::set(&out, &"name".into(), &name.into()).expect("a plain object");
+        carries(&out, campaign, &c.word);
     }
     Ok(out)
 }
@@ -796,6 +823,16 @@ pub fn registry_call(kind_letter: &str, name: &str) -> Result<Vec<u8>, JsValue> 
         Kind::Contract => "fetch_contract_id",
     };
     Ok(xdr::text_call(&site::NETWORK.pay_to, &registry, holder, name))
+}
+
+/// The simulated call that asks the campaign's NFT contract which token
+/// carries `word`: void, none does.
+#[wasm_bindgen(js_name = tokenCall)]
+pub fn token_call(word: &str) -> Result<Vec<u8>, JsValue> {
+    let campaign = nft::CAMPAIGN.ok_or_else(|| fail("config", "no campaign runs"))?;
+    let (_, nft) =
+        layout::decode(campaign.nft).ok_or_else(|| fail("config", "the NFT contract is not a contract id"))?;
+    Ok(xdr::text_call(&site::NETWORK.pay_to, &nft, "token_of_word", word))
 }
 
 /// What the wallet signs to consent to the name `name` of the `G` address

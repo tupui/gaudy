@@ -10,15 +10,15 @@ This is the campaign's design as it is built. `RUNBOOK.md` runs it. It was writt
 - ESMA's guidelines of 19 March 2025.
 
 Built and run on testnet (2026-12-18):
-- **The contracts** (`make nft-smoke`): a `C` and a `G` sale with their tokens and names, a consent that came late, a taken word, a squatted name, an account of a contract's name, a word that cannot be a name, a prefix, no transfers, the supply's end.
+- **The contracts** (`make nft-smoke`): a `C` and a `G` sale with their tokens and names, a consent that came late, a taken word, a squatted name, an account of a contract's name, a word that cannot be a name, a prefix, no transfers, an upgrade in place between two sales, the supply's end.
 - **The campaign folder** and `crates/nft`, the claim and the draw in the module, the same natively and in V8.
 - **The server, locally and deployed** (`make campaign-smoke`, then with `CAMPAIGN_SERVER` on `gaudy-campaign.tansu-964.workers.dev`): real `G` and `C` sales by the module and the page's sale code, each token's picture rendered by the server, pinned on Filebase's IPFS and minted with its metadata's CID; a `C` address deployed from its payment alone, when its claim is lost; nobody without the session's nonce gets its NFT; the payments that buy nothing. Deployed on Cloudflare's Free plan, every delivery landed at its first try.
 - **The site on testnet** (`make campaign-e2e`): the built site with `?network=testnet`, against the deployed server: every campaign story in a browser, a tab closed before it told the server (the next visit does, even after one that could not read the chain), a server that asks for another consent (the wallet signs nothing), and a testnet sale the page never reads on mainnet.
 - **The card and the hunt**, on the local page (`web/e2e/campaign.spec.ts`, in a browser, with a stand-in wallet): a hunt's every find shows the NFT its address would get, another for each address and the same one when it comes back; a card shows its NFT before paying, beside the address, and what the server says is still there; a `G` sale named, a `C` sale with no deployer typed, and a wallet that will not sign the name buying without it.
 - **The splash**: GAUDY the painter, his coat faded out, and under him one member of each crew, Sepp the ibex and Nix the anglerfish, taking his acid in turn, with the campaign's lore and the live find. Seen in a browser at a desktop's size and two phones'. Once it shows its find the grinders rest until ENTER (`web/e2e/network.spec.ts`).
-- **The name before any wallet**: a card asks the registry whether its name is taken, and says so; after a sale, another visitor's card of the word says it is (`campaign.spec.ts`).
+- **A word sells once**: after a sale, another visitor's open card of the word says TAKEN and asks their wallet for nothing, and a hunt for it, on either kind, stops before it grinds (`campaign.spec.ts`).
 
-Not built: a closing screen (sold out says the end message on the card); YOURS and BOUGHT reading the token from the chain (YOURS links its picture on the gateway). Mainnet opened on 2026-12-19 with a first contract, `CCI6QVWUAHPMZRKXDZL35MGYYGFWJXTSPK3IZS3FMBYIUVU6SJUW4VMU`, which keeps its three tokens: a `G` and a `C` the owner bought from a real wallet to test it, and the campaign's first customer's, `XCAT`, on 2026-12-22, all delivered with their NFTs and names. It has the first odds, and names a `C` among the registry's accounts. The contract `campaign.toml` names replaced it on 2026-12-24, with the odds, the names and the claim's contract described here. The legal parts are research, not legal advice.
+Not built: a closing screen (sold out says the end message on the card); YOURS and BOUGHT reading the token from the chain (YOURS links its picture on the gateway). Mainnet opened on 2026-12-19 with the contract `campaign.toml` names. Its first three tokens: a `G` and a `C` the owner bought from a real wallet to test it, and the campaign's first customer's, `XCAT`, on 2026-12-22, all delivered with their NFTs and names. On 2026-12-24 an upgrade in place (`RUNBOOK.md`) brought it the odds, the names and the rules described here. The legal parts are research, not legal advice.
 
 ## What is here
 
@@ -32,9 +32,9 @@ Not built: a closing screen (sold out says the end message on the card); YOURS a
 - **Crew by kind:** Last Hut ibex for `G`, Bottom Feeders for `C`.
 - **1,000 NFTs, one with every sale, free.** A sale costs the letter price, and the NFT comes with it.
 - **Bound to the address.** The token sits on the address it was earned for and cannot be transferred. Trading it means selling the account. No royalties.
-- **One NFT per word, with a name.** The first `GDEGEN…` takes `degen`. Its name in the Stellar Registry points at the address.
+- **A word sells once, with its NFT and its name.** The first `GDEGEN…` takes `degen`, and its name in the Stellar Registry points at the address. From then on no address sells for that word, `G` or `C`, until the campaign ends.
 - **A `C` address exists at once.** Right after the payment, Gaudy deploys a placeholder at the vanity `C` address. Its only function is `upgrade`, which the payer signs. The buyer installs their own code with it.
-- **Truth on chain.** The NFT contract's id is a constant. The server reads the next and the maximum token id from it, and the page asks the registry whether a name is taken.
+- **Truth on chain.** The NFT contract's id is a constant. The server reads the next and the maximum token id from it, and the page asks it and the registry whether a word is taken.
 - **Metadata on IPFS**, with `token_uri` as SEP-50 describes.
 - **Our server mints.** It submits each mint at once, with the name and, for `C`, the deploy. It is Gaudy's first server, for the campaign only. When it cannot be reached, nothing sells.
 - **The end.** At 1,000, nothing sells and a card says the end message. A build without the campaign then sells plain addresses again.
@@ -45,14 +45,11 @@ Not built: a closing screen (sold out says the end message on the card); YOURS a
 
 **A sale mints one token onto the address it sold:** the new `G` account, or the freshly deployed `C` contract. The token cannot be transferred, so its holder never signs for it, and the wallets that cannot sign for the vanity account (README, Status) do not matter. Selling the account moves it.
 
-**One NFT per word, and a name when it can.** The word is the one that prices the address: the hunt's, or else the priciest found.
+**A word sells once.** The word is the one that prices the address: the hunt's, or else the priciest found.
 
-- **The NFT contract decides whether a word's NFT is taken.** It keeps word → token.
-- **The registry decides the name `<word>`.** While names go to the open `unverified/` registry, anyone could register every legendary word before launch. If the registry decided alone, those NFTs would be lost. So a squatted name means the NFT mints without the name. With a gated Gaudy subregistry, nobody else can take a name, and the two always agree.
-- **The card shows both before paying:** whether the NFT is still there, and whether the name is.
-- **No NFT** when the word's NFT is taken or the 1,000 are gone. The address still sells.
-- **No name** in these cases, and the card says so:
-  - the name is taken;
+- **Taken** means that its NFT is, which the NFT contract knows (word → token), or that its name is, in the registry. Such a word is not sold: the hunt refuses it, a card says TAKEN, and the server refuses its claim. So every sale is the only one of its word.
+- **The cost of that rule:** names go to the open `unverified/` registry, where anyone can register a word first, for a fee, and so keep it from selling. The owner accepts that until the names move to a subregistry only we can register in (Names in the registry).
+- **No name** in two cases, and the card says so. The address still sells, with its NFT:
   - the word cannot be a registry name. The registry wants a letter first, then letters, digits, `-` and `_`, at most 64, and no Rust keyword such as `loop`, `move`, `type`, `match` or `true`. The build lists the words of our lists that cannot be names;
   - the buyer's wallet cannot sign the name's consent (see the server).
 
@@ -61,8 +58,8 @@ Not built: a closing screen (sold out says the end message on the card); YOURS a
 ## The page
 
 **Supply and names.**
-- **The name, when a card opens.** The page asks the registry whether the name is taken, one simulated `fetch_account_id` for a `G`, `fetch_contract_id` for a `C`, through RPC (`web/src/net/registry.js`, the call built by the module's `registryCall`), cached a minute and single-flight, so opening the same card again makes no call. It shows `NAME <name>` or `NO NAME: <name> IS TAKEN` before any wallet. A word that cannot be a name says so without asking (`nft::nameable`, the rule the server uses too). The server checks again at the claim, which is what the sale goes by.
-- **The rest, at the claim.** Whether the word's NFT is taken and what is left of the supply come with the server's claim, once a wallet is connected.
+- **Whether the word is taken, before anyone grinds or connects.** The page asks for a hunt's word when the hunt starts, and for a card's when it opens: one simulated `token_of_word` on the NFT contract, and one `fetch_account_id` for a `G` or `fetch_contract_id` for a `C` on the registry, through RPC (`web/src/net/registry.js`, the calls built by the module's `tokenCall` and `registryCall`), cached a minute and single-flight. A taken word's hunt stops with a line that says so, and its card says TAKEN. A hunt with a wildcard inside its word has no word to ask about until it finds one. A word that cannot be a name says so without asking (`nft::nameable`, the rule the server uses too).
+- **Again at the claim**, which is what a sale goes by, once a wallet is connected and when the consent is ticked. The claim also brings what is left of the supply.
 - The feed itself makes no call.
 
 **`C` mode** grinds for the NFT contract as deployer, a constant. The buyer types no deployer, so `C` finds stream from the first second, as `G` finds do. The deployer field comes back when the campaign ends.
@@ -121,7 +118,7 @@ The server runs Gaudy's own `appraise` (`Target::appraise`, `crates/vanity/src/g
 - **One function draws the traits.** It takes the seed, the level and the tier, and reads the art's manifest. A new crate with no I/O, `crates/nft`, holds it and the level rule. The page, the server and the checks all run it, so the card, the mint and the metadata agree. Work widens the pools: an option can require a level or a tier.
 - **It can be checked, and no buyer can bias it.**
   - The claim binds the shown draw to the address. The mint stores the nonce's hash, the token's seed and the earned fields, so the token is exactly what the card showed.
-  - The key's hash is published at launch and the key itself when the campaign ends. Anyone can then check every token's seed against its stored hash and its address, and recompute every token from the manifest.
+  - The key's hash is published at launch and the key itself when the campaign ends. Anyone can then check every token's seed against its stored hash and its address, and recompute every token from the manifest it was drawn with (The art freezes at launch).
   - One thing the check cannot rule out: whoever holds the key could try nonces offline and buy the best draws. Only trust in the owner covers that.
 
 ## The campaign folder
@@ -175,7 +172,7 @@ The draw (`crates/nft`) takes only what the token stores: the crew, the level, t
 
 **Dropping files and rebuilding is the whole workflow.**
 
-**The art freezes at launch.** The contract stores the manifest's hash. The admin can set it until the first mint. After that, only an upgrade of the contract changes it. Dropping `upgrade` once the campaign ends makes it final.
+**The art freezes at launch.** The contract stores the manifest's hash. The admin can set it until the first mint. After that, only an upgrade of the contract changes it. The contract keeps the latest hash alone, so a token minted before an upgrade recomputes from the manifest of its day, not from the one the contract names: tokens 0 to 2 from `b76ac835…`, which commit 5fe8277 builds. Their pictures and traits are pinned and do not change. Dropping `upgrade` once the campaign ends makes it final.
 
 ## The server
 
@@ -184,13 +181,12 @@ The draw (`crates/nft`) takes only what the token stores: the crew, the level, t
 - **Secrets:** per network, `<NETWORK>_OPERATOR_SECRET`, an operator of its NFT contract, which pays the fees of its calls, and `<NETWORK>_LUCK_KEY`; for all, `FILEBASE_TOKEN`, the IPFS RPC token of the bucket that pins the tokens' files. Locally, `make campaign-dev` writes the first two to `worker/.dev.vars` (gitignored), and `worker/dev.ts` reads the token from the Keychain. Deployed, each goes from where it is kept straight to `wrangler secret put` (`RUNBOOK.md`, Keys): mainnet's operator from the Stellar CLI's secure store, as its seed phrase, and the luck key, published at the end, from the Keychain. `<NETWORK>_OPERATOR_PUBLIC` in `wrangler.jsonc` declares the operator, and the server refuses another. `GET /about` publishes the luck key's hash.
 
 1. **`POST /session {nonce}`**: the page's random nonce gives the session's seed, HMAC-SHA256 of the nonce's hash under the network's luck key. The same nonce always gets the same seed. A client, its IP or IPv6 /56, opens `SESSIONS_PER_DAY` sessions a day (6), each lasting `SESSION_HOURS` (12).
-2. **`POST /claim {nonce, nft, address, buyer, hunt?}`**, when a wallet is connected and again when the buyer ticks the consent. `nft` is the contract the page sells for: another than the server's is refused, since a `C` address deploys only from the contract it was ground for. The server reads the claim (below) and asks the chain about four things:
-   - the supply left;
-   - whether the word's token is taken;
-   - whether the name is free and can be a name;
-   - whether the address is still free.
+2. **`POST /claim {nonce, nft, address, buyer, hunt?}`**, when a wallet is connected and again when the buyer ticks the consent. `nft` is the contract the page sells for: another than the server's is refused, since a `C` address deploys only from the contract it was ground for. The server reads the claim (below) and refuses it when, on chain:
+   - the supply is gone, paid sales not yet delivered included;
+   - the word is taken: its token is minted or paid for, or its name is someone's;
+   - the address exists already.
 
-   It also checks that the contract's manifest is the one this build draws from, and refuses if not. It answers with what the card shows: word, name, level, tier, the price to pay, whether a token and a name come, what is left, and the draw. It keeps the claim, one per session, address and wallet, until paid. The answer also tells the page the server is up: if it fails, nothing sells.
+   It also checks that the contract's manifest is the one this build draws from, and refuses if not. It answers with what the card shows: word, name, level, tier, the price to pay, whether the word can be a name, what is left, and the draw. It keeps the claim, one per session, address and wallet, until paid. The answer also tells the page the server is up: if it fails, nothing sells.
 3. **The name's consent, for a `G` sale.** The wallet approves twice, on a press each, since a browser opens one wallet window per press: SIGN THE NAME, an auth entry in which the vanity account preauthorizes its name (`preauthorize_account(name, address, NFT contract)`), then BUY NOW, the sale. An auth entry needs no sequence number, so the wallet signs it before the account exists; it is checked when it runs, after the sale. The claim's answer carries the server's preimage (`consent`) with its nonce and expiry ledger (`consentNonce`, `consentUntil`, about six days ahead). The page builds the preimage itself in the module (`consentPreimage`) and has the wallet sign its own bytes with the kit's `signAuthEntry`, only when they equal the server's: a server that asks for anything else gets no signature. `/paid` takes the signature, checks it against the wallet that paid, and assembles the entry. Not every wallet of the kit can sign one. A wallet that cannot or will not buys without the name, and the card says so before the sale.
 4. **`POST /paid {nonce, address, hash, salt?, hunt?, consent?}`**, once the sale lands. The server reads the transaction from the chain itself, looking through a fee bump.
 
@@ -215,7 +211,7 @@ The draw (`crates/nft`) takes only what the token stores: the crew, the level, t
 
    Every call is simulated with only the operator's authorization; whatever else it needs comes in its auth.
 6. **A `C` salt goes to the server after the payment, not with the claim.** The page buys a campaign `C` address as any other: the salt stays in its escrow until the payment succeeds, then `releaseContract` gives it to the page, which sends it with `/paid`. So `AGENTS.md`'s rule "a salt only from `releaseContract`" stands. A closed tab is the escrows' usual case: the next visit opens the salt and sends it. Only the NFT contract can deploy at a campaign `C` address, and it does so only for an operator, so the salt is worth nothing to anyone else.
-7. **Two sales race for the last token or the same word.** The second gets its address but no NFT, and the Terms say the NFT comes while supply lasts.
+7. **Two sales race for the last token or the same word.** Both were claimed before either was paid. The second gets its address but no NFT, as the Terms say; the same goes for a name someone registers in between, which leaves the NFT without it.
 8. **Rendering in the Worker.** The layers are lossless WebP; the server composites them with an integer blend and draws the patch with tiny-skia and the font's outlines: about 25 ms natively, 140 to 260 ms of CPU in the desk's alarm, where a Durable Object has 30 s. `gaudy campaign --address … --picture p.png` renders the same token on the operator's machine. Anyone with the art can rebuild a token's picture and check its CID.
 
 **The claim**, `vanity::claim`, is what the token records: one word the address spells, the work and the word's tier.
@@ -250,6 +246,7 @@ Two crates in `contracts/`, a workspace of their own: Soroban builds them for si
 - **`mint`** is operator-only. It enforces the 1,000 tokens, one per address and one per word, that the word stands in the address and that the address exists, and kind → crew. It stores the earned fields, the hash of the session's nonce, the seed and the metadata's CID. With a registry set, it registers `<prefix><word>` for the address, the contract as the name's owner: a contract's name for a `C`, an account's for a `G`. It first asks whether the name is taken: trying a taken name would consume an account's consent before failing, and on testnet that rollback cost more write bytes than the simulation counted, so the mint failed. A refused name leaves the token unnamed. `next`, `max`, the manifest hash, address → token and word → token are readable.
 - **`deploy(salt, admin, expected)`** is operator-only too. It runs with or without a mint, deploys the placeholder at `(this contract, salt)` for the payer, and checks that it lands at the claimed address.
 - **`register_name(token)`**, operator-only: the name of a token minted without it, once an account consents or a taken name is free again. Unlike a mint, it fails with the registry's refusal.
+- **`upgrade`** is the admin's. New art after the first mint goes through `contracts/migrate`, whose one function sets the manifest and the placeholder's hash, then moves the contract to its new code (`RUNBOOK.md`). The id, the tokens, their words and the count stay.
 - **`set_manifest`** works only until the first mint; `set_registry` moves the names to another registry or prefix.
 - **The operator key decides** who gets a token, a name, and what it earns, so it can be replaced and the contract paused.
 
@@ -259,12 +256,12 @@ Its Wasm is uploaded once, and the NFT contract stores its hash. `upgrade` repla
 
 ## Names in the registry
 
-The Stellar Registry names contracts and accounts apart, each name once in each. A `C` address is a contract, so its name goes among the contracts, where the Stellar CLI, a dapp's `import_contract_client!` and `stellar.rgstry.xyz` look a contract up. A `G` address's goes among the accounts. (The registry also takes a `C` that is a smart account as an account; the first contract registered every `C` so, and no contract lookup found them.)
+The Stellar Registry names contracts and accounts apart, each name once in each. A `C` address is a contract, so its name goes among the contracts, where the Stellar CLI, a dapp's `import_contract_client!` and `stellar.rgstry.xyz` look a contract up. A `G` address's goes among the accounts. (The registry also takes a `C` that is a smart account as an account; the campaign's first `C` names were registered so, and no contract lookup finds them.)
 - **A contract's name** takes only its owner's authorization, and the contract standing at the address.
 - **An account's name** also needs the account's consent: a signature, or a preauthorization it signs, single-use, for about 7 days.
 
 - **For now, `unverified/`.** Gaudy has no subregistry reserved, so `campaign.toml`'s `registry` names the open one. Anyone may register there, first come, first served.
-  - **Squatting.** Someone can take a word's name before its buyer. The NFT still mints, since the contract decides what is taken. Only the name is missing, and the card says so.
+  - **Squatting.** Someone can take a word's name before its buyer, and the word then does not sell. Between a claim and its payment, only the name is lost: the NFT still mints.
   - **Collisions.** Common words may already be taken by others in that shared namespace. An optional prefix in the settings (`gaudy-degen`) avoids accidental clashes, though it does not stop squatting.
   - **A prefix lets every word be a name.** The registry wants a letter first, and some words start with a digit (`7`, `2FA`). With `gaudy-` in front they pass (seen on testnet), at the cost of six characters of the 64.
 - **Later, a gated subregistry.** It is requested through the registry's governance (`stellar.rgstry.xyz/governance/new-subregistry`). Only our operator registers in it, so nobody can squat. Moving to it is not only a change of the setting: with a manager set, a registration needs the manager's authorization instead of the owner's. If our operator is the manager, its authorization of `mint` must cover the registry's call too, which the server's simulation then records. Test that before switching. Pick it before launch: a switch mid-campaign leaves the earlier names in `unverified/`, and the page would have to ask both.
@@ -287,7 +284,7 @@ As SEP-50 v0.2.0 describes:
   - `external_url`: the address on gaudy.dev;
   - `attributes`: one `{ "trait_type", "value" }` per trait: crew, level, tier, word and each luck slot, named from the manifest.
 - **Resolving.** The contract gives the URI, a gateway turns `ipfs://` into HTTPS, and the JSON gives the image the same way. YOURS only links the picture on the gateway, which the Privacy notice names.
-- Anyone holding the manifest and the art can rebuild every image from the chain's fields and check it against the pinned one.
+- Anyone holding the manifest a token was drawn with, and its art, can rebuild every image from the chain's fields and check it against the pinned one.
 
 ## Austrian and EU rules
 

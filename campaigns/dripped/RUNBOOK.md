@@ -1,6 +1,6 @@
 # Running the campaign
 
-The campaign's contracts and server, from a fresh contract to the site that sells through it. Each step was run on testnet on 2026-12-18 with the commands below, `testnet` for `mainnet`. On mainnet, the keys and the contract were made on 2026-12-19 (`CCI6QVWUAHPMZRKXDZL35MGYYGFWJXTSPK3IZS3FMBYIUVU6SJUW4VMU`, 23 XLM); the first two sales, a `G` and a `C`, were delivered that day with their NFTs and names. The contract that sells now, `CAYXUIQXUYKYJEMSZE452J33G626MYGYUYZ6JY3OAVBNPVIOWV5WUQTS`, replaced it on 2026-12-24 for the new odds and names (23 XLM too), as in "A new contract while the campaign runs".
+The campaign's contracts and server, from a fresh contract to the site that sells through it. Each step was run on testnet on 2026-12-18 with the commands below, `testnet` for `mainnet`. On mainnet, the keys and the contract were made on 2026-12-19 (`CCI6QVWUAHPMZRKXDZL35MGYYGFWJXTSPK3IZS3FMBYIUVU6SJUW4VMU`, 23 XLM); the first two sales, a `G` and a `C`, were delivered that day with their NFTs and names. It has kept that id since: new art and code reach it by an upgrade in place (below).
 
 ## Before anything (the owner)
 
@@ -8,7 +8,7 @@ The campaign's contracts and server, from a fresh contract to the site that sell
 - **Filebase.** The bucket that pins the tokens' files, and its IPFS RPC token in the Keychain: item `gaudy`, account `production`, as base64 of `{"FILEBASE_TOKEN": "…"}`. Only `worker/dev.ts` and the command below read it, and hand it on without printing it. The pins must outlive the campaign: a paid plan, or a second pinning service.
 - **The keys**, made and funded as below.
 - **The registry.** Names for accounts are live on mainnet, and `campaign.toml` holds its `unverified` contract (`PLAN.md`, Names in the registry).
-- **The art is final**, its odds and what a piece needs included: they are in the manifest, which a contract freezes at its first mint. A change after that needs a new contract (below).
+- **The art is final**, its odds and what a piece needs included: they are in the manifest, which a contract freezes at its first mint. A change after that is an upgrade (below).
 - **Legal.** The Terms and the Privacy notice for the campaign (`PLAN.md`, Documents), and the lawyer's answers.
 
 ## Keys
@@ -82,15 +82,24 @@ make probe      # every RPC, Horizon and Kraken endpoint the pages call
 
 Then commit, and `make deploy-pages`, then `make live`. A mainnet campaign also needs a buyer's story on mainnet itself, with a real wallet and a small sale, before it is announced: no automated story pays real XLM.
 
-## A new contract while the campaign runs
+## An upgrade while the campaign runs
 
-New art, new odds or a change to the contracts is a new contract: steps 1 to 3 again, without the keys. The site, the server and the contract go together, since a `C` address is computed from the contract that deploys it.
+New art, new odds or new code go into the contract that sells, never into a new one: its id, its tokens, their words and names, and the count of the 1,000 stay. The contract freezes its art at the first mint and keeps its placeholder's hash for good, so `campaign-deploy.ts` goes through `contracts/migrate`: `upgrade` to it, then its one function sets both and moves on to the new code. The script reads the contract before and after, and fails if anything else changed. Stopped half way, run it again.
 
-1. Wait until no sale is under way: every paid sale delivered. The server knows only the sales its pages told it of; the chain knows them all, so compare `gaudy ledger --network mainnet sync` with `GET /sale/<address>?network=mainnet` for each address it lists since the last check. A `C` paid for under the old contract cannot be deployed by the new one; its operator still can, by hand, with the salt.
-2. `bun scripts/campaign-deploy.ts mainnet`, some 28 XLM from `gaudy-admin-mainnet`, then `set_operators` on the new contract (step 2.3). Testnet needs its own new contract too, with `gaudy-operator-testnet` among its operators: the one server serves both networks with one art.
-3. `make worker-wasm`, `bunx wrangler deploy`, then at once `make deploy-pages`, in that order: the server refuses the claim of a page that sells for another contract (`OLD PAGE` on its card), so nobody pays until they have the new one.
+1. Rehearse it: `make nft-smoke` upgrades a fresh contract between two sales, and `bun scripts/campaign-deploy.ts testnet upgrade <contract>` any contract of the testnet admin's, such as one deployed from the code that sells now.
+2. `make contracts wasm worker-wasm`, with the ids in `campaign.toml` untouched.
+3. Pick a quiet moment. A token's picture is drawn when it is delivered, so a buyer who claimed before the change and pays after it would get other traits than the card showed. An offer lives five minutes: wait until `bunx wrangler tail gaudy-campaign` has shown no `/claim` for that long, and until every sale is delivered. The server knows only the sales its pages told it of; the chain knows them all, so compare `gaudy ledger --network mainnet sync` with `GET /sale/<address>?network=mainnet` for each address it lists since the last check.
+4. Both networks, then at once the server, which refuses every claim while its art is not the contract's (some 80 seconds, `NO SIGNAL` on the card):
 
-The tokens already minted stay on the old contract, with their names, and count for nothing in the new one: its 1,000 start again, and a word sold before can carry a token again.
+   ```bash
+   bun scripts/campaign-deploy.ts testnet upgrade
+   bun scripts/campaign-deploy.ts mainnet upgrade
+   cd worker && bunx wrangler deploy
+   ```
+
+5. `make campaign-e2e`, then `make deploy-pages` and `make live`. Pages still open sell on: the contract is theirs too, and a card shows the server's draw before it pays.
+
+Tokens minted before keep their pictures, which are pinned and drawn from the art of their day: tokens 0 to 2 from the manifest `b76ac835…`, commit 5fe8277. The contract keeps only the latest hash, so write here, in `PLAN.md` (The art freezes at launch) and in the README the first token of each new one: the contract's `next` at the upgrade.
 
 ## While it runs
 

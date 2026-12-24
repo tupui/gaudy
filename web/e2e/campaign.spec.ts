@@ -108,9 +108,13 @@ test('shopping around a legendary word turns up a rare piece, and its card says 
   await expect(page.locator('#nft-traits b').first()).toHaveText(`${piece} (${odds})`);
 });
 
-test('a campaign G sale delivers the NFT its card showed, with the name it said', async ({ page, context }) => {
+test('a campaign G sale delivers the NFT its card showed, with the name it said, and its word sells once', async ({ page, context }) => {
   await enter(page);
   const word = await openFresh(page);
+  // Another visitor has a card of the same word open.
+  const other = await context.newPage();
+  await enter(other);
+  await openFresh(other, word);
   const name = await shownName(page);
   const traits = await page.locator('#nft-traits').textContent();
   await funded;
@@ -123,11 +127,21 @@ test('a campaign G sale delivers the NFT its card showed, with the name it said'
   await page.locator('#print').click();
   await expect(line(page, '#rc-lines', 'NFT')).toContainText(/#\d+/, { timeout: 30_000 });
   await expect(line(page, '#rc-lines', 'Name')).toContainText(name!);
-  // Its name is taken now: another visitor's card of the word says so before any wallet.
-  const other = await context.newPage();
-  await enter(other);
-  await huntAndGrab(other, word);
-  await expect(other.locator('#nft-state span', { hasText: `NO NAME: ${name} IS TAKEN` })).toBeVisible({ timeout: 15_000 });
+  // Theirs no longer sells: the wallet is not asked for anything.
+  const { signs, authSigns } = buyer;
+  await consent(other);
+  await expect(other.locator('#stamp')).toHaveText('TAKEN', { timeout: 20_000 });
+  expect([buyer.signs, buyer.authSigns]).toEqual([signs, authSigns]);
+  // Nor does anyone's machine grind for it, on an address of either kind.
+  const late = await context.newPage();
+  await enter(late);
+  for (const kind of ['G', 'C']) {
+    await late.locator(`.mode [data-mode="${kind}"]`).click();
+    await late.locator('#word').fill(word);
+    await late.locator('#chips .chip').first().click();
+    await expect(late.locator('#hunt-msg')).toHaveText(`${word} is taken: each word sells once during the campaign.`, { timeout: 15_000 });
+    await expect(late.locator('#hunting')).toBeHidden();
+  }
 });
 
 test('a campaign C sale needs no deployer and delivers its NFT, named', async ({ page }) => {

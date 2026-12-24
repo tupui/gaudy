@@ -20,7 +20,7 @@ import { createCache } from './src/net/cache.js';
 import { createCampaign } from './src/net/campaign.js';
 import { createHorizon } from './src/net/horizon.js';
 import { createLiveRate } from './src/net/rate.js';
-import { createRegistry } from './src/net/registry.js';
+import { createTaken } from './src/net/registry.js';
 import { createRpc } from './src/net/rpc.js';
 import { createStellar } from './src/net/stellar.js';
 import { offerAccount, payAccount } from './src/sale/account.js';
@@ -74,8 +74,8 @@ const narrow = matchMedia('(max-width: 720px)');
 /** The module's config, the chain, what the browser keeps and the grinder, once `boot` has them. */
 const app = {
   site: null, rpc: null, chain: null, horizon: null, escrows: null, deliveries: null, rate: null, grinder: null,
-  // While a campaign runs: its settings, its server and the registry of names.
-  campaign: null, server: null, registry: null,
+  // While a campaign runs: its settings, its server, and whether a word is taken.
+  campaign: null, server: null, taken: null,
 };
 
 const state = {
@@ -680,6 +680,17 @@ function startHunt(p) {
   app.grinder.hunts([{ id: ++state.huntId, prefix: p.prefix, suffix: p.suffix }]);
   // Its finds keep it.
   state.typed = { id: state.huntId, word: typed(el.word), prefix: p.prefix, suffix: p.suffix };
+  if (p.word) stopIfTaken(p, state.huntId);
+}
+
+/** A campaign's word sells once: nobody grinds for one that is taken. */
+async function stopIfTaken(p, id) {
+  const taken = await app.taken(state.mode, p).catch(() => false);
+  if (!taken || state.huntId !== id) return;
+  endHunt();
+  clearFinds();
+  paintFound();
+  tell(`${p.word} is taken: each word sells once during the campaign.`, 'bad');
 }
 
 function clearFinds() {
@@ -1053,6 +1064,7 @@ async function onAct() {
       if (state.stage !== s) return;
     }
     setPhase('ready');
+    if (s.token?.refused === 'word') return loseWord(s);
     return onConsent();
   }
   if (!el.consentBox.checked) return askConsent();
@@ -1153,6 +1165,7 @@ const LOSSES = {
   gone: ['GONE', 'This find was dropped. Pick another.', null],
   mismatch: ['GONE', 'This find was dropped. Pick another.', null],
   price: ['NEW PRICE', 'The price changed. Open it again.', null],
+  word: ['TAKEN', 'This word has its owner: each sells once during the campaign. Nothing moved.', null],
   release: ['OLD PAGE', 'This page is older than the campaign it sells for. Reload it. Nothing moved.', null],
   offline: ['NO SIGNAL', 'The network did not answer. Nothing moved.', 'TRY AGAIN'],
   unknown: ['NO SIGNAL', 'No answer from the network yet. Your wallet shows whether it went through.', null],
@@ -1249,8 +1262,8 @@ function openToken(s) {
     /** The member: as drawn, and as the canvas shows it. */
     drawn: null,
     painted: null,
-    /** What the registry said of its name before any wallet: taken, free, or `null` for no answer. */
-    nameTaken: undefined,
+    /** Whether its word is taken, asked before any wallet: `null` for no answer. */
+    taken: undefined,
     /** The server's claim, or why there is none: it does not answer, or it refused. */
     answer: null,
     down: false,
@@ -1265,17 +1278,13 @@ function openToken(s) {
   el.nftArt.getContext('2d').clearRect(0, 0, el.nftArt.width, el.nftArt.height);
   paintNft(s);
   if (!t.claim) return;
-  // Whether its name is free, from the registry itself, before any wallet:
-  // the server checks it again at the claim.
-  if (t.claim.nameable) {
-    app.registry(s.hit.kind, t.claim.name).then((taken) => {
-      t.nameTaken = taken;
-      paintNft(s);
-    }).catch(() => {
-      t.nameTaken = null;
-      paintNft(s);
-    });
-  }
+  // Whether its word is taken, from the chain itself, before any wallet: the
+  // server checks it again at the claim.
+  app.taken(s.hit.kind, t.claim).catch(() => null).then((taken) => {
+    t.taken = taken;
+    paintNft(s);
+    if (taken) loseWord(s);
+  });
   memberOf(s.hit).then(({ drawn }) => {
     t.drawn ??= drawn;
     paintNft(s);
@@ -1284,7 +1293,17 @@ function openToken(s) {
     else t.down = true;
     paintNft(s);
   });
-  if (state.wallet) checkToken(s).catch(() => {});
+  if (state.wallet) lookAtToken(s);
+}
+
+/** The card's word is another's: it does not sell. A sale already sent goes on. */
+function loseWord(s) {
+  if (state.stage === s && s.phase === 'ready' && !s.hit.unanswered) lose('word');
+}
+
+/** The server's claim before the consent, for the card alone. */
+function lookAtToken(s) {
+  checkToken(s).catch((error) => error.code === 'word' && loseWord(s));
 }
 
 /** The server's claim of the card's address for the connected wallet: whether its NFT and its name are still there. */
@@ -1334,7 +1353,7 @@ async function claimToken(s) {
     answer = await checkToken(s);
   } catch (error) {
     if (state.stage !== s) return false;
-    if (error.code === 'taken' || error.code === 'release') lose(error.code);
+    if (['taken', 'release', 'word'].includes(error.code)) lose(error.code);
     else if (error.code === 'over') lose('error', app.campaign.end);
     else if (t.down) lose('server');
     else lose('error', `The campaign's server refused: ${error.code}.`);
@@ -1345,7 +1364,7 @@ async function claimToken(s) {
     lose('price');
     return false;
   }
-  if (shown && (shown.token !== answer.token || shown.named !== answer.named || luck !== t.drawn)) say('Look again: this is what comes with it now.');
+  if (shown && luck !== t.drawn) say('Look again: this is what comes with it now.');
   let preimage = null;
   if (answer.consent) {
     // The wallet signs only the consent the module builds for this address and name.
@@ -1472,20 +1491,19 @@ function tokenLines(s) {
   if (t.refused === 'over') return [[app.campaign.end.toUpperCase(), true]];
   if (t.refused) return [[`THE SERVER REFUSED: ${t.refused}`, true]];
   if (!a) return [[state.wallet ? 'CHECKING WHAT IS LEFT…' : 'CONNECT TO CHECK WHAT IS LEFT', false], ...nameLine(t)];
-  if (!a.token) return [[a.left === 0 ? 'NO NFT: ALL ARE OUT' : `NO NFT: ${t.claim.word}’S IS TAKEN`, true]];
   const lines = [[`NFT INCLUDED · ${a.left} OF ${c.supply} LEFT`, false]];
   if (t.noName) lines.push(['NO NAME: NOT SIGNED', true]);
   else if (a.named) lines.push([`NAME ${a.name}${a.consent ? ' · YOUR WALLET SIGNS IT' : ''}`, false]);
-  else lines.push(t.claim.nameable ? [`NO NAME: ${a.name} IS TAKEN`, true] : [`NO NAME: ${a.name} CANNOT BE A NAME`, true]);
+  else lines.push([`NO NAME: ${a.name} CANNOT BE A NAME`, true]);
   return lines;
 }
 
-/** The card's name before the server's claim: what the registry said of it, nothing while it has not. */
+/** The card's word before the server's claim: what the chain said of it, nothing while it has not. */
 function nameLine(t) {
-  const { name, nameable } = t.claim;
+  const { word, name, nameable } = t.claim;
+  if (t.taken) return [[`${word} IS TAKEN`, true]];
   if (!nameable) return [[`NO NAME: ${name} CANNOT BE A NAME`, true]];
-  if (t.nameTaken === true) return [[`NO NAME: ${name} IS TAKEN`, true]];
-  if (t.nameTaken === false) return [[`NAME ${name}`, false]];
+  if (t.taken === false) return [[`NAME ${name}`, false]];
   return [];
 }
 
@@ -1950,7 +1968,7 @@ async function boot() {
     loaded({ campaign: gaudy.landing() });
     if (app.campaign) {
       app.server = createCampaign({ gaudy, server: app.campaign.server });
-      app.registry = createRegistry({ gaudy, rpc: app.rpc, cache });
+      app.taken = createTaken({ gaudy, rpc: app.rpc, cache });
       state.deployer = app.campaign.nft;
     }
     // Before the grinders: a browser that cannot grind still gives its salts back.

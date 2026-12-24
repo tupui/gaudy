@@ -25,14 +25,17 @@ address on the network shows TAKEN, and nothing is signed. The worker then
 builds the transaction, and BUY NOW hands it to the wallet at once. An offer
 older than two minutes is made again first, on a press of its own.
 
-While a campaign runs, the consent also asks its server what comes with the
-address. An account whose word is free as a name gets one more press before
-BUY NOW, SIGN THE NAME, since the wallet signs that apart from the payment. A
-wallet that will not sign it buys the address and its NFT without the name.
-The server refuses a page that sells for another NFT contract than its own, as
-a tab left open over a new release does: the card shows OLD PAGE, and nothing
-is signed. A campaign's `C` address deploys only from the contract it was
-ground for.
+While a campaign runs, a word sells once, with its NFT and its name. When
+either is taken, a hunt for the word stops before it grinds, and a card of it
+shows TAKEN. The consent asks the campaign's server for both again, and
+nothing is signed if the word went in between. An account whose word can be a
+name gets one more press before BUY NOW, SIGN THE NAME, since the wallet signs
+that apart from the payment. A wallet that will not sign it buys the address
+and its NFT without the name.
+
+A campaign's `C` address deploys only from the NFT contract it was ground for.
+The server therefore refuses a page built for another contract: the card shows
+OLD PAGE, and nothing is signed.
 
 ## The transactions
 

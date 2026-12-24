@@ -38,8 +38,9 @@ git diff --stat 1737489 HEAD -- . ':!*.webp' ':!*test_snapshots*'
   address and one per word. Transfers and approvals refuse, so the token goes
   where the address goes.
 - **A name in the Stellar Registry.** The same call registers the word:
-  `copium` resolves to `GCOPIUM…`. The address has to consent. For a `G`
-  account the buyer's wallet signs that consent before the account exists.
+  `copium` resolves to `GCOPIUM…`, an account, and a `C` address is named among
+  the registry's contracts. An account has to consent, so the buyer's wallet
+  signs that before the account exists.
 - **A contract at each `C` address.** The NFT contract is the deployer the
   browser grinds salts for. Once the sale is paid, it deploys
   `contracts/placeholder` there, which only the payer can upgrade to their own
@@ -90,7 +91,7 @@ stellar contract invoke --network mainnet --source-account $SOURCE --send no \
 
 The contract on both networks is built from this source, byte for byte. With
 Rust 1.95 and Stellar CLI 30.0.1, the two hashes below are the same,
-`e03df5d68ee3765a76dfc99bd9269c4906d068b47d9942dc9361fbb4b00b0e55`:
+`cd2e1fcf77e94234f581ac36c7bb48387d492522f66250b1ec7ee55667d9b026`:
 
 ```bash
 make contracts
@@ -104,11 +105,10 @@ shasum -a 256 onchain.wasm contracts/target/wasm32v1-none/release/gaudy_nft.wasm
 - **Not built:** the closing screen once the 1,000 are gone (a card then says
   the campaign is over), and the page's lists of bought addresses reading the
   token from the chain.
-- **Names can be squatted.** They go to the registry's open `unverified` part.
-  When a word's name is taken, the NFT comes without it, and the card says so
-  before the sale.
-- **One NFT per word.** When a word's NFT is taken, the address still sells,
-  without one.
+- **A word sells once** during the campaign, with its NFT and its name. When
+  either is taken, the page does not hunt the word and its card does not sell.
+- **Names can be squatted.** They go to the registry's open `unverified` part,
+  where anyone can register a word first and so keep it from selling here.
 - **Our keys.** Only our server's operator key mints. The NFT contract's admin
   can pause it, change its operators and upgrade its code, so the art's hash,
   frozen at the first mint, is frozen short of an upgrade.
@@ -255,9 +255,9 @@ make smoke
 - `campaign-smoke` buys a `G` and a `C` address through the page's own sale
   code and the deployed server: the token, its name, its pinned picture, and
   the payments that buy nothing.
-- `nft-smoke` deploys a fresh NFT contract with a supply of 7 against the real
-  registry: a taken word, a squatted name, a late consent, no transfers, the
-  supply's end.
+- `nft-smoke` deploys a fresh NFT contract with a supply of 8 against the real
+  registry: a taken word, a squatted name, a late consent, no transfers, an
+  upgrade to new art between two sales, the supply's end.
 - `smoke` buys plain addresses, without the campaign.
 
 `make test` runs the tests of the workspace, the contracts and the sale's

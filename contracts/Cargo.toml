@@ -3,7 +3,7 @@
 # workspace tunes its profiles for the grinding kernels.
 [workspace]
 resolver = "3"
-members = ["nft", "placeholder"]
+members = ["migrate", "nft", "placeholder"]
 
 [workspace.package]
 edition = "2024"
