@@ -343,10 +343,6 @@ EYES = {
     'old-timer': old_timer,
     'frostbit': frostbit,
 }
-# how often each turns up; frostbit is the rare one. No eye is cut flat
-# across by its lid (PLAN.md's IP note on BAYC's half-lidded eye).
-EYE_WEIGHTS = {'side-eye': 16, 'one-brow': 15, 'scowl': 14, 'snow-glare': 14, 'wide-awake': 13,
-               'old-timer': 12, 'wink': 10, 'frostbit': 6}
 
 
 # ---------------------------------------------------------------- horns
@@ -682,7 +678,6 @@ HORNS = {
     'trail-blaze': trail_blaze,
     'gilded': gilded,
 }
-HORN_WEIGHTS = {'tally': 20, 'brass-rings': 18, 'trail-blaze': 17, 'cowbell': 15, 'sling': 13, 'prayer-flags': 10, 'gilded': 7}
 
 
 def eyes(c, name, level=0):

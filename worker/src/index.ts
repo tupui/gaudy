@@ -1,7 +1,9 @@
 // The campaign's server: what the page asks before and after a sale.
 // - POST /session {nonce}: the session's seed, its luck for every card.
-// - POST /claim {nonce, address, buyer, hunt?}: what the address's token
+// - POST /claim {nonce, nft, address, buyer, hunt?}: what the address's token
 //   would be, whether it is still there and its name free; kept until paid.
+//   `nft`: the contract the page sells for. A C address deploys from that one
+//   alone, so a tab older than a new contract is refused before it pays.
 //   For a G address whose name is free, `consent`: what the wallet signs.
 // - POST /paid {nonce, address, hash, salt?, consent?, hunt?}: the sale
 //   landed; the server checks its payment on chain and delivers.
@@ -101,6 +103,7 @@ app.post("/claim", async (c) => {
   const [nonce, address, buyer] = [text(b.nonce), text(b.address), text(b.buyer)];
   if (!HEX32.test(nonce) || !StrKey.isValidEd25519PublicKey(buyer)) return refuse(c, 400, "input");
   if (!StrKey.isValidEd25519PublicKey(address) && !StrKey.isValidContract(address)) return refuse(c, 400, "input");
+  if (b.nft !== net.nft) return refuse(c, 409, "release", "the page sells for another NFT contract");
   const session = await desk(c).session(nonce, Date.now());
   if (!session) return refuse(c, 409, "session", "the session is unknown or over");
   let claimed;
@@ -119,7 +122,8 @@ app.post("/claim", async (c) => {
       read(net, net.nft, "max"),
       read(net, net.nft, "token_of_word", [xdr.ScVal.scvString(claimed.word)]),
       read(net, net.nft, "manifest"),
-      read(net, net.registry, "fetch_account_id", [xdr.ScVal.scvString(claimed.name)]).catch((error) => {
+      // The registry names accounts and contracts apart.
+      read(net, net.registry, address.startsWith("C") ? "fetch_contract_id" : "fetch_account_id", [xdr.ScVal.scvString(claimed.name)]).catch((error) => {
         if (error instanceof Refused) return null;
         throw error;
       }),

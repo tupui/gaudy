@@ -57,9 +57,9 @@ The kernels only ask a cheap question for each candidate: can a word that the
 feed would show start, or end, here? For a start, two bitmaps of 2^20 bits are
 indexed by the first four characters at positions 1 and 2. A third one holds
 the first five or six, hashed. All of it is read from the first 32 bits of the
-payload, and about one key in 15,000 passes (one in 150 the first two). For the end of a contract, the last
+payload, and about one key in 9,000 passes (one in 120 the first two). For the end of a contract, the last
 14 bits of the payload come first, since they need no checksum. About one id in
-eight passes them, and only those get their checksum and the bitmap of their
+nine passes them, and only those get their checksum and the bitmap of their
 last four characters. A word too short for its tier to show is left out of the
 bitmaps. It still counts in the price of a find. The full search runs on the
 few candidates that pass. An address showing a denied word is never
@@ -106,26 +106,35 @@ sell a wrong key.
 
 Each visitor's browser grinds its own feed. The workers report what they find
 every 250 ms, and the page keeps one find per window of `window_ms` (1 second):
-the one with the highest tier, then the highest price, whose words did not
-show in the last `cooldown_secs` (60 seconds). A word shows on one row at a
-time. Finds the page drops are forgotten by their worker, secrets included.
+the first whose words did not show in the last `cooldown_secs` (60 seconds). A
+word shows on one row at a time. Finds the page drops are forgotten by their
+worker, secrets included, and at once, since a worker holds only so many, a
+hunt's included.
 
 A find is reported when one of its words has at least as many letters as its
-tier's bar in `[feed]`: 5 for legendary words, 6 for cool ones, 7 for plain
-ones. `gaudy rates` gives what each bar lets through. The window keeps its
-best find as they come and drops the others at once, since a worker holds only
-so many, a hunt's included.
+tier's bar in `[feed]`, 6 for all three. `gaudy rates` gives what each bar lets
+through. The feed thus shows words as often as the grind finds them. On any
+machine, some 93 rows in 100 are plain words, 6 cool and fewer than one
+legendary; 3 or 4 are 7 letters long, and one in 800 is 8 or more. A window that
+kept its best find of the hundreds it sees would show nothing but the rare
+ones. Only the splash, which shows one find, takes its window's best: the
+highest tier, then the highest price.
 
 A contract address depends on the deployer. Hence contract mode grinds only
-once the buyer gives a deployer, for that deployer and network alone.
+once the buyer gives a deployer, for that deployer and network alone. While a
+campaign runs, the deployer is its NFT contract, and nobody types one.
 
 ## Hunts
 
 A buyer types a word, with `?` for any character. The module quotes every
 placement of it, with its bits, its price and its expected time, without
 grinding anything. Picking a placement sends the pattern to every worker,
-where it joins what the running grinder looks for. A word holding a denied one
-is refused. A placement whose letters in front would spell one is left out, or
+where it joins what the running grinder looks for. Every word gets the same
+placements at the same prices on both kinds: at the top, behind one of A–D when
+it doesn't start with one (`GAMOON…`), at character 2, and at the end. One that
+starts as the kind's addresses do, as `CAMO` on a `C`, gets one more, as the
+address's own first letters. A word holding a denied one is
+refused. A placement whose letters in front would spell one is left out, or
 goes behind the next of A–D that doesn't: `QUANTUM` is offered as `GBQUANTUM…`,
 since `GAQUANTUM` shows `AQUA`.
 

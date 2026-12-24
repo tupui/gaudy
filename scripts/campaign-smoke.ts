@@ -158,7 +158,7 @@ function hunted(engine: gaudy.Engine, kind: 'G' | 'C') {
 async function claimed(engine: gaudy.Engine, kind: 'G' | 'C', session: string) {
   for (;;) {
     const { find, hunt } = hunted(engine, kind);
-    const answer = await ask('POST', '/claim', { nonce: session, address: find.address, buyer: wallet.publicKey(), hunt });
+    const answer = await ask('POST', '/claim', { nonce: session, nft: campaign.nft, address: find.address, buyer: wallet.publicKey(), hunt });
     if (answer.status !== 200) throw new Error(`claim refused: ${JSON.stringify(answer)}`);
     if (answer.token && answer.named) return { find, hunt, answer };
     engine.forget(find.handle);
@@ -211,7 +211,9 @@ async function holds(address: string, kind: 'G' | 'C', claim: any, session: stri
     Bun.deepEquals(drawn, claim.draw)
   );
 }
-const nameOf = (name: string) => read(campaign.registry, 'fetch_account_id', [str(name)]).catch(() => null);
+/** Who holds `name` in the registry, which names accounts and contracts apart. */
+const nameOf = (kind: 'G' | 'C', name: string) =>
+  read(campaign.registry, kind === 'G' ? 'fetch_account_id' : 'fetch_contract_id', [str(name)]).catch(() => null);
 
 // A session's luck.
 const session = nonce();
@@ -230,11 +232,11 @@ check(
 );
 // Every address its own NFT, the same address the same one: other finds of
 // the session draw otherwise (one of several, as two may draw alike).
-const reclaimed = await ask('POST', '/claim', { nonce: session, address: g.find.address, buyer: wallet.publicKey(), hunt: g.hunt });
+const reclaimed = await ask('POST', '/claim', { nonce: session, nft: campaign.nft, address: g.find.address, buyer: wallet.publicKey(), hunt: g.hunt });
 const others: { address: string; hunt: object; draw: any }[] = [];
 for (let k = 0; k < 4; k++) {
   const { find, hunt } = hunted(accounts, 'G');
-  others.push({ address: find.address, hunt, draw: (await ask('POST', '/claim', { nonce: session, address: find.address, buyer: wallet.publicKey(), hunt })).draw });
+  others.push({ address: find.address, hunt, draw: (await ask('POST', '/claim', { nonce: session, nft: campaign.nft, address: find.address, buyer: wallet.publicKey(), hunt })).draw });
   accounts.forget(find.handle);
 }
 check(Bun.deepEquals(reclaimed.draw, g.answer.draw), 'the same address claimed again shows the same NFT');
@@ -251,14 +253,17 @@ check(gPaid.status === 200 && gPaid.consent, `the server takes the payment and t
 const gSale = await delivered(g.find.address);
 check(gSale.state === 'done' && gSale.token !== null && gSale.named, `token ${gSale.token} delivered, named ${g.answer.name}`);
 check(await holds(g.find.address, 'G', g.answer, session, seed), 'the account holds exactly the token the claim drew');
-check((await nameOf(g.answer.name)) === g.find.address, `${g.answer.name} points at it in ${campaign.registryName}/`);
-const after = await ask('POST', '/claim', { nonce: session, address: others[0]!.address, buyer: wallet.publicKey(), hunt: others[0]!.hunt });
+check((await nameOf('G', g.answer.name)) === g.find.address, `${g.answer.name} points at it in ${campaign.registryName}/`);
+const after = await ask('POST', '/claim', { nonce: session, nft: campaign.nft, address: others[0]!.address, buyer: wallet.publicKey(), hunt: others[0]!.hunt });
 check(after.status === 200 && Bun.deepEquals(after.draw, others[0]!.draw), 'after the sale, the session goes on: an address seen before shows the same NFT');
 check((await ask('POST', '/paid', { nonce: session, address: g.find.address, hash: gBought.hash, consent: gConsent })).status === 200, 'the same payment again delivers nothing more');
 // The chain shows what the token stores of its session: it opens nothing.
 const stored = hex((await read(campaign.nft, 'token', [u32(gSale.token)])).nonce);
-const replay = await ask('POST', '/claim', { nonce: stored, address: others[0]!.address, buyer: wallet.publicKey(), hunt: others[0]!.hunt });
+const replay = await ask('POST', '/claim', { nonce: stored, nft: campaign.nft, address: others[0]!.address, buyer: wallet.publicKey(), hunt: others[0]!.hunt });
 check(replay.error === 'session', `the session id a token stores opens no session ${JSON.stringify(replay)}`);
+// A C address deploys from the contract its page knew: after a new one, a tab still open must not sell.
+const stale = await ask('POST', '/claim', { nonce: session, nft: campaign.registry, address: others[0]!.address, buyer: wallet.publicKey(), hunt: others[0]!.hunt });
+check(stale.error === 'release', `a page of another NFT contract is refused before it pays ${JSON.stringify(stale)}`);
 // What the token's URI leads to: its metadata on IPFS, whose picture is pinned too.
 const gToken = await read(campaign.nft, 'token', [u32(gSale.token)]);
 const gUri = await read(campaign.nft, 'token_uri', [u32(gSale.token)]);
@@ -285,7 +290,7 @@ check(cSale.state === 'done' && cSale.token !== null && cSale.named, `token ${cS
 const admin = await read(c.find.address, 'admin').catch(() => null);
 check(admin && Address.fromString(admin).toString() === wallet.publicKey(), 'the placeholder stands at the address, the payer its admin');
 check(await holds(c.find.address, 'C', c.answer, cSession, cSeed), 'it holds exactly the token the claim drew');
-check((await nameOf(c.answer.name)) === c.find.address, `${c.answer.name} points at it`);
+check((await nameOf('C', c.answer.name)) === c.find.address, `${c.answer.name} points at it`);
 
 // A C sale the server has no claim of: a claim pruned, lost, or of another session.
 const lost = hunted(contracts, 'C');

@@ -41,7 +41,7 @@ const el = {
   hunting: $('hunting'), huntingWhat: $('hunting-what'), huntingBar: $('hunting-bar'), huntingEta: $('hunting-eta'), huntStop: $('hunt-stop'),
   found: $('found'), foundAddr: $('found-addr'), foundPrice: $('found-price'), foundEur: $('found-eur'),
   pager: $('pager'), foundPrev: $('found-prev'), foundCount: $('found-count'), foundNext: $('found-next'), foundNewest: $('found-newest'),
-  foundFunding: $('found-funding'), foundGrab: $('found-grab'), foundX: $('found-x'), foundArt: $('found-art'),
+  foundFunding: $('found-funding'), foundGrab: $('found-grab'), foundX: $('found-x'), foundArt: $('found-art'), foundRare: $('found-rare'),
   frozen: $('frozen'), missed: $('missed'), missedN: $('missed-n'),
   feedDown: $('feed-down'), feed: $('feed'),
   empty: $('feed-empty'), emptyBig: $('empty-big'),
@@ -93,7 +93,7 @@ const state = {
   /** When each word last went on a row, for its cool-down. */
   shownAt: new Map(),
   /** This window's best feed find so far: it goes on a row when the window closes. */
-  best: null,
+  next: null,
   wallet: null,
   kit: null,
   kps: 0,
@@ -279,8 +279,8 @@ function place(hit) {
       rest();
       // Finds already waiting for their turn stay unseen too.
       for (const waiting of state.queue.splice(0)) drop(waiting);
-      drop(state.best);
-      state.best = null;
+      drop(state.next);
+      state.next = null;
     }
   }
   while (el.feed.children.length > MAX_ROWS) {
@@ -348,7 +348,7 @@ function onSlice(slice) {
 const TIERS = { plain: 0, cool: 1, legendary: 2 };
 const tierOf = (hit) => Math.max(0, ...hit.words.map((w) => TIERS[w.tier] ?? 0));
 
-/** Highest tier first, then price: by price alone, long plain words from the top would fill the feed. */
+/** Highest tier first, then price: by price alone, long plain words from the top would come first. */
 function better(a, b) {
   const rank = (hit) => [tierOf(hit), hit.price, hit.bits];
   const [x, y] = [rank(a), rank(b)];
@@ -357,9 +357,11 @@ function better(a, b) {
 }
 
 /**
- * A feed find: the window keeps its best one whose words are not cooling
- * down. The others go at once, not when the window closes: an engine holds
- * only so many finds, a hunt's included.
+ * A feed find: the window keeps its first one whose words are not cooling
+ * down, so a legendary word or a Molten one is as rare on the rows as in the
+ * grind. The splash, which shows one find, gets the best of its window. The
+ * others go at once, not when the window closes: an engine holds only so many
+ * finds, a hunt's included.
  */
 function onFeed(hit) {
   // Resting on the splash's find: one still in flight from a worker stays unseen.
@@ -367,16 +369,16 @@ function onFeed(hit) {
   const now = performance.now();
   const cooldown = app.site.feed.cooldownSecs * 1000;
   const cooling = wordsOf(hit).some((w) => now - (state.shownAt.get(w) ?? -Infinity) < cooldown);
-  if (cooling || (state.best && !better(hit, state.best))) return drop(hit);
-  drop(state.best);
-  state.best = hit;
+  if (cooling || (state.next && !(splash.up && better(hit, state.next)))) return drop(hit);
+  drop(state.next);
+  state.next = hit;
 }
 
-/** The end of a feed window: its best find goes on a row. */
+/** The end of a feed window: its find goes on a row. */
 function closeWindow() {
-  const hit = state.best;
+  const hit = state.next;
   if (!hit) return;
-  state.best = null;
+  state.next = null;
   for (const w of wordsOf(hit)) state.shownAt.set(w, performance.now());
   onHit(hit);
 }
@@ -417,10 +419,10 @@ function tickRate() {
 }
 
 function clearFeed() {
-  const hits = [...state.queue, ...state.held, state.best, ...state.hits.values()];
+  const hits = [...state.queue, ...state.held, state.next, ...state.hits.values()];
   state.queue = [];
   state.held = [];
-  state.best = null;
+  state.next = null;
   state.missed = 0;
   state.hits.clear();
   state.words.clear();
@@ -651,7 +653,7 @@ function paintChips() {
     meta.append(eta(secs));
     meta.append(node('b', null, xlm(p.price)), 'XLM', eurTag(p.price));
     chip.append(meta);
-    const where = p.prefix ? (p.from === 1 ? 'from the top' : 'after the first two characters') : 'at the end';
+    const where = p.prefix ? ['as its first letters', 'from the top', 'after the first two characters'][p.from] : 'at the end';
     const eur = euro(p.price);
     chip.setAttribute('aria-label', `Hunt ${p.prefix || p.suffix}, ${where}, about ${eta(secs)}, ${xlm(p.price)} XLM${eur ? `, about ${eur}` : ''}`);
     chip.addEventListener('click', () => startHunt(p));
@@ -798,10 +800,15 @@ function paintFoundMember(hit) {
   el.foundArt.getContext('2d').clearRect(0, 0, el.foundArt.width, el.foundArt.height);
   el.foundArt.removeAttribute('aria-label');
   delete el.foundArt.dataset.address;
+  el.foundRare.hidden = true;
   memberOf(hit).then((m) => {
     if (el.foundAddr.dataset.address !== hit.address) return;
     const crew = app.campaign.crews.find((k) => k.kind === hit.kind);
     el.foundArt.setAttribute('aria-label', `With it: ${crew.name}, ${app.campaign.levels[m.claim.level]}, wearing ${m.claim.word}`);
+    // The rarest piece it drew, for whoever looks through the finds.
+    const [rarest] = luck(m.drawn);
+    el.foundRare.hidden = !rarest?.odds;
+    if (rarest?.odds) el.foundRare.replaceChildren(node('b', null, oneIn(rarest.odds)), ` ${rarest.text}`);
     return paintMember(el.foundArt, hit, m).then(() => {
       // the address whose member the canvas now shows
       if (el.foundAddr.dataset.address === hit.address) el.foundArt.dataset.address = hit.address;
@@ -1146,6 +1153,7 @@ const LOSSES = {
   gone: ['GONE', 'This find was dropped. Pick another.', null],
   mismatch: ['GONE', 'This find was dropped. Pick another.', null],
   price: ['NEW PRICE', 'The price changed. Open it again.', null],
+  release: ['OLD PAGE', 'This page is older than the campaign it sells for. Reload it. Nothing moved.', null],
   offline: ['NO SIGNAL', 'The network did not answer. Nothing moved.', 'TRY AGAIN'],
   unknown: ['NO SIGNAL', 'No answer from the network yet. Your wallet shows whether it went through.', null],
   pending: ['NO SIGNAL', 'No answer from the network yet. The salt shows once the payment lands.', 'TRY AGAIN'],
@@ -1260,7 +1268,7 @@ function openToken(s) {
   // Whether its name is free, from the registry itself, before any wallet:
   // the server checks it again at the claim.
   if (t.claim.nameable) {
-    app.registry(t.claim.name).then((taken) => {
+    app.registry(s.hit.kind, t.claim.name).then((taken) => {
       t.nameTaken = taken;
       paintNft(s);
     }).catch(() => {
@@ -1283,6 +1291,7 @@ function openToken(s) {
 async function checkToken(s, again = true) {
   const t = s.token;
   if (!t?.claim || !state.wallet) return null;
+  paintNft(s);
   try {
     const answer = await app.server.claim({ address: s.hit.address, buyer: state.wallet, hunt: s.hit.typed });
     Object.assign(t, { answer, down: false, refused: null });
@@ -1325,7 +1334,7 @@ async function claimToken(s) {
     answer = await checkToken(s);
   } catch (error) {
     if (state.stage !== s) return false;
-    if (error.code === 'taken') lose('taken');
+    if (error.code === 'taken' || error.code === 'release') lose(error.code);
     else if (error.code === 'over') lose('error', app.campaign.end);
     else if (t.down) lose('server');
     else lose('error', `The campaign's server refused: ${error.code}.`);
@@ -1480,14 +1489,21 @@ function nameLine(t) {
   return [];
 }
 
-/** A draw's traits as the card lists them: what luck drew, not the slots that only show another trait (the back, after the skin). */
+/**
+ * A draw's traits as the card lists them: what luck drew, not the slots that
+ * only show another trait (the back, after the skin). The rare pieces, which
+ * take work or a word, come first, each with its odds.
+ */
 function luck(drawn) {
-  const follows = new Set(drawn.follows ?? []);
+  const odds = ([slot]) => drawn.rare[slot] ?? 0;
   return drawn.traits
-    .filter(([k, v]) => v !== 'none' && !follows.has(k))
-    .map(([k, v]) => `${k} ${v}`)
-    .join(', ');
+    .filter(([slot, piece]) => piece !== 'none' && !drawn.follows.includes(slot))
+    .sort((a, b) => odds(b) - odds(a))
+    .map((trait) => ({ text: trait.join(' '), odds: odds(trait) }));
 }
+
+/** A rare piece's odds, among the draws of its level and its word's tier. */
+const oneIn = (odds) => `1 in ${odds}`;
 
 function paintNft(s) {
   const t = s?.token;
@@ -1504,8 +1520,11 @@ function paintNft(s) {
   el.member.classList.toggle('is-none', !!t.answer && !t.answer.token);
   el.nftLevel.textContent = level;
   el.nftWhat.textContent = `${crew.name}, wearing ${t.claim.word}`;
-  const traits = t.drawn ? luck(t.drawn) : '';
-  el.nftTraits.textContent = traits;
+  const drawn = t.drawn ? luck(t.drawn) : [];
+  el.nftTraits.replaceChildren(
+    ...drawn.flatMap(({ text, odds }, i) => [i ? ', ' : '', odds ? node('b', null, `${text} (${oneIn(odds)})`) : text]),
+  );
+  const traits = el.nftTraits.textContent;
   el.nftArt.setAttribute('aria-label', `${crew.name}, ${level}, its patch reads ${t.claim.word}${traits ? `: ${traits}` : ''}`);
   if (t.drawn && t.painted !== t.drawn) {
     t.painted = t.drawn;

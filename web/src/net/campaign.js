@@ -29,7 +29,7 @@ function keep(key, s) {
 /** How long a request may take before the server counts as down. */
 const TIMEOUT_MS = 15_000;
 
-/** An answer the server gave, with its code: `sessions`, `session`, `taken`, `art`, `price`… */
+/** An answer the server gave, with its code: `sessions`, `session`, `taken`, `release`, `price`… */
 export class ServerSaid extends Error {
   constructor(status, code) {
     super(code);
@@ -41,6 +41,7 @@ export class ServerSaid extends Error {
 
 export function createCampaign({ gaudy, server }) {
   const { network } = gaudy.site();
+  const { nft } = gaudy.campaign();
   const key = `gaudy-campaign-session-${network}`;
   let session = kept(key) ? Promise.resolve(kept(key)) : null;
 
@@ -81,7 +82,7 @@ export function createCampaign({ gaudy, server }) {
     /** What the server would deliver for `address` to `buyer`, kept until paid. */
     async claim({ address, buyer, hunt }) {
       const { nonce } = await luck();
-      return ask('POST', '/claim', { nonce, address, buyer, hunt });
+      return ask('POST', '/claim', { nonce, nft, address, buyer, hunt });
     },
 
     /**

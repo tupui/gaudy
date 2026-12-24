@@ -208,19 +208,19 @@ not put to the three critics a fourth time.
 
 ## The crew
 
-Slots, in drawing order (`angler.py` `SLOT_NO`), and their options; grails gated in
-`anglerfish.toml` by level (L2, Dripping on) or tier (T1 cool, T2 legendary):
+Slots, in drawing order (`angler.py` `SLOT_NO`), and their options; the rare ones gated in
+`anglerfish.toml` by level (L3 Soaked on, L4 Molten) or tier (T1 cool, T2 legendary):
 
-- `03-murk` (behind the fish): bubbles, marine-snow, plankton, fish-school, bloom (L2), sonar (T1), or none.
+- `03-murk` (behind the fish): bubbles, marine-snow, plankton, fish-school, bloom (L3), sonar (L3 and T1), or none.
 - `05-gear`: scuba-tank, net, harpoon, anchor, kraken-arm (T2), or none.
 - `10-back`, `60-head`: the skin (plum, teal, rust, ghost, midnight), each with its own crest, pattern and Molten green.
-- `20-outfit`: oilskin, wetsuit, bib-overalls, salt-hoodie, barnacle-denim, glow-mesh (L2), mark-v (T2). The patch sits on it at [300, 946].
+- `20-outfit`: oilskin, wetsuit, bib-overalls, salt-hoodie, barnacle-denim, glow-mesh (L3), mark-v (T2). The patch sits on it at [300, 946].
 - `30-splat`: the acid's splashes from Splashed on: spray, flick, spatter, sinker.
-- `61-mouth`: fangs, snaggle, clamped, gulp, catch, knocked-out, throat-glow (L2), tackle-snag (T2).
-- `62-eyes`: stare, side-eye, slit, milky, odd-eyes, wince, photophore (L2), barreleye (T2).
-- `64-marks`: barnacles, hooked, bite, stitches, tangle, lamprey, coral-growth (L2), pearl-crust (T2), or none.
-- `66-lure`: bulb, lantern, crankbait, starfish, light-bulb, skull-lamp, disco-ball (L2), black-pearl (T2).
-- `70-headwear`: diving-mask, crab, hermit-shell, octopus, welder-mask, sea-urchin, lighthouse (L2), glass-dome (T2), or none.
+- `61-mouth`: fangs, snaggle, clamped, gulp, catch, knocked-out, throat-glow (L3), tackle-snag (T2).
+- `62-eyes`: stare, side-eye, slit, milky, odd-eyes, wince, photophore (L3), barreleye (T2).
+- `64-marks`: barnacles, hooked, bite, stitches, tangle, lamprey, coral-growth (L3), pearl-crust (T2), or none.
+- `66-lure`: bulb, lantern, crankbait, starfish, light-bulb, skull-lamp, disco-ball (L4), black-pearl (T2).
+- `70-headwear`: diving-mask, crab, hermit-shell, octopus, welder-mask, sea-urchin, lighthouse (L4), glass-dome (T2), or none.
 
 The acid, cumulative (`feeder_rig._acid` and each slot's own @level files):
 

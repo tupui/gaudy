@@ -56,6 +56,8 @@ export interface Draw {
   level: number;
   background: string;
   traits: [string, string][];
+  /** The slots whose piece takes work or a word, and the draws it takes on average. */
+  rare: Record<string, number>;
   /** The slots shown through another trait. */
   follows: string[];
   /** Paths in the campaign folder, bottom first; null is the word's patch. */

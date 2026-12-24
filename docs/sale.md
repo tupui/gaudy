@@ -29,6 +29,10 @@ While a campaign runs, the consent also asks its server what comes with the
 address. An account whose word is free as a name gets one more press before
 BUY NOW, SIGN THE NAME, since the wallet signs that apart from the payment. A
 wallet that will not sign it buys the address and its NFT without the name.
+The server refuses a page that sells for another NFT contract than its own, as
+a tab left open over a new release does: the card shows OLD PAGE, and nothing
+is signed. A campaign's `C` address deploys only from the contract it was
+ground for.
 
 ## The transactions
 

@@ -117,6 +117,10 @@ pub struct Draw {
     /// `(trait or slot, value)`, the hidden traits first, then the slots
     /// drawn at this level, in order; a slot that drew nothing says [`NONE`].
     pub traits: Vec<(&'static str, &'static str)>,
+    /// The slots that drew a piece only some tokens can, for their level or
+    /// their word's tier, and how many draws of such a token it takes on
+    /// average.
+    pub rare: Vec<(&'static str, u32)>,
     pub layers: Vec<Layer>,
 }
 
@@ -180,9 +184,14 @@ fn roll(seed: &[u8; 32], name: &str) -> u64 {
     u64::from_be_bytes(digest[..8].try_into().expect("8 bytes"))
 }
 
+/// The weights of `options` and of drawing nothing, together.
+fn total<'a>(options: impl Iterator<Item = &'a Opt>, none: u32) -> u64 {
+    options.map(|o| u64::from(o.weight)).sum::<u64>() + u64::from(none)
+}
+
 /// One of `options` by weight, or `None` by `none`'s weight.
 fn pick<'a>(options: impl Iterator<Item = &'a Opt> + Clone, none: u32, roll: u64) -> Option<&'a Opt> {
-    let total: u64 = options.clone().map(|o| u64::from(o.weight)).sum::<u64>() + u64::from(none);
+    let total = total(options.clone(), none);
     if total == 0 {
         return None;
     }
@@ -218,6 +227,7 @@ impl Crew {
             };
             traits.push((t.name, value));
         }
+        let mut rare = Vec::new();
         let mut layers = Vec::new();
         let (_, patch_after) = self.patch;
         let mut patched = false;
@@ -242,7 +252,12 @@ impl Crew {
                         .options
                         .iter()
                         .filter(|o| o.weight > 0 && o.level <= level && o.tier <= tier);
-                    pick(drawable, slot.none, roll(seed, slot.name))
+                    let option = pick(drawable.clone(), slot.none, roll(seed, slot.name));
+                    if let Some(o) = option.filter(|o| o.level > 0 || o.tier > 0) {
+                        let weight = u64::from(o.weight);
+                        rare.push((slot.name, ((total(drawable, slot.none) + weight / 2) / weight) as u32));
+                    }
+                    option
                 }
             };
             traits.push((slot.name, option.map_or(NONE, |o| o.name)));
@@ -256,6 +271,7 @@ impl Crew {
         Draw {
             background,
             traits,
+            rare,
             layers,
         }
     }

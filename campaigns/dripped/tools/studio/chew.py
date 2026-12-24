@@ -510,9 +510,6 @@ def barley(c, level):
 CHEWS = dict(edelweiss=edelweiss, gentian=gentian, alpenrose=alpenrose, arnica=arnica, pasqueflower=pasqueflower,
              pine=pine, barley=barley, straw=straw)
 
-# how often each turns up among the ibexes that chew something, out of 100
-WEIGHTS = dict(edelweiss=3, gentian=11, alpenrose=11, arnica=13, pasqueflower=9, pine=15, barley=17, straw=21)
-
 
 def chew(c, name, level=0):
     CHEWS[name](c, level)

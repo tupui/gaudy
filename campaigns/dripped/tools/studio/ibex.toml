@@ -5,6 +5,9 @@
 # from that level until a higher one. An option's weight is 1 unless
 # [slots.<slot>.weights] says otherwise, and [slots.<slot>.needs] can keep one
 # for a level or tier: needs.crown = { level = 3, tier = 2 }.
+#
+# What makes a piece rare is said in ../anglerfish/art.toml: a level's work, or
+# a legendary word, then luck.
 name = "Last Hut"
 
 # The word's patch: centre x, y and rotation in degrees on a 1000-wide canvas,
@@ -45,45 +48,56 @@ follows = "outfit"
 from_level = 1
 
 # What it holds in its mouth, gripped at the lips (drawn under the head).
-# The edelweiss is the rare one; some chew nothing.
+# The edelweiss comes with a legendary word; some chew nothing.
 [slots.chew]
-none = 20
+none = 200
 
 [slots.chew.weights]
-edelweiss = 3
-gentian = 11
-alpenrose = 11
-arnica = 13
-pasqueflower = 9
-pine = 15
-barley = 17
-straw = 21
+edelweiss = 6
+gentian = 110
+alpenrose = 110
+arnica = 130
+pasqueflower = 90
+pine = 150
+barley = 170
+straw = 210
+
+[slots.chew.needs]
+edelweiss = { tier = 2 }
 
 # The eyes, a trait of their own over any fur, lit by the acid from Soaked.
-# Frostbit, its lids iced over, is the rare one. No eye is cut flat across
-# by its lid (PLAN.md's IP note on BAYC's half-lidded eye).
+# Frostbit, its lids iced over, is earned from Soaked. No eye is cut flat
+# across by its lid (PLAN.md's IP note on BAYC's half-lidded eye).
 [slots.eyes.weights]
-side-eye = 16
-one-brow = 15
-scowl = 14
-snow-glare = 14
-wide-awake = 13
-old-timer = 12
-wink = 10
-frostbit = 6
+side-eye = 160
+one-brow = 150
+scowl = 140
+snow-glare = 140
+wide-awake = 130
+old-timer = 120
+wink = 100
+frostbit = 19
 
-# A decoration on the near horn; about two in five horns are bare.
+[slots.eyes.needs]
+frostbit = { level = 3 }
+
+# A decoration on the near horn; about two in five horns are bare. The prayer
+# flags are earned from Soaked, the gilded tip comes with a legendary word.
 [slots.horn]
-none = 66
+none = 660
 
 [slots.horn.weights]
-tally = 20
-brass-rings = 18
-trail-blaze = 17
-cowbell = 15
-sling = 13
-prayer-flags = 10
-gilded = 7
+tally = 200
+brass-rings = 180
+trail-blaze = 170
+cowbell = 150
+sling = 130
+prayer-flags = 30
+gilded = 8
+
+[slots.horn.needs]
+prayer-flags = { level = 3 }
+gilded = { tier = 2 }
 
 # What it carries up the mountain, over the right shoulder: about two in five.
 [slots.gear]
@@ -106,15 +120,27 @@ claw = 10
 split-lip = 10
 nosebleed = 9
 
-# Snow on the horn and the shoulders, or falling: about one in three.
+# Snow on the horn and the shoulders, or falling: about one in four. The
+# blizzard is earned from Soaked.
 [slots.snow]
-none = 60
+none = 600
 
 [slots.snow.weights]
-snowcap = 12
-flurry = 10
-blizzard = 5
+snowcap = 120
+flurry = 100
+blizzard = 17
 
-# Half the ibexes wear nothing on the head.
+[slots.snow.needs]
+blizzard = { level = 3 }
+
+# Three ibexes in five wear nothing on the head; the goggles come at Molten.
 [slots.headwear]
-none = 3
+none = 30
+
+[slots.headwear.weights]
+felt = 10
+headlamp = 10
+goggles = 6
+
+[slots.headwear.needs]
+goggles = { level = 4 }

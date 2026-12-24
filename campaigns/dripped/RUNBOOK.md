@@ -1,6 +1,6 @@
 # Running the campaign
 
-The campaign's contracts and server, from a fresh contract to the site that sells through it. Each step was run on testnet on 2026-12-18 with the commands below, `testnet` for `mainnet`. On mainnet, the keys and the contract were made on 2026-12-19 (`CCI6QVWUAHPMZRKXDZL35MGYYGFWJXTSPK3IZS3FMBYIUVU6SJUW4VMU`, 23 XLM); the first two sales, a `G` and a `C`, were delivered that day with their NFTs and names.
+The campaign's contracts and server, from a fresh contract to the site that sells through it. Each step was run on testnet on 2026-12-18 with the commands below, `testnet` for `mainnet`. On mainnet, the keys and the contract were made on 2026-12-19 (`CCI6QVWUAHPMZRKXDZL35MGYYGFWJXTSPK3IZS3FMBYIUVU6SJUW4VMU`, 23 XLM); the first two sales, a `G` and a `C`, were delivered that day with their NFTs and names. The contract that sells now, `CAYXUIQXUYKYJEMSZE452J33G626MYGYUYZ6JY3OAVBNPVIOWV5WUQTS`, replaced it on 2026-12-24 for the new odds and names (23 XLM too), as in "A new contract while the campaign runs".
 
 ## Before anything (the owner)
 
@@ -8,7 +8,7 @@ The campaign's contracts and server, from a fresh contract to the site that sell
 - **Filebase.** The bucket that pins the tokens' files, and its IPFS RPC token in the Keychain: item `gaudy`, account `production`, as base64 of `{"FILEBASE_TOKEN": "…"}`. Only `worker/dev.ts` and the command below read it, and hand it on without printing it. The pins must outlive the campaign: a paid plan, or a second pinning service.
 - **The keys**, made and funded as below.
 - **The registry.** Names for accounts are live on mainnet, and `campaign.toml` holds its `unverified` contract (`PLAN.md`, Names in the registry).
-- **The art is final.** A contract freezes the manifest at its first mint: art changed later needs a new contract.
+- **The art is final**, its odds and what a piece needs included: they are in the manifest, which a contract freezes at its first mint. A change after that needs a new contract (below).
 - **Legal.** The Terms and the Privacy notice for the campaign (`PLAN.md`, Documents), and the lawyer's answers.
 
 ## Keys
@@ -43,7 +43,7 @@ What they spend, from the uploads simulated on mainnet and testnet's fees at mai
    bun scripts/campaign-deploy.ts mainnet
    ```
 
-   It uploads the placeholder, deploys the NFT contract with the campaign's supply, registry, prefix and gateway, sets the manifest's hash, checks the prefix it keeps, and writes the contract's id into `[network.mainnet]`.
+   It uploads the placeholder, deploys the NFT contract with the campaign's supply, registry, prefix and gateway, sets the manifest's hash, checks the prefix it keeps, and writes the contract's id into `[network.mainnet]`. If it stops on a simulation's `MissingValue` right after an upload, the RPC node has not seen the upload yet: run it again, and it skips what is there.
 
 ## 2. The server
 
@@ -81,6 +81,16 @@ make probe      # every RPC, Horizon and Kraken endpoint the pages call
 ```
 
 Then commit, and `make deploy-pages`, then `make live`. A mainnet campaign also needs a buyer's story on mainnet itself, with a real wallet and a small sale, before it is announced: no automated story pays real XLM.
+
+## A new contract while the campaign runs
+
+New art, new odds or a change to the contracts is a new contract: steps 1 to 3 again, without the keys. The site, the server and the contract go together, since a `C` address is computed from the contract that deploys it.
+
+1. Wait until no sale is under way: every paid sale delivered. The server knows only the sales its pages told it of; the chain knows them all, so compare `gaudy ledger --network mainnet sync` with `GET /sale/<address>?network=mainnet` for each address it lists since the last check. A `C` paid for under the old contract cannot be deployed by the new one; its operator still can, by hand, with the salt.
+2. `bun scripts/campaign-deploy.ts mainnet`, some 28 XLM from `gaudy-admin-mainnet`, then `set_operators` on the new contract (step 2.3). Testnet needs its own new contract too, with `gaudy-operator-testnet` among its operators: the one server serves both networks with one art.
+3. `make worker-wasm`, `bunx wrangler deploy`, then at once `make deploy-pages`, in that order: the server refuses the claim of a page that sells for another contract (`OLD PAGE` on its card), so nobody pays until they have the new one.
+
+The tokens already minted stay on the old contract, with their names, and count for nothing in the new one: its 1,000 start again, and a word sold before can carry a token again.
 
 ## While it runs
 

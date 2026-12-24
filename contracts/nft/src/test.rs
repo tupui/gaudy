@@ -77,13 +77,7 @@ impl Setup<'_> {
             .with_address(self.nft.address.clone(), salt.clone())
             .deployed_address();
         let payer = Address::generate(&self.e);
-        self.nft.deploy(
-            &self.operator,
-            &salt,
-            &payer,
-            &String::from_str(&self.e, "X"),
-            &expected,
-        )
+        self.nft.deploy(&self.operator, &salt, &payer, &expected)
     }
 
     /// `len` characters of `to`'s strkey from character `at`: a word that
@@ -300,12 +294,11 @@ fn the_placeholder_lands_where_sold_and_only_its_payer_upgrades_it() {
             .with_address(s.nft.address.clone(), salt.clone())
             .deployed_address();
     let payer = Address::generate(&s.e);
-    let x = String::from_str(&s.e, "X");
     assert_eq!(
-        s.nft.try_deploy(&s.operator, &elsewhere, &payer, &x, &expected),
+        s.nft.try_deploy(&s.operator, &elsewhere, &payer, &expected),
         Err(Ok(refused(Error::WrongAddress)))
     );
-    let at = s.nft.deploy(&s.operator, &salt, &payer, &x, &expected);
+    let at = s.nft.deploy(&s.operator, &salt, &payer, &expected);
     assert_eq!(at, expected);
     let p = placeholder::Client::new(&s.e, &at);
     assert_eq!(p.admin(), payer);

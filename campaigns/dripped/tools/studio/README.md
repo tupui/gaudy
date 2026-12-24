@@ -47,14 +47,14 @@ hatching, freckled muzzle and wrapped collars. What changed:
   above the patch.
 - **New traits, each a slot of its own,** so every option fits every skin:
   - `62-eyes`: side-eye, one-brow, scowl, snow-glare, wide-awake, old-timer,
-    wink, and frostbit, rare. No eye is a round eye cut by a flat lid
+    wink, and frostbit, from Soaked. No eye is a round eye cut by a flat lid
     (`PLAN.md`'s IP note on BAYC's bored eye). Lids and brows are a
     translucent dark over any fur. From Soaked the near eye glows,
     at Molten both.
   - `65-horn`: tally, brass-rings, trail-blaze, cowbell, sling,
     prayer-flags, gilded; two horns in five are bare.
   - `55-chew`: straw, barley, pine, arnica, gentian, alpenrose,
-    pasqueflower, and the edelweiss, rare. Burnt at Molten.
+    pasqueflower, and the edelweiss, for a legendary word. Burnt at Molten.
   - `15-gear`: ice-axe, rope-coil, skis, over the right shoulder.
   - `63-scars`: stitched, plaster, brow-cut, claw, split-lip, nosebleed.
   - `66-snow`: snowcap, flurry, blizzard.
@@ -75,9 +75,8 @@ hatching, freckled muzzle and wrapped collars. What changed:
 
 ## The anglerfish (Bottom Feeders)
 
-Redrawn in `tools/studio/angler.py` on `pen.py` before the owner's verdict on
-the ibex. Its own session now owns `art/anglerfish/`, `angler.py` and
-`anglerfish.toml`, and writes this section.
+Drawn by `angler.py`, with `anglerfish.toml`: its notes are in
+[README-anglerfish.md](README-anglerfish.md).
 
 ## Reviews
 
@@ -143,38 +142,29 @@ wallet thumbnail, what reads as premium).
     at 120 px, of the mountain, worth its 6 in 100. Side-eye is a solid
     common, not a showpiece.
   - The contact sheets deal every slot to every card, so they show far more
-    scars, gear and snow than a mint will (see What is left).
+    scars, gear and snow than a mint will (see Rarity below).
 
 ## Proof
 
 - `check.py ibex`: 223 layers, every one 900 px, with none in the 4 px band
   at the top, left or right. Only `20-outfit` meets the bottom, and nothing
   above the patch covers it.
-- The build's `folder.rs` reads the set (`art` copied into a scratch
-  repository as `art/`): it validates and hashes the manifest.
+- `art/` is this set: the build's `folder.rs` validates it and hashes its
+  manifest, and the page, the server and the splash draw from it.
 - No file name or source holds a word in `campaigns/deny.txt`.
-- `art/` is byte-identical to before this work.
 - Round 4 rendered only `62-eyes`. The eyes it did not change came out
   byte-identical, so the shared eyeball code (`flair._iris`) draws as before.
 - Every ibex layer (223) is a 900 × 900 RGBA WebP holding one `VP8L` chunk:
   lossless, nothing lossy.
-- Not exercised: real draws through `Crew::draw` with the new weights (the
-  sheets deal slots by hand), and the page itself running on `art`.
+- The odds in `PLAN.md` were checked with up to 200,000 draws through
+  `Crew::draw`; the sheets deal slots by hand and say nothing of rarity.
 
-## What is left
+## What is left, and what to know
 
-- **Replacing `art/`** needs a fresh testnet NFT contract, since the manifest
-  hash changes. Copy without `sheets/` and this README.
 - **IP.** A fully green melting Molten echoes MAYC, as `PLAN.md` warns. The
-  owner chose it. No eye is half-lidded any more (Round 4). Sepp on the
-  campaign's splash is drawn from `art/`, not from this set, so he keeps the
-  old look until `art/` is replaced and `tools/splash.py` is run again.
-  A trademark search on the trait names is still to do.
-- **The page** needs no change: `token.js` takes the patch's place and
-  every slot from the manifest, so the new slots and the patch's new place
-  (`at=[740,956,-3]`) come with the art.
-- **Rarity** is set by the `none` and weight tables in `ibex.toml`, where
-  `none` is a weight beside the options. As set: a chew 83%, a horn
-  decoration 60%, headwear 50%, gear 44%, scars 40%, snow 31%. About three
-  in four ibexes carry at least one of gear, scars or snow. Tune it once a
-  mint's worth of draws can be sampled.
+  owner chose it. No eye is half-lidded any more (Round 4). A trademark
+  search on the trait names is still to do.
+- **Rarity** is set in `ibex.toml` and `anglerfish.toml`, which `render.py`
+  copies over each crew's `art.toml`: change them there, never in `art/`
+  alone. `none` is a weight beside the options, and `needs` gates a piece by
+  level or tier. What makes a piece rare, and the odds, are in `PLAN.md` (Luck).

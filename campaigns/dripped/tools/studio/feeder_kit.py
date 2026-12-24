@@ -912,13 +912,3 @@ SLOTS = {
               'coral-growth': coral_growth, 'pearl-crust': pearl_crust},
 }
 LEVELS = {'gear': (0, 4), 'outfit': (0,), 'marks': (0, 2, 3)}
-
-# for the crew's toml: weights, and the gates of the grails
-WEIGHTS = {
-    'gear': {'none': 40, 'scuba-tank': 16, 'net': 14, 'harpoon': 12, 'anchor': 12, 'kraken-arm': 4},
-    'outfit': {'oilskin': 16, 'wetsuit': 14, 'bib-overalls': 14, 'salt-hoodie': 13, 'barnacle-denim': 12, 'glow-mesh': 5, 'mark-v': 4},
-    'marks': {'none': 50, 'barnacles': 16, 'hooked': 14, 'bite': 12, 'stitches': 12, 'tangle': 10, 'lamprey': 8, 'coral-growth': 5,
-              'pearl-crust': 4},
-}
-NEEDS = {'kraken-arm': {'tier': 2}, 'glow-mesh': {'level': 2}, 'mark-v': {'tier': 2}, 'coral-growth': {'level': 2},
-         'pearl-crust': {'tier': 2}}

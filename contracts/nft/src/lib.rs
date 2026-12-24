@@ -13,8 +13,9 @@
 //! The contract also stands behind every vanity `C` address of the campaign:
 //! they are ground for it as deployer, and `deploy` puts the placeholder
 //! there for the payer. With a registry set, a mint names the address
-//! `<prefix><word>`; a name the registry refuses, taken or invalid, leaves
-//! the token unnamed.
+//! `<prefix><word>`, a `C` among the registry's contracts and a `G` among its
+//! accounts; a name the registry refuses, taken or invalid, leaves the token
+//! unnamed.
 
 use soroban_sdk::{
     Address, BytesN, ContractExecutable, Env, Executable, String, Vec, contract, contractclient, contracterror,
@@ -130,12 +131,19 @@ pub struct Mint {
     pub token_id: u32,
 }
 
-/// What the contract asks the registry.
+/// What the contract asks the registry, which names contracts and accounts
+/// apart. A contract's name takes only its owner's authorization, an account's
+/// the account's consent too.
 #[contractclient(name = "RegistryClient")]
 pub trait Registry {
+    fn fetch_contract_id(env: Env, contract_name: String) -> Address;
+    fn register_contract(env: Env, contract_name: String, contract_address: Address, owner: Address);
     fn fetch_account_id(env: Env, account_name: String) -> Address;
     fn register_account(env: Env, account_name: String, account_address: Address, owner: Address);
 }
+
+/// The crew of `C` contracts; `G` accounts are 0.
+const CONTRACTS: u32 = 1;
 
 #[contract]
 pub struct GaudyNft;
@@ -230,10 +238,10 @@ impl GaudyNft {
 
     /// Mints the next token onto `to`, an account or contract that exists,
     /// for `word`, which must stand in its address. With a registry set, it
-    /// also registers the address's name, as its owner: the address must have
-    /// preauthorized that name for this contract. A refused name leaves the
-    /// token unnamed. `cid` is the content id of the token's metadata, pinned
-    /// before. Returns the token id.
+    /// also registers the address's name, as its owner: a `G` account must
+    /// have preauthorized that name for this contract. A refused name leaves
+    /// the token unnamed. `cid` is the content id of the token's metadata,
+    /// pinned before. Returns the token id.
     #[allow(clippy::too_many_arguments)]
     pub fn mint(
         e: Env,
@@ -277,14 +285,17 @@ impl GaudyNft {
         let named = match (registry(&e), name_of(&e, &word)) {
             (Some(registry), Some(name)) => {
                 let registry = RegistryClient::new(&e, &registry);
-                // A taken name is left alone: trying it would consume the
-                // address's consent before failing, and the rollback costs
+                let owner = e.current_contract_address();
+                // A taken name is left alone: trying it would consume an
+                // account's consent before failing, and the rollback costs
                 // more than the simulation counts.
-                registry.try_fetch_account_id(&name).is_err()
-                    && matches!(
-                        registry.try_register_account(&name, &to, &e.current_contract_address()),
-                        Ok(Ok(()))
-                    )
+                if crew == CONTRACTS {
+                    registry.try_fetch_contract_id(&name).is_err()
+                        && matches!(registry.try_register_contract(&name, &to, &owner), Ok(Ok(())))
+                } else {
+                    registry.try_fetch_account_id(&name).is_err()
+                        && matches!(registry.try_register_account(&name, &to, &owner), Ok(Ok(())))
+                }
             }
             _ => false,
         };
@@ -316,9 +327,9 @@ impl GaudyNft {
         token_id
     }
 
-    /// Registers the name of a token minted without it, once the address
-    /// consents: a consent that lapsed or came late. Unlike a mint, it fails
-    /// with the registry's refusal.
+    /// Registers the name of a token minted without it, once it can be: an
+    /// account's consent that lapsed or came late, a name that was taken and
+    /// is free again. Unlike a mint, it fails with the registry's refusal.
     pub fn register_name(e: Env, operator: Address, token_id: u32) {
         require_operator(&e, &operator);
         let mut token = token(&e, token_id);
@@ -327,36 +338,28 @@ impl GaudyNft {
         }
         let registry = registry(&e).unwrap_or_else(|| panic_with_error!(e, Error::NoRegistry));
         let name = name_of(&e, &token.word).unwrap_or_else(|| panic_with_error!(e, Error::BadWord));
-        RegistryClient::new(&e, &registry).register_account(&name, &token.owner, &e.current_contract_address());
+        let registry = RegistryClient::new(&e, &registry);
+        let owner = e.current_contract_address();
+        if token.crew == CONTRACTS {
+            registry.register_contract(&name, &token.owner, &owner);
+        } else {
+            registry.register_account(&name, &token.owner, &owner);
+        }
         token.named = true;
         e.storage().persistent().set(&TokenKey::Token(token_id), &token);
     }
 
     /// Puts the placeholder at `(this contract, salt)` for `admin`, the payer,
-    /// and checks it is `expected`, the address sold. With a registry set,
-    /// the placeholder preauthorizes `<prefix><word>` for this contract,
-    /// which a mint then registers. Runs with or without a mint: a sale whose
-    /// word is taken still gets its address.
-    pub fn deploy(
-        e: Env,
-        operator: Address,
-        salt: BytesN<32>,
-        admin: Address,
-        word: String,
-        expected: Address,
-    ) -> Address {
+    /// and checks it is `expected`, the address sold. Runs with or without a
+    /// mint: a sale whose word is taken still gets its address.
+    pub fn deploy(e: Env, operator: Address, salt: BytesN<32>, admin: Address, expected: Address) -> Address {
         require_operator(&e, &operator);
         let deployer = e.deployer().with_current_contract(salt);
         if deployer.deployed_address() != expected {
             panic_with_error!(e, Error::WrongAddress)
         }
-        let registry = registry(&e);
-        let name = registry.as_ref().and_then(|_| name_of(&e, &word));
         let hash: BytesN<32> = e.storage().instance().get(&DataKey::Placeholder).expect(ALWAYS_SET);
-        deployer.deploy_contract(
-            ContractExecutable::Wasm(hash),
-            (admin, registry, name, e.current_contract_address()),
-        )
+        deployer.deploy_contract(ContractExecutable::Wasm(hash), (admin,))
     }
 
     // ── reads ───────────────────────────────────────────────────────────────
@@ -548,7 +551,7 @@ fn check_cid(e: &Env, cid: &String) {
     }
 }
 
-/// The crew of `to`, 0 for a `G` account and 1 for a `C` contract, once it
+/// The crew of `to`, 0 for a `G` account and [`CONTRACTS`] for a `C`, once it
 /// is checked that `to` exists and that `word` stands in its address.
 fn crew(e: &Env, to: &Address, word: &String) -> u32 {
     match to.executable() {
@@ -570,7 +573,7 @@ fn crew(e: &Env, to: &Address, word: &String) -> u32 {
     if !a.windows(len).any(|s| s == w) {
         panic_with_error!(e, Error::WordNotInAddress)
     }
-    (a[0] == b'C') as u32
+    if a[0] == b'C' { CONTRACTS } else { 0 }
 }
 
 /// `<prefix><word>`, the word lowercased, or none past 64 bytes. The registry

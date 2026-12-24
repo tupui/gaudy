@@ -15,8 +15,8 @@ command line share:
   multipliers and the cap;
 - `[words]`: the four lists ([words/README.md](../words/README.md));
 - `[feed]`: the fewest letters a word of each tier needs to show, the window
-  in which the feed keeps its best find, and how long a word waits before it
-  shows again;
+  of which the feed shows one find, the first, and how long a word waits before
+  it shows again;
 - `[sale]`: the fee per operation, the starting balance margin for a new
   account, how long a sale transaction stays valid, and the VAT rate;
 - `[seller]`: the lines printed on receipts;

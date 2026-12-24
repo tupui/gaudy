@@ -122,7 +122,6 @@ def plaster(c, level):
 
 SCARS = {'claw': claw, 'brow-cut': brow_cut, 'split-lip': split_lip, 'nosebleed': nosebleed, 'stitched': stitched,
          'plaster': plaster}
-SCAR_WEIGHTS = {'stitched': 16, 'plaster': 14, 'brow-cut': 12, 'claw': 10, 'split-lip': 10, 'nosebleed': 9}
 
 
 # ---------- 15-gear
@@ -171,7 +170,6 @@ def rope_coil(c, level):
 
 
 GEAR = {'ice-axe': ice_axe, 'skis': skis, 'rope-coil': rope_coil}
-GEAR_WEIGHTS = {'ice-axe': 14, 'rope-coil': 10, 'skis': 8}
 
 
 # ---------- 66-snow
@@ -245,4 +243,3 @@ def blizzard(c, level):
 
 
 SNOW_OPTS = {'snowcap': snowcap, 'flurry': flurry, 'blizzard': blizzard}
-SNOW_WEIGHTS = {'snowcap': 12, 'flurry': 10, 'blizzard': 5}

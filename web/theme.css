@@ -658,6 +658,7 @@ button, input { font: inherit; color: inherit; border-radius: 0; }
 .nft-facts p { margin: 0; }
 .nft-what { color: var(--bone); font: 400 clamp(14px, 1.8cqi, 20px)/1.2 var(--display); }
 .nft-traits { color: var(--ash); font: 400 14px/1.4 var(--data); }
+.nft-traits b { color: var(--patch-legendary); font-weight: 400; }
 .nft-state { color: var(--acid); font: 400 var(--t-s)/1.5 var(--display); }
 .nft-state span { display: block; }
 .nft-state .is-off { color: var(--hazard); }
@@ -692,6 +693,20 @@ button, input { font: inherit; color: inherit; border-radius: 0; }
 }
 .found.has-art .found-addr { grid-area: addr; font-size: min(calc((100cqi - var(--art) - 16px) / (var(--per) * var(--adv-display)) - 0.02px), 64px); }
 .found.has-art .found-deal { grid-area: deal; }
+/* the rarest piece it drew, over the portrait's foot */
+.found-rare {
+  grid-area: art;
+  align-self: end;
+  z-index: 1;
+  margin: 0 0 -6px -6px;
+  padding: 4px 6px 3px;
+  background: var(--patch-legendary);
+  color: var(--void);
+  font: 400 11px/1.15 var(--data);
+  transform: rotate(-3deg);
+  transform-origin: left bottom;
+}
+.found-rare b { display: block; font: 400 11px/1.1 var(--display); text-transform: uppercase; }
 
 /* the price, the consent and the one action, the status under them */
 .deal {
@@ -909,6 +924,11 @@ button, input { font: inherit; color: inherit; border-radius: 0; }
   /* the price takes what GRAB and ✕ leave, the funding amount under it */
   .found-price { flex: 1 1 0; min-width: 0; flex-wrap: wrap; row-gap: 6px; }
   .found-price .plus { flex-basis: 100%; margin: 0; }
+  /* beside the portrait only the address: the deal needs the whole width */
+  .found.has-art { grid-template-areas: 'art addr' 'deal deal'; row-gap: 28px; }
+  /* the rarest piece on one line, in the gap under the portrait */
+  .found-rare { justify-self: start; width: max-content; margin-bottom: -25px; transform: rotate(-1deg); }
+  .found-rare b { display: inline; }
   /* more than one find: the pager takes its own row, its arrows under GRAB and ✕ */
   .found-deal { flex-wrap: wrap; }
   .pager { order: 1; flex: 1 0 100%; justify-content: flex-end; margin: 0; }

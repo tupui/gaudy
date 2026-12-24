@@ -6,15 +6,7 @@
 //! `upgrade`, which only the payer can sign. An upgrade runs no constructor,
 //! so the buyer's own code must initialise itself behind a signer it knows.
 
-use soroban_sdk::{
-    Address, BytesN, ContractExecutable, Env, String, contract, contractclient, contractimpl, contracttype,
-};
-
-/// The registry's one function the placeholder calls.
-#[contractclient(name = "RegistryClient")]
-pub trait Registry {
-    fn preauthorize_account(env: Env, account_name: String, account_address: Address, owner: Address);
-}
+use soroban_sdk::{Address, BytesN, ContractExecutable, Env, contract, contractimpl, contracttype};
 
 #[contracttype]
 enum Key {
@@ -31,21 +23,12 @@ pub struct Placeholder;
 
 #[contractimpl]
 impl Placeholder {
-    /// `admin` is the payer. With a registry and a name, the contract
-    /// consents to that name, owned by `owner`, the NFT contract, which then
-    /// registers it. A name the registry refuses leaves the contract unnamed.
-    pub fn __constructor(e: Env, admin: Address, registry: Option<Address>, name: Option<String>, owner: Address) {
+    /// `admin` is the payer.
+    pub fn __constructor(e: Env, admin: Address) {
         let instance = e.storage().instance();
         instance.set(&Key::Admin, &admin);
         let ttl = (TTL_DAYS * DAY).min(e.storage().max_ttl());
         instance.extend_ttl(ttl, ttl);
-        if let (Some(registry), Some(name)) = (registry, name) {
-            let _ = RegistryClient::new(&e, &registry).try_preauthorize_account(
-                &name,
-                &e.current_contract_address(),
-                &owner,
-            );
-        }
     }
 
     /// The payer, the only one who can upgrade.

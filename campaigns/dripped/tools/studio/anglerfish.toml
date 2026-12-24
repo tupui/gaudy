@@ -6,6 +6,13 @@
 # [slots.<slot>.weights] says otherwise, and [slots.<slot>.needs] can keep one
 # for a level or tier (tier 0 plain, 1 cool, 2 legendary):
 # needs.crown = { level = 2, tier = 2 }.
+#
+# Three kinds of piece take more than luck, and the card says how rare each
+# is. One draw in 50 at Soaked, 7 letters, where a draw takes a fast desktop
+# some 25 s: that is what makes it rare, since anyone may look at another find.
+# One in 10 at Molten, where a draw takes a quarter of an hour. And one in 200
+# on a legendary word, of which there are 50. Weights are out of a thousand or
+# so where a slot has one.
 name = "Bottom Feeders"
 
 # The word's patch, on the left of the chest: centre x, y and rotation in
@@ -44,127 +51,130 @@ from_level = 1
 
 # Carried behind the shoulders; the kraken's arm comes with a legendary word.
 [slots.gear]
-none = 40
+none = 400
 
 [slots.gear.weights]
-scuba-tank = 16
-net = 14
-harpoon = 12
-anchor = 12
-kraken-arm = 4
+scuba-tank = 160
+net = 140
+harpoon = 120
+anchor = 120
+kraken-arm = 5
 
 [slots.gear.needs]
 kraken-arm = { tier = 2 }
 
-# What it wears. The glowing mesh is earned from Dripping; the brass diving
+# What it wears. The glowing mesh is earned from Soaked; the brass diving
 # corselet comes with a legendary word.
 [slots.outfit.weights]
-oilskin = 16
-wetsuit = 14
-bib-overalls = 14
-salt-hoodie = 13
-barnacle-denim = 12
-glow-mesh = 5
+oilskin = 160
+wetsuit = 140
+bib-overalls = 140
+salt-hoodie = 130
+barnacle-denim = 120
+glow-mesh = 14
 mark-v = 4
 
 [slots.outfit.needs]
-glow-mesh = { level = 2 }
+glow-mesh = { level = 3 }
 mark-v = { tier = 2 }
 
 # The jaw's inside. The teeth stay bone at every level.
 [slots.mouth.weights]
-fangs = 18
-snaggle = 16
-clamped = 14
-gulp = 12
-catch = 10
-knocked-out = 8
-throat-glow = 4
+fangs = 180
+snaggle = 160
+clamped = 140
+gulp = 120
+catch = 100
+knocked-out = 80
+throat-glow = 16
 tackle-snag = 4
 
 [slots.mouth.needs]
-throat-glow = { level = 2 }
+throat-glow = { level = 3 }
 tackle-snag = { tier = 2 }
 
 # The eyes, a slot of their own over any skin, lit by the acid from Soaked
 # (the near one) and at Molten (both).
 [slots.eyes.weights]
-stare = 16
-side-eye = 15
-slit = 14
-milky = 12
-odd-eyes = 10
-wince = 8
-photophore = 5
+stare = 160
+side-eye = 150
+slit = 140
+milky = 120
+odd-eyes = 100
+wince = 80
+photophore = 15
 barreleye = 4
 
 [slots.eyes.needs]
-photophore = { level = 2 }
+photophore = { level = 3 }
 barreleye = { tier = 2 }
 
 # What the deep or a hook left on the face; half the fish carry nothing.
 [slots.marks]
-none = 50
+none = 500
 
 [slots.marks.weights]
-barnacles = 16
-hooked = 14
-bite = 12
-stitches = 12
-tangle = 10
-lamprey = 8
-coral-growth = 5
-pearl-crust = 4
+barnacles = 160
+hooked = 140
+bite = 120
+stitches = 120
+tangle = 100
+lamprey = 80
+coral-growth = 25
+pearl-crust = 6
 
 [slots.marks.needs]
-coral-growth = { level = 2 }
+coral-growth = { level = 3 }
 pearl-crust = { tier = 2 }
 
-# What hangs at the stalk's end. Its own glow until Dripping, acid from Soaked.
+# What hangs at the stalk's end. Its own glow until Dripping, acid from
+# Soaked; the disco ball only at Molten.
 [slots.lure.weights]
-bulb = 18
-lantern = 14
-crankbait = 12
-starfish = 12
-light-bulb = 12
-skull-lamp = 8
-disco-ball = 4
-black-pearl = 3
+bulb = 180
+lantern = 140
+crankbait = 120
+starfish = 120
+light-bulb = 120
+skull-lamp = 80
+disco-ball = 85
+black-pearl = 4
 
 [slots.lure.needs]
-disco-ball = { level = 2 }
+disco-ball = { level = 4 }
 black-pearl = { tier = 2 }
 
-# On the crown, carrying the acid that lands on it; most fish go bare.
+# On the crown, carrying the acid that lands on it; nearly half the fish go
+# bare. The lighthouse only at Molten.
 [slots.headwear]
-none = 60
+none = 600
 
 [slots.headwear.weights]
-diving-mask = 14
-crab = 14
-hermit-shell = 12
-octopus = 10
-welder-mask = 10
-sea-urchin = 10
-lighthouse = 4
-glass-dome = 3
+diving-mask = 140
+crab = 140
+hermit-shell = 120
+octopus = 100
+welder-mask = 100
+sea-urchin = 100
+lighthouse = 145
+glass-dome = 7
 
 [slots.headwear.needs]
-lighthouse = { level = 2 }
+lighthouse = { level = 4 }
 glass-dome = { tier = 2 }
 
-# The water round it.
+# The water round it. The bloom is earned from Soaked, and so is the sonar,
+# on a cool word or better.
 [slots.murk]
-none = 40
+none = 400
 
 [slots.murk.weights]
-bubbles = 18
-marine-snow = 16
-plankton = 12
-fish-school = 8
-bloom = 4
-sonar = 3
+bubbles = 180
+marine-snow = 160
+plankton = 120
+fish-school = 80
+bloom = 19
+sonar = 19
 
 [slots.murk.needs]
-bloom = { level = 2 }
-sonar = { tier = 1 }
+bloom = { level = 3 }
+sonar = { level = 3, tier = 1 }

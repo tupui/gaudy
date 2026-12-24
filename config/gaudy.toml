@@ -24,12 +24,14 @@ plain = "words/plain.txt"
 deny = "words/deny.txt"   # never sold, hunted or shown; wins over every tier
 
 # What the feed shows: the fewest letters a word of each tier needs. One row
-# per word, the best find of each window, and a word waits `cooldown_secs`
-# before it shows again. `gaudy rates` gives the finds per minute at a speed.
+# per word, the first find of each window, and a word waits `cooldown_secs`
+# before it shows again. With one bar for every tier, the feed is what the
+# grind finds, as often as it does: a legendary word every few minutes. `gaudy
+# rates` gives the finds per minute at a speed.
 [feed]
-legendary = 5
+legendary = 6
 cool = 6
-plain = 7
+plain = 6
 window_ms = 1000
 cooldown_secs = 60
 

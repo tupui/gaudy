@@ -87,6 +87,27 @@ test('each find of a hunt shows its own NFT, and the same one when it comes back
   expect(again.pixels).toBe(seen[0]!.pixels);
 });
 
+test('shopping around a legendary word turns up a rare piece, and its card says the same odds', async ({ page }) => {
+  await enter(page);
+  await page.locator('.mode [data-mode="C"]').click();
+  const rare = page.locator('#found-rare');
+  // One find in 22 or so of a legendary word holds one: 20 a hunt, a few hunts.
+  await expect(async () => {
+    await page.locator('#word').fill('');
+    await page.locator('#word').fill('DEGEN');
+    await page.locator('#chips .chip').first().click();
+    await expect(page.locator('#found-count')).toHaveText(/\/20$/, { timeout: 30_000 });
+    for (let i = 1; i < 20 && (await rare.isHidden()); i++) {
+      await page.locator('#found-next').click();
+      await findsMember(page);
+    }
+    await expect(rare).toBeVisible({ timeout: 100 });
+  }).toPass({ timeout: 180_000 });
+  const [, odds, piece] = (await rare.textContent())!.match(/^(1 in \d+) (.+)$/)!;
+  await page.locator('#found-grab').click();
+  await expect(page.locator('#nft-traits b').first()).toHaveText(`${piece} (${odds})`);
+});
+
 test('a campaign G sale delivers the NFT its card showed, with the name it said', async ({ page, context }) => {
   await enter(page);
   const word = await openFresh(page);
@@ -248,7 +269,26 @@ test('a server that asks the wallet to sign another consent gets no signature', 
   expect(buyer.signs).toBe(signs);
 });
 
+test('a tab older than the campaign\'s contract sells nothing', async ({ page }) => {
+  // Such a tab claims for the contract it was built with: any id but the server's.
+  await page.route(/\/claim\?/, (route) =>
+    route.continue({ postData: JSON.stringify({ ...route.request().postDataJSON(), nft: 'CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC' }) }));
+  await enter(page);
+  await page.locator('.mode [data-mode="C"]').click();
+  await huntAndGrab(page, fresh());
+  await page.locator('#act').click();
+  await expect(page.locator('#stage-wallet')).toHaveText(`WALLET ${short(buyer.address)}`);
+  const { signs } = buyer;
+  await funded;
+  await consent(page);
+  await expect(page.locator('#stamp')).toHaveText('OLD PAGE', { timeout: 20_000 });
+  expect(buyer.signs).toBe(signs);
+});
+
 test('testnet sales stay on testnet: the page on mainnet neither sees nor settles them', async ({ page, context }) => {
+  // dev.ts opens on testnet, for playing: only the built site has mainnet at its root (make campaign-e2e).
+  const root = await (await page.request.get('/')).text();
+  test.skip(root.includes('data-network="testnet"'), 'the page of dev.ts opens on testnet');
   // ?network=testnet alone switches the one page to testnet: no path, no redirect.
   await page.goto(TESTNET);
   expect(new URL(page.url()).pathname).toBe('/');

@@ -783,20 +783,19 @@ pub fn claim(address: &str, hunt: JsValue) -> Result<Object, JsValue> {
     Ok(out)
 }
 
-/// The simulated call that asks the campaign's registry who holds `name`
-/// (`fetch_account_id`): an answer means it is taken, a refusal that it is
-/// free.
+/// The simulated call that asks the campaign's registry who holds `name`,
+/// among its accounts for a `G` and its contracts for a `C`: an answer means
+/// it is taken, a refusal that it is free.
 #[wasm_bindgen(js_name = registryCall)]
-pub fn registry_call(name: &str) -> Result<Vec<u8>, JsValue> {
+pub fn registry_call(kind_letter: &str, name: &str) -> Result<Vec<u8>, JsValue> {
     let campaign = nft::CAMPAIGN.ok_or_else(|| fail("config", "no campaign runs"))?;
     let (_, registry) =
         layout::decode(campaign.registry).ok_or_else(|| fail("config", "the registry is not a contract id"))?;
-    Ok(xdr::text_call(
-        &site::NETWORK.pay_to,
-        &registry,
-        "fetch_account_id",
-        name,
-    ))
+    let holder = match kind(kind_letter)? {
+        Kind::Account => "fetch_account_id",
+        Kind::Contract => "fetch_contract_id",
+    };
+    Ok(xdr::text_call(&site::NETWORK.pay_to, &registry, holder, name))
 }
 
 /// What the wallet signs to consent to the name `name` of the `G` address
@@ -839,9 +838,11 @@ pub fn token_seed(session: &[u8], address: &str) -> Result<Vec<u8>, JsValue> {
 }
 
 /// The token a 32-byte `seed` draws on the crew of `kind_letter`, at `level`,
-/// for a word of `tier_name`: `{crew, level, background, traits, layers}`.
-/// `traits` holds `[name, value]` pairs; `layers` holds file paths in the
-/// campaign folder, bottom first, with `null` where the word's patch goes.
+/// for a word of `tier_name`: `{crew, level, background, traits, rare,
+/// layers}`. `traits` holds `[name, value]` pairs; `rare`, the slots whose
+/// piece takes work or a word, each with the draws it takes on average;
+/// `layers` holds file paths in the campaign folder, bottom first, with `null`
+/// where the word's patch goes.
 #[wasm_bindgen(js_name = drawToken)]
 pub fn draw_token(seed: &[u8], kind_letter: &str, level: u32, tier_name: &str) -> Result<Object, JsValue> {
     let campaign = nft::CAMPAIGN.ok_or_else(|| fail("config", "no campaign runs"))?;
@@ -865,6 +866,10 @@ pub fn draw_token(seed: &[u8], kind_letter: &str, level: u32, tier_name: &str) -
             )
         })
         .collect();
+    let rare = Object::new();
+    for (slot, draws) in &drawn.rare {
+        Reflect::set(&rare, &(*slot).into(), &(*draws).into()).expect("a plain object");
+    }
     // the slots shown through another trait, which add nothing to what luck drew
     let follows: Array = crew
         .slots
@@ -886,6 +891,7 @@ pub fn draw_token(seed: &[u8], kind_letter: &str, level: u32, tier_name: &str) -
         ("background", drawn.background.into()),
         ("traits", traits.into()),
         ("follows", follows.into()),
+        ("rare", rare.into()),
         ("layers", layers.into()),
     ]))
 }

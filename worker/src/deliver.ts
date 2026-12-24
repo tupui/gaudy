@@ -1,12 +1,12 @@
 // What a paid sale gets, in order, each step first asking the chain (or the
 // desk) whether it already happened, so that a delivery tried again repeats
 // nothing:
-// 1. a C address: the placeholder, which consents to its own name;
+// 1. a C address: the placeholder;
 // 2. a G address: the consent its wallet signed for the name, when it gave one;
 // 3. when the card showed the NFT: its picture and metadata, rendered by the
 //    module and pinned on IPFS, their ids kept by the desk;
 // 4. the token, whose mint records the metadata's id and registers the name
-//    when it is free and consented.
+//    when it is free, and for a G consented.
 // A contract's final refusal (sold out, the word taken) is noted; anything
 // else, a pause of the contract included, throws, for the desk to try again.
 
@@ -60,7 +60,6 @@ export async function deliver(
         addr(op),
         bytes(claim.salt!),
         addr(claim.buyer),
-        str(claim.word),
         addr(claim.address),
       ]);
     } catch (error) {

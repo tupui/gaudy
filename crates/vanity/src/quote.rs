@@ -35,22 +35,26 @@ pub enum QuoteError {
 
 /// Every placement of `word` in an address of `kind`, priced by `target`.
 ///
-/// A word typed with its kind letter and character 1 (`GDEGEN`, `G?MOON`) is
-/// one prefix, as typed. Any other word can go on top (behind `second`, one of
-/// A–D, when it doesn't start with one), at character 2, or at the end. The
-/// letters in front can spell a denied word with it, as A does with QUANTUM:
-/// on top, it then goes behind the next of A–D that doesn't. Placements that
-/// are too long, or denied behind any letter, are left out.
+/// A word can go on top (behind `second`, one of A–D, when it doesn't start
+/// with one), at character 2, or at the end. One that starts as an address of
+/// `kind` does (`CAMO` on a `C`, `GDEGEN` on a `G`) can also be the address's
+/// own first letters, which is less work. With a wildcard there
+/// (`G?MOON`), it is that prefix alone, as typed. The letters in front can
+/// spell a denied word with it, as A does with QUANTUM: on top, it then goes
+/// behind the next of A–D that doesn't. Placements that are too long, or
+/// denied behind any letter, are left out.
 pub fn quote(target: &Target, kind: Kind, word: &str, second: u8) -> Result<Vec<Placement>, QuoteError> {
     let word = word.trim().to_ascii_uppercase();
     if site::denied(&word) {
         return Err(QuoteError::Denied);
     }
     let k = kind.letter() as char;
-    let typed_prefix = word.len() >= 2 && word.as_bytes()[0] == kind.letter() && b"ABCD?".contains(&word.as_bytes()[1]);
-    let candidates: Vec<(String, String, usize, bool)> = if typed_prefix {
-        vec![(word.clone(), String::new(), 2, false)]
-    } else {
+    let first = word.len() >= 2 && word.as_bytes()[0] == kind.letter() && b"ABCD?".contains(&word.as_bytes()[1]);
+    let mut candidates: Vec<(String, String, usize, bool)> = Vec::new();
+    if first {
+        candidates.push((word.clone(), String::new(), 0, false));
+    }
+    if !(first && word.as_bytes()[1] == ANY) {
         let starts_low = word.as_bytes().first().is_some_and(|c| (b'A'..=b'D').contains(c));
         let tops = if starts_low {
             vec![format!("{k}{word}")]
@@ -59,14 +63,10 @@ pub fn quote(target: &Target, kind: Kind, word: &str, second: u8) -> Result<Vec<
             seconds.map(|c| format!("{k}{}{word}", c as char)).collect()
         };
         let top = tops.into_iter().find(|prefix| !site::denied(prefix));
-        top.map(|prefix| (prefix, String::new(), 1, !starts_low))
-            .into_iter()
-            .chain([
-                (format!("{k}?{word}"), String::new(), 2, false),
-                (String::new(), word.clone(), 0, false),
-            ])
-            .collect()
-    };
+        candidates.extend(top.map(|prefix| (prefix, String::new(), 1, !starts_low)));
+        candidates.push((format!("{k}?{word}"), String::new(), 2, false));
+        candidates.push((String::new(), word.clone(), 0, false));
+    }
 
     let mut placements = Vec::new();
     for (prefix, suffix, from, picked) in candidates {
@@ -138,6 +138,31 @@ pub(crate) mod tests {
             words: Some(WordIndex::new(Kind::Account, words, false, site::FEED.bars)),
             ..Default::default()
         }
+    }
+
+    /// A word costs the same on a `G` and a `C`, whatever letter it starts
+    /// with: one that starts as the kind's addresses do is only offered one more
+    /// way, as their first letters.
+    #[test]
+    fn both_kinds_offer_a_word_alike() {
+        let target = Target::default();
+        let offers = |kind, word| {
+            let placed = quote(&target, kind, word, b'A').unwrap();
+            placed
+                .into_iter()
+                .map(|p| (format!("{}…{}", p.prefix, p.suffix), p.price / XLM))
+                .collect::<Vec<_>>()
+        };
+        let own = |text: &str, price| (text.to_string(), price);
+        let on_g = [own("GCAMO2…", 8), own("G?CAMO2…", 4), own("…CAMO2", 4)];
+        let on_c = [own("CCAMO2…", 8), own("C?CAMO2…", 4), own("…CAMO2", 4)];
+        assert_eq!(offers(Kind::Account, "camo2"), on_g);
+        assert_eq!(
+            offers(Kind::Contract, "camo2"),
+            [&[own("CAMO2…", 4)], &on_c[..]].concat()
+        );
+        // A wildcard after the kind letter is the prefix, as typed.
+        assert_eq!(offers(Kind::Contract, "c?camo2"), [own("C?CAMO2…", 4)]);
     }
 
     #[test]
