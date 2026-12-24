@@ -2,18 +2,21 @@
 //! network. Totals add the rows' own amounts, each rounded when it was booked.
 
 use std::collections::HashMap;
+use std::fs;
+use std::path::Path;
 
+use time::{Month, util::days_in_month};
 use vanity::amount::{format_xlm, parse_xlm};
 use vanity::site::{self, Network};
 
 use super::books::{Books, Sale, Void};
-use super::{cents, eur_text, now, pay_to, unix};
+use super::{cents, eur_text, list, now, pay_to, unix};
 
 /// The books are stale when the last finished sync is older than this.
 const STALE_SECS: u64 = 12 * 3600;
 /// The yearly EU cross-border B2C sales above which VAT is due where the
 /// buyer lives (OSS), in cents.
-const OSS_THRESHOLD: i64 = 10_000 * 100;
+pub const OSS_THRESHOLD: i64 = 10_000 * 100;
 /// The page's consent line (`web/app.js`, `fillReceipt`).
 const CONSENT: &str = "Before buying, you agreed to immediate delivery and acknowledged that you lose your right \
                        of withdrawal once the transaction confirms.";
@@ -68,17 +71,106 @@ fn counted(books: &Books) -> Result<(Vec<Sale>, HashMap<String, Void>), String> 
     Ok((sales, voids))
 }
 
-pub fn month(network: &'static Network, books: &Books, month: &str) -> Result<(), String> {
-    unix(&format!("{month}-01T00:00:00Z")).map_err(|_| format!("--month is YYYY-MM, not '{month}'"))?;
+/// A month, a quarter or a year in UTC, as its first and last month.
+#[derive(Clone)]
+pub struct Period {
+    name: String,
+    year: i32,
+    first: u8,
+    last: u8,
+}
+
+impl Period {
+    /// `2026-12`, `2026-Q4` or `2026`.
+    pub fn parse(text: &str) -> Result<Self, String> {
+        let digits = |t: &str, len| (t.len() == len).then(|| t.parse::<u16>().ok()).flatten();
+        let (year, part) = text.split_once('-').map_or((text, None), |(y, p)| (y, Some(p)));
+        let months = match part {
+            None => Some((1, 12)),
+            Some("Q1") => Some((1, 3)),
+            Some("Q2") => Some((4, 6)),
+            Some("Q3") => Some((7, 9)),
+            Some("Q4") => Some((10, 12)),
+            Some(month) => digits(month, 2)
+                .filter(|m| (1..=12).contains(m))
+                .map(|m| (m as u8, m as u8)),
+        };
+        let bad = || "a period is YYYY-MM, YYYY-Q1 to YYYY-Q4, or YYYY".to_string();
+        let (first, last) = months.ok_or_else(bad)?;
+        Ok(Self {
+            name: text.into(),
+            year: digits(year, 4).ok_or_else(bad)?.into(),
+            first,
+            last,
+        })
+    }
+
+    /// Its months, as `2026-12`.
+    pub fn months(&self) -> Vec<String> {
+        (self.first..=self.last).map(|m| self.month(m)).collect()
+    }
+
+    fn month(&self, month: u8) -> String {
+        format!("{:04}-{month:02}", self.year)
+    }
+
+    /// Whether an RFC 3339 time in UTC falls in it.
+    pub fn holds(&self, time: &str) -> bool {
+        self.between(self.first, time)
+    }
+
+    /// Whether a time falls between the year's start and the period's end.
+    pub fn year_to_date(&self, time: &str) -> bool {
+        self.between(1, time)
+    }
+
+    fn between(&self, first: u8, time: &str) -> bool {
+        time.get(..7)
+            .is_some_and(|m| *self.month(first) <= *m && *m <= *self.month(self.last))
+    }
+
+    /// Whether the period was over at `time`.
+    pub fn ended_by(&self, time: &str) -> bool {
+        time.get(..7).is_some_and(|m| *m > *self.month(self.last))
+    }
+
+    /// Its first and last day, as `31.12.2026`.
+    pub fn days(&self) -> Result<(String, String), String> {
+        let month = Month::try_from(self.last).map_err(|e| e.to_string())?;
+        let day = |day: u8, month: u8| format!("{day:02}.{month:02}.{:04}", self.year);
+        Ok((day(1, self.first), day(days_in_month(month, self.year), self.last)))
+    }
+
+    /// `Dezember 2026`, `4. Quartal 2026` or `2026`.
+    pub fn german(&self) -> String {
+        const MONTHS: [&str; 12] = [
+            "Jänner",
+            "Februar",
+            "März",
+            "April",
+            "Mai",
+            "Juni",
+            "Juli",
+            "August",
+            "September",
+            "Oktober",
+            "November",
+            "Dezember",
+        ];
+        match self.last - self.first {
+            0 => format!("{} {}", MONTHS[usize::from(self.first) - 1], self.year),
+            2 => format!("{}. Quartal {}", self.last / 3, self.year),
+            _ => self.year.to_string(),
+        }
+    }
+}
+
+/// The period's totals, and its sales as a PDF in `pdf` when one is asked for.
+pub fn period(network: &'static Network, books: &Books, period: &Period, pdf: Option<&Path>) -> Result<(), String> {
     books.cursor(network.name, &pay_to(network))?;
     let (sales, _) = counted(books)?;
-    let year = &month[..4];
-    let of_month = sales.iter().filter(|s| s.time.starts_with(month));
-    let to_date = sales
-        .iter()
-        .filter(|s| s.time.starts_with(year) && s.time.get(..7).is_some_and(|m| m <= month));
-    let totals = Totals::of(of_month)?;
-    println!("{month} {}, UTC", network.name);
+    let totals = Totals::of(sales.iter().filter(|s| period.holds(&s.time)))?;
+    println!("{} {}, UTC", period.name, network.name);
     totals.print();
     println!(
         "{:<13} {} reflector, {} kraken",
@@ -86,13 +178,36 @@ pub fn month(network: &'static Network, books: &Books, month: &str) -> Result<()
         totals.count - totals.kraken,
         totals.kraken
     );
-    let gross = Totals::of(to_date)?.gross_eur;
+    let to_date = Totals::of(sales.iter().filter(|s| period.year_to_date(&s.time)))?;
     println!(
-        "{:<13} {} EUR gross from {year}-01 to {month}, of {} EUR: an upper bound, buyers are anonymous",
-        format!("OSS {year}"),
-        eur_text(gross),
+        "{:<13} {} EUR gross from {} to {}, of {} EUR: an upper bound, buyers are anonymous",
+        format!("OSS {}", period.year),
+        eur_text(to_date.gross_eur),
+        period.month(1),
+        period.month(period.last),
         eur_text(OSS_THRESHOLD)
     );
+    let Some(file) = pdf else { return Ok(()) };
+    outside(books.dir(), file)?;
+    fs::write(file, list::pdf(network, books, period)?).map_err(|e| format!("{}: {e}", file.display()))?;
+    println!("{:<13} {}", "pdf", file.display());
+    Ok(())
+}
+
+/// Refuses a `file` in the books' directory: the schedule commits and
+/// publishes everything there.
+fn outside(dir: &Path, file: &Path) -> Result<(), String> {
+    let real = |path: &Path| path.canonicalize().map_err(|e| format!("{}: {e}", path.display()));
+    let parent = match file.parent() {
+        Some(parent) if !parent.as_os_str().is_empty() => parent,
+        _ => Path::new("."),
+    };
+    if real(parent)?.starts_with(real(dir)?) {
+        return Err(format!(
+            "{} is published with the books: write the PDF outside it",
+            dir.display()
+        ));
+    }
     Ok(())
 }
 
@@ -160,20 +275,20 @@ fn utc(time: &str) -> String {
 
 /// Sums of sales: XLM in stroops, EUR in cents.
 #[derive(Default)]
-struct Totals {
-    count: usize,
+pub struct Totals {
+    pub count: usize,
     g: usize,
     kraken: usize,
-    gross: i64,
+    pub gross: i64,
     net: i64,
     vat: i64,
-    gross_eur: i64,
-    net_eur: i64,
-    vat_eur: i64,
+    pub gross_eur: i64,
+    pub net_eur: i64,
+    pub vat_eur: i64,
 }
 
 impl Totals {
-    fn of<'a>(sales: impl IntoIterator<Item = &'a Sale>) -> Result<Self, String> {
+    pub fn of<'a>(sales: impl IntoIterator<Item = &'a Sale>) -> Result<Self, String> {
         let mut t = Self::default();
         let xlm = |text: &str| parse_xlm(text).map_err(|e| e.to_string());
         for s in sales {

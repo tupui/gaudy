@@ -17,13 +17,15 @@
 mod books;
 mod horizon;
 mod http;
+mod list;
 mod oracle;
+mod paper;
 mod report;
 mod rpc;
 mod schedule;
 mod sync;
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use clap::Subcommand;
@@ -50,11 +52,14 @@ pub enum Command {
     },
     /// The last sync and the totals. Fails when the last sync is over 12 h old.
     Status,
-    /// A month's totals, and the year's gross for the OSS threshold.
+    /// A period's totals, and the year's gross for the OSS threshold.
     Report {
-        /// `YYYY-MM`, in UTC.
-        #[arg(long)]
-        month: String,
+        /// `YYYY-MM`, `YYYY-Q1` to `YYYY-Q4`, or `YYYY`, in UTC.
+        #[arg(long, alias = "month", value_parser = report::Period::parse)]
+        period: report::Period,
+        /// Also write its sales as a PDF, in German, for the accountant.
+        #[arg(long, value_name = "FILE")]
+        pdf: Option<PathBuf>,
     },
     /// One sale's receipt, the lines the page prints.
     Receipt { hash: String },
@@ -98,7 +103,7 @@ pub fn run(network: &'static Network, dir: &Path, command: Command) -> Result<()
             }
         }
         Command::Status => report::status(network, &books),
-        Command::Report { month } => report::month(network, &books, &month),
+        Command::Report { period, pdf } => report::period(network, &books, &period, pdf.as_deref()),
         Command::Receipt { hash } => report::receipt(network, &books, &hash),
         Command::Void { hash, reason } => {
             let _lock = books.lock()?;

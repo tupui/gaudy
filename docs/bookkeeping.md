@@ -12,7 +12,7 @@ gather the revenue, the VAT and the buyers' wallets in one readable place.
 cargo install --locked --path crates/cli   # gaudy, into ~/.cargo/bin
 gaudy ledger --network mainnet sync        # append the new sales
 gaudy ledger --network mainnet status      # last sync and totals
-gaudy ledger --network mainnet report --month 2026-11
+gaudy ledger --network mainnet report --period 2026-Q4 --pdf ~/Documents/umsatzliste-2026-Q4.pdf
 gaudy ledger --network mainnet receipt <hash>
 gaudy ledger --network mainnet void <hash> --reason "Owner's test purchase"
 ```
@@ -161,20 +161,39 @@ the directory, so one started while another runs stops with an error.
 
 ## Reports and receipts
 
-`report --month YYYY-MM` prints the month's count, its gross, net and VAT in
-XLM and in EUR, and how many rates came from Kraken. Months are in UTC. It
-also prints the year's gross in EUR so far, for the EUR 10,000 One-Stop Shop
+`report --period` prints the count of a month (`2026-12`), a quarter
+(`2026-Q4`) or a year (`2026`), its gross, net and VAT in XLM and in EUR, and
+how many rates came from Kraken. Periods are in UTC, one or two hours behind
+Austria, so a sale just after midnight there counts in the day before. It also
+prints the year's gross in EUR so far, for the EUR 10,000 One-Stop Shop
 threshold on EU cross-border B2C sales. Since buyers are anonymous, this is an
 upper bound: it counts every sale, including domestic, non-EU and B2B ones.
+
+`--pdf <file>` also writes the period's sales as one PDF, the list for the
+accountant, in German:
+
+- the seller, the period, how far the books reach, and the sums per month and
+  VAT rate, the same as the ones printed;
+- one entry per sale: its amounts, VAT, rate with source and time, the address
+  sold, the buyer's wallet and the transaction. Its number is its place in
+  `sales.jsonl`, so it is the same in every list;
+- the voided sales apart, with their reasons, outside the sums;
+- how the EUR amounts are made, and how many other payments the account had.
+
+Until a sync has run after the period's end, the list says it is provisional
+("Vorläufig"). So sync first, then write it. The file is a view of the books,
+which stay the record: it can be written again at any time. A file inside the
+books' directory is refused, since the schedule publishes everything there.
 
 `receipt <hash>` prints the receipt lines the page prints, from the stored
 row. It leaves out the salt, the deployer and the account funding, which are
 not in the row.
 
-## Test
+## Tests
 
-The test makes two real runs of `sync` against testnet's `PAY_TO`. It needs
-the network, so it doesn't run in `make test`:
+`crates/cli/tests/report.rs` writes a quarter's list from a directory of
+books, offline, in `make test`. The test of `sync` makes two real runs against
+testnet's `PAY_TO`. It needs the network, so it doesn't run there:
 
 ```bash
 cargo test -p gaudy-cli --test ledger -- --ignored

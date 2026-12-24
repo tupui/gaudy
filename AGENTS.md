@@ -102,6 +102,7 @@ make live        # whether gaudy.dev serves the pages branch
 cargo run --release -p gaudy-cli -- quote degen
 cargo run --release -p gaudy-cli -- rates
 cargo run --release -p gaudy-cli -- ledger --network mainnet sync
+cargo run --release -p gaudy-cli -- ledger --network mainnet report --period 2026-Q4 --pdf <file>  # the accountant's list of sales
 cargo run --release -p gaudy-cli -- campaign           # the manifest's hash, for the NFT contract's set_manifest
 ```
 
