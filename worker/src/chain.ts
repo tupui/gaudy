@@ -47,7 +47,12 @@ async function failover<T>(net: Net, ask: (server: rpc.Server) => Promise<T>): P
       known.current = at;
       return answer;
     } catch (error) {
-      // A contract's or the network's answer is an answer: only silence moves on.
+      // A contract's or the network's answer is an answer: only silence moves
+      // on, or a node's own error, which the SDK throws as the object it got.
+      if (!(error instanceof Error)) {
+        last = new Error(`the node failed: ${(error as { message?: string })?.message}`);
+        continue;
+      }
       if (error instanceof Refused || !isUnreachable(error)) throw error;
       last = error;
     }
@@ -55,9 +60,8 @@ async function failover<T>(net: Net, ask: (server: rpc.Server) => Promise<T>): P
   throw last;
 }
 
-function isUnreachable(error: unknown): boolean {
-  const text = String(error);
-  return /fetch failed|network error|ECONN|ETIMEDOUT|timed? ?out|socket hang up|aborted|status code (5\d\d|429)/i.test(text);
+function isUnreachable(error: Error): boolean {
+  return /fetch failed|network error|ECONN|ETIMEDOUT|timed? ?out|socket hang up|aborted|status code (5\d\d|429)/i.test(String(error));
 }
 
 /** The contract refused the call, with its error number, or 0 for an authorization: final. */
