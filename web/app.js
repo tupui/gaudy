@@ -1122,7 +1122,7 @@ async function saleStep(s, step) {
       deployer: state.deployer,
       offer,
       sign: signWith,
-      hold: s.token?.claim ? (signed) => holdWord(hit, signed) : undefined,
+      hold: s.token ? (signed) => holdWord(hit, signed) : undefined,
       escrows: app.escrows,
       onStep: (phase) => {
         // From here on a payment may land, and the server has it to deliver.
@@ -1149,7 +1149,7 @@ async function saleStep(s, step) {
   }
   if (result.status === 'offer') return state.stage === s ? result : null;
   s.offer = null;
-  if (result.status === 'bought' && s.token?.claim) deliver(s, result);
+  if (result.status === 'bought' && s.token) deliver(s, result);
   if (state.stage !== s) return null;
   if (result.status === 'bought') win(result);
   // The payment that got no answer may be the one that took the address.
@@ -1210,33 +1210,21 @@ function slam(word, cls) {
 const hexBytes = (hex) => Uint8Array.from(hex.match(/../g) ?? [], (b) => parseInt(b, 16));
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-/** What a campaign's token would record of a find, or `why` it carries none. */
-function claimOf(hit) {
-  try {
-    return { claim: gaudy.claim(hit.address, hit.typed), why: '' };
-  } catch (error) {
-    return { claim: null, why: error.name === 'denied' ? 'a word not for sale' : 'no word a token can carry' };
-  }
-}
-
 /**
  * What a find would mint while a campaign runs: the module's claim of its
  * address and the token the session's luck draws for that address alone.
  * Kept on the hit for its session, so the card and the hunt show the same
- * member, and drawn again once the session changes. Rejects when the address
- * carries no word, or as the server did when it gave no session (the next ask
- * tries again).
+ * member, and drawn again once the session changes. Rejects as the server did
+ * when it gave no session (the next ask tries again).
  */
 function memberOf(hit) {
-  const { claim, why } = claimOf(hit);
-  if (!claim) return Promise.reject(new Error(why));
   const session = app.server.luck();
   if (hit.memberOf !== session) {
     hit.memberOf = session;
-    hit.member = session.then(({ seed }) => ({
-      claim,
-      drawn: gaudy.drawToken(gaudy.tokenSeed(hexBytes(seed), hit.address), hit.kind, claim.level, claim.tier),
-    }));
+    hit.member = session.then(({ seed }) => {
+      const claim = gaudy.claim(hit.address, hit.typed);
+      return { claim, drawn: gaudy.drawToken(gaudy.tokenSeed(hexBytes(seed), hit.address), hit.kind, claim.level, claim.tier) };
+    });
     hit.member.catch(() => {});
   }
   return hit.member;
@@ -1256,12 +1244,12 @@ function openToken(s) {
   s.token = null;
   const on = !!app.campaign && !!s.hit.find;
   el.member.classList.toggle('is-nft', on);
-  el.member.classList.remove('is-none');
   el.nft.hidden = !on;
   el.nftFacts.hidden = !on;
   if (!on) return;
   const t = (s.token = {
-    ...claimOf(s.hit),
+    /** What the token records of the address, from the module. */
+    claim: gaudy.claim(s.hit.address, s.hit.typed),
     /** The member: as drawn, and as the canvas shows it. */
     drawn: null,
     painted: null,
@@ -1280,7 +1268,6 @@ function openToken(s) {
   el.nftLevel.textContent = '';
   el.nftArt.getContext('2d').clearRect(0, 0, el.nftArt.width, el.nftArt.height);
   paintNft(s);
-  if (!t.claim) return;
   // Whether its word is taken, from the chain itself, before any wallet: the
   // server checks it again at the claim.
   app.taken(s.hit.kind, t.claim).catch(() => null).then((taken) => {
@@ -1312,13 +1299,13 @@ function lookAtToken(s) {
 /** The server's claim of the card's address for the connected wallet: whether its NFT and its name are still there. */
 async function checkToken(s, again = true) {
   const t = s.token;
-  if (!t?.claim || !state.wallet) return null;
+  if (!t || !state.wallet) return null;
   paintNft(s);
   try {
     const answer = await app.server.claim({ address: s.hit.address, buyer: state.wallet, hunt: s.hit.typed });
     Object.assign(t, { answer, down: false, refused: null });
     // The server's draw is the one the token gets; the card shows it, and only a different one counts as a change.
-    if (answer.draw && JSON.stringify(answer.draw) !== JSON.stringify(t.drawn)) t.drawn = answer.draw;
+    if (JSON.stringify(answer.draw) !== JSON.stringify(t.drawn)) t.drawn = answer.draw;
     paintNft(s);
     return answer;
   } catch (error) {
@@ -1343,12 +1330,6 @@ async function checkToken(s, again = true) {
  */
 async function claimToken(s) {
   const { hit, token: t } = s;
-  // A C address only the campaign's contract can deploy: without a claim, nothing would.
-  if (!t.claim) {
-    if (hit.kind !== 'C') return true;
-    lose('error', 'This address carries no word for the campaign.');
-    return false;
-  }
   const shown = t.answer;
   const luck = t.drawn;
   let answer;
@@ -1539,13 +1520,6 @@ function paintNft(s) {
   const t = s?.token;
   if (!t || state.stage !== s) return;
   const crew = app.campaign.crews.find((k) => k.kind === s.hit.kind);
-  if (!t.claim) {
-    el.member.classList.add('is-none');
-    el.nftWhat.textContent = 'NO NFT';
-    el.nftTraits.textContent = `This address has ${t.why}.`;
-    el.nftState.replaceChildren();
-    return;
-  }
   const level = app.campaign.levels[t.claim.level];
   el.nftLevel.textContent = level;
   el.nftWhat.textContent = `${crew.name}, wearing ${t.claim.word}`;

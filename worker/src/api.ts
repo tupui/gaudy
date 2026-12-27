@@ -69,8 +69,7 @@ api.post("/claim", async (c) => {
   const [nonce, address, buyer] = [text(b.nonce), text(b.address), text(b.buyer)];
   if (!HEX32.test(nonce) || !StrKey.isValidEd25519PublicKey(buyer)) return refuse(c, 400, "input");
   if (!StrKey.isValidEd25519PublicKey(address) && !StrKey.isValidContract(address)) return refuse(c, 400, "input");
-  // A page of before 2026-12-24 names none: it sells for this same contract.
-  if (b.nft !== undefined && b.nft !== net.nft) return refuse(c, 409, "release", "the page sells for another NFT contract");
+  if (b.nft !== net.nft) return refuse(c, 409, "release", "the page sells for another NFT contract");
   const session = c.env.desk.session(nonce, Date.now());
   if (!session) return refuse(c, 409, "session", "the session is unknown or over");
   let claimed;
@@ -147,7 +146,6 @@ api.post("/claim", async (c) => {
     claimed: Date.now(),
     consent_nonce: consent ? consent.nonce.toString() : null,
     consent_until: consent?.until ?? null,
-    token_offered: 1,
   });
   if (!stored) return refuse(c, 409, "taken", "the address is sold");
   return c.json({
@@ -156,8 +154,6 @@ api.post("/claim", async (c) => {
     level: claimed.level,
     tier: claimed.tier,
     price: due,
-    // For pages of up to 2026-12-24, which grey out the card without it.
-    token: true,
     named,
     left,
     draw: draw(Buffer.from(seed, "hex"), address[0]!, claimed.level, claimed.tier),

@@ -651,8 +651,6 @@ button, input { font: inherit; color: inherit; border-radius: 0; }
   transform-origin: left bottom;
 }
 .nft-level:empty { display: none; }
-.member.is-none .nft-art { filter: grayscale(1) brightness(0.45); }
-.member.is-none .nft-level { background: var(--ash); }
 
 .nft-facts { grid-area: facts; display: grid; gap: 6px; min-width: 0; align-content: start; }
 .nft-facts p { margin: 0; }

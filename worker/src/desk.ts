@@ -40,7 +40,7 @@ export type ClaimRow = {
   consent_until: number | null;
   /** The signed consent, once paid. */
   consent: string | null;
-  /** Whether the NFT comes with it: not when the card said so, nor when a C sale is delivered without its claim. */
+  /** Whether the NFT comes with it: not when a C sale is delivered without its claim. */
   token_offered: number;
   /** The pinned picture and metadata, before the mint that records the metadata. */
   image_cid: string | null;
@@ -246,21 +246,20 @@ export class Desk extends DurableObject<Env> {
   claim(
     c: Pick<
       ClaimRow,
-      "address" | "buyer" | "nonce" | "origin" | "seed" | "word" | "name" | "level" | "tier" | "due" | "claimed" | "consent_nonce" | "consent_until" | "token_offered"
+      "address" | "buyer" | "nonce" | "origin" | "seed" | "word" | "name" | "level" | "tier" | "due" | "claimed" | "consent_nonce" | "consent_until"
     >,
   ): boolean {
     const sold = this.sql.exec("SELECT 1 FROM claims WHERE address = ? AND state != 'claimed'", c.address).toArray();
     if (sold.length) return false;
     this.sql.exec(
       // The session's claim again keeps its first time: a payment it made since is not "early".
-      `INSERT INTO claims (address, buyer, nonce, origin, seed, word, name, level, tier, due, claimed, consent_nonce, consent_until, token_offered)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `INSERT INTO claims (address, buyer, nonce, origin, seed, word, name, level, tier, due, claimed, consent_nonce, consent_until)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT (address, buyer, nonce) DO UPDATE SET
          origin = excluded.origin, seed = excluded.seed, word = excluded.word, name = excluded.name,
          level = excluded.level, tier = excluded.tier, due = excluded.due,
          claimed = MIN(claims.claimed, excluded.claimed),
-         consent_nonce = excluded.consent_nonce, consent_until = excluded.consent_until,
-         token_offered = excluded.token_offered`,
+         consent_nonce = excluded.consent_nonce, consent_until = excluded.consent_until`,
       c.address,
       c.buyer,
       c.nonce,
@@ -274,7 +273,6 @@ export class Desk extends DurableObject<Env> {
       c.claimed,
       c.consent_nonce,
       c.consent_until,
-      c.token_offered,
     );
     return true;
   }

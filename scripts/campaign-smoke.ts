@@ -284,9 +284,6 @@ check(replay.error === 'session', `the session id a token stores opens no sessio
 // A C address deploys from the contract its page knew: after a new one, a tab still open must not sell.
 const stale = await ask('POST', '/claim', { nonce: session, nft: campaign.registry, address: others[0]!.address, buyer: wallet.publicKey(), hunt: others[0]!.hunt });
 check(stale.error === 'release', `a page of another NFT contract is refused before it pays ${JSON.stringify(stale)}`);
-// A page of before 2026-12-24 names no contract. It sells for this one, so it goes on.
-const older = await ask('POST', '/claim', { nonce: session, address: others[0]!.address, buyer: wallet.publicKey(), hunt: others[0]!.hunt });
-check(older.status === 200 && older.token, `a page open since before the upgrade still sells ${JSON.stringify(older.error ?? older.word)}`);
 // What the token's URI leads to: its metadata on IPFS, whose picture is pinned too.
 const gToken = await read(campaign.nft, 'token', [u32(gSale.token)]);
 const gUri = await read(campaign.nft, 'token_uri', [u32(gSale.token)]);
