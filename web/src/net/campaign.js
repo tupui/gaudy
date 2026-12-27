@@ -86,6 +86,15 @@ export function createCampaign({ gaudy, server }) {
     },
 
     /**
+     * The wallet signed the payment, which goes out next as `hash`, valid
+     * until `until`: the server holds its word for it, or says `word`, when
+     * another payment buys it.
+     */
+    hold({ nonce, address, buyer, hash, until }) {
+      return ask('POST', '/hold', { nonce, address, buyer, hash, until });
+    },
+
+    /**
      * The sale landed: the server checks it on chain and delivers. `nonce`:
      * the session that claimed it; `hunt`: as claimed, so that a C address is
      * deployed even when the server no longer has the claim.

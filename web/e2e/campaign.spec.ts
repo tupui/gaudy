@@ -6,7 +6,7 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
 
 import { campaign as campaignOf } from '../pkg/gaudy.js';
-import { AT, TESTNET, Wallet, consent, consentAndBuy, enter, huntAndGrab, line, short, stubKit } from './helpers';
+import { AT, TESTNET, Wallet, consent, consentAndBuy, enter, horizon, huntAndGrab, line, short, stubKit } from './helpers';
 
 const campaign = campaignOf() as { supply: number; server: string } | null;
 test.skip(!campaign, 'no campaign runs in this build');
@@ -39,14 +39,14 @@ function fresh() {
  * Hunts `word` (a fresh one unless given), opens its find, connects, and waits
  * for the server's answer on the card. Returns the word.
  */
-async function openFresh(page: Page, word = fresh()) {
+async function openFresh(page: Page, word = fresh(), wallet = buyer) {
   await huntAndGrab(page, word);
   await expect(page.locator('#nft-art')).toBeVisible();
   await expect(page.locator('#nft-traits')).not.toBeEmpty({ timeout: 15_000 });
   // Before any wallet, the registry says whether its name is free.
   await expect(page.locator('#nft-state span', { hasText: /^(NAME|NO NAME:) / })).toBeVisible({ timeout: 15_000 });
   await page.locator('#act').click();
-  await expect(page.locator('#stage-wallet')).toHaveText(`WALLET ${short(buyer.address)}`);
+  await expect(page.locator('#stage-wallet')).toHaveText(`WALLET ${short(wallet.address)}`);
   await expect(page.locator('#nft-state')).toContainText(`OF ${campaign!.supply} LEFT`, { timeout: 20_000 });
   return word;
 }
@@ -154,6 +154,34 @@ test('a campaign G sale delivers the NFT its card showed, with the name it said,
     await late.waitForTimeout(1000);
     await expect(late.locator('#found')).toBeHidden();
   }
+});
+
+test('two buyers ready to pay for one word: the first payment buys it, and the other never goes out', async ({ page, browser }) => {
+  await enter(page);
+  const word = await openFresh(page);
+  // Another visitor, with a wallet of their own and a C address of the same word.
+  const rival = new Wallet();
+  await Promise.all([rival.fund(), funded]);
+  const theirs = await browser.newContext();
+  await stubKit(theirs, rival);
+  const other = await theirs.newPage();
+  await enter(other);
+  await other.locator('.mode [data-mode="C"]').click();
+  await openFresh(other, word, rival);
+  await consent(other);
+  await expect(other.locator('#act')).toHaveAttribute('aria-disabled', 'false', { timeout: 20_000 });
+  // Their card is ready to pay when the first buyer does.
+  await consentAndBuy(page);
+  await expect(page.locator('#stamp')).toHaveText('YOURS', { timeout: 60_000 });
+  await other.locator('#act').click();
+  await expect(other.locator('#stamp')).toHaveText('TAKEN', { timeout: 20_000 });
+  await expect(other.locator('#lost-why')).toContainText('This word has its buyer');
+  // Their wallet signed, and paid nothing.
+  expect(rival.signs).toBe(1);
+  await other.waitForTimeout(6_000);
+  const account = await horizon(`/accounts/${rival.address}`);
+  expect(account.balances).toEqual([expect.objectContaining({ asset_type: 'native', balance: '10000.0000000' })]);
+  await theirs.close();
 });
 
 test('a campaign C sale needs no deployer and delivers its NFT, named', async ({ page }) => {

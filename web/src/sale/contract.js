@@ -11,8 +11,8 @@
 // (`settlePending`), and a second try on the same address waits for the
 // first payment instead of making another.
 //
-// It takes two steps, as an account's (account.js): `offerContract`, then
-// `payContract` once the wallet may open.
+// It takes two steps, as an account's (account.js, `hold` included):
+// `offerContract`, then `payContract` once the wallet may open.
 //
 // Network: one account read and one existence check, then the send and the
 // wait for its answer; on a later visit, one read per pending escrow.
@@ -53,13 +53,14 @@ export async function offerContract({ gaudy, chain, engine, find, wallet, escrow
  * error whose `name` says what; `sealed` means paid, and the salt did not
  * open. `sign` is called at once.
  */
-export async function payContract({ gaudy, chain, engine, find, wallet, deployer, offer, sign, escrows, onStep = () => {} }) {
+export async function payContract({ gaudy, chain, engine, find, wallet, deployer, offer, sign, escrows, hold = async () => {}, onStep = () => {} }) {
   onStep('sign');
   const signed = fromBase64(await sign(toBase64(offer.unsigned)));
-  onStep('submit');
   // The payment goes out as the wallet signed it: the module refuses it here
   // if the wallet changed anything, before money moves.
   gaudy.checkSigned(offer.tx, wallet, signed);
+  await hold(offer);
+  onStep('submit');
   const record = { hash: offer.hash, escrow: offer.escrow, signed, from: offer.from, until: offer.maxTime, address: find.address, price: offer.price, wallet, deployer };
   await escrows.put(record);
   const result = await settle(gaudy, escrows, record, await chain.send(signed, offer.hash, windowOf(record)));

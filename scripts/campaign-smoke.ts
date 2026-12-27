@@ -16,6 +16,9 @@
 //   is refused.
 // - A word sells once: another address of a word sold, or of a word whose
 //   name someone else holds, is refused before anything is paid.
+// - Several buyers of one word: the first signed payment holds it, and only
+//   the chain ends that: a payment that failed, or was never sent in its time,
+//   frees the word, one that landed sells it. Two at once: one goes out.
 // - A C sale whose claim the server does not have: the payer still gets the
 //   address, without the NFT. Less than the address's price deploys nothing.
 // - What a token stores of its session checks its luck under the luck key
@@ -53,8 +56,8 @@ import * as gaudy from '../web/pkg/gaudy.js';
 import { createHorizon } from '../web/src/net/horizon.js';
 import { createRpc } from '../web/src/net/rpc.js';
 import { createStellar } from '../web/src/net/stellar.js';
-import { buyAccount } from '../web/src/sale/account.js';
-import { buyContract } from '../web/src/sale/contract.js';
+import { buyAccount, offerAccount, payAccount } from '../web/src/sale/account.js';
+import { buyContract, offerContract, payContract } from '../web/src/sale/contract.js';
 import { memoryEscrows } from '../web/src/sale/escrows.js';
 
 initSync({ module: readFileSync(join(import.meta.dir, '../web/pkg/gaudy_bg.wasm')) });
@@ -121,11 +124,12 @@ const originOf = (session: string) => hex(hash(Buffer.from(session, 'hex')));
 
 const wallet = await funded();
 console.log(`wallet ${wallet.publicKey()}, client ${CLIENT}`);
-async function sign(unsigned: string) {
+const signer = (keys: Keypair) => async (unsigned: string) => {
   const tx = TransactionBuilder.fromXDR(unsigned, Networks.TESTNET);
-  tx.sign(wallet);
+  tx.sign(keys);
   return tx.toEnvelope().toXDR('base64');
-}
+};
+const sign = signer(wallet);
 
 /** Three letters no word list nor Rust holds, so that a run's word is new and can be a name. */
 function freshWord() {
@@ -319,6 +323,63 @@ const named = await claimed(accounts, 'G', session);
 await register(named.answer.name);
 const squatted = await ask('POST', '/claim', { nonce: session, nft: campaign.nft, address: named.find.address, buyer: wallet.publicKey(), hunt: named.hunt });
 check(squatted.error === 'word', `someone else takes the name ${named.answer.name}: the address no longer sells ${JSON.stringify(squatted)}`);
+
+// Several buyers of one word, each with an address of it and a claim that said it was free.
+const contested = (await claimed(accounts, 'G', session)).answer.word;
+async function buyerOf(engine: gaudy.Engine, kind: 'G' | 'C') {
+  const keys = await funded();
+  const { find, hunt } = hunted(engine, kind, contested);
+  const [own, buyer, address] = [kind === 'G' ? session : cSession, keys.publicKey(), find.address];
+  const kept = memoryEscrows();
+  const sale = { gaudy, chain, engine, find, wallet: buyer, deployer: campaign.nft, sign: signer(keys), escrows: kept };
+  const claim = () => ask('POST', '/claim', { nonce: own, nft: campaign.nft, address, buyer, hunt });
+  const hold = ({ hash, maxTime }: { hash: string; maxTime: number }) => ask('POST', '/hold', { nonce: own, address, buyer, hash, until: maxTime });
+  check((await claim()).status === 200, `${contested} is free: ${address} may be bought`);
+  return {
+    keys, address, kept, claim, hold,
+    offer: () => (kind === 'G' ? offerAccount(sale) : offerContract(sale)) as Promise<any>,
+    pay: (offer: any, held: (offer: any) => Promise<any>) => (kind === 'G' ? payAccount : payContract)({ ...sale, offer, hold: held } as any) as Promise<any>,
+    tell: (sold: any) => ask('POST', '/paid', { nonce: own, address, hash: sold.hash, salt: sold.salt }),
+  };
+}
+const [slow, one, two] = [await buyerOf(accounts, 'G'), await buyerOf(accounts, 'G'), await buyerOf(contracts, 'C')];
+/** A signed payment of `slow`'s that the chain will refuse: more than the wallet holds. */
+const doomed = new TransactionBuilder(await server.getAccount(slow.keys.publicKey()), { fee: BASE_FEE, networkPassphrase: Networks.TESTNET })
+  .addOperation(Operation.payment({ destination: site.payTo, asset: Asset.native(), amount: '1000000' }))
+  .setTimeout(300)
+  .build();
+doomed.sign(slow.keys);
+const until = Number(doomed.timeBounds!.maxTime);
+check((await slow.hold({ hash: hex(doomed.hash()), maxTime: until })).held, 'a signed payment holds its word');
+const stopped = await two
+  .pay(await two.offer(), async (offer) => {
+    const { error } = await two.hold(offer);
+    if (error) throw Object.assign(new Error(error), { name: error });
+  })
+  .catch((error) => error.name);
+check(stopped === 'word' && !(await two.kept.all()).length, `another buyer's signed payment is not sent (${stopped})`);
+check((await one.claim()).error === 'word', 'and a card of the word says it is taken');
+await server.sendTransaction(doomed);
+check((await server.pollTransaction(hex(doomed.hash()), { attempts: 30 })).status === 'FAILED', 'the first payment fails on chain');
+check((await one.claim()).status === 200, 'so the word is free again, at once');
+// Any transaction that is in will not do: it must buy the address, at its price.
+check((await slow.hold({ hash: await pay(slow.keys, hex(Keypair.fromPublicKey(slow.address).rawPublicKey()), 1), maxTime: until })).held, 'a payment of one stroop is told as the sale');
+check((await one.claim()).status === 200, 'and holds nothing');
+// Signed and never sent: its time limit ends it, as the ledgers tell time.
+const never = { hash: nonce(), maxTime: Math.floor(Date.now() / 1000) + 5 };
+check((await slow.hold(never)).held, 'another payment holds the word, and is never sent');
+check((await one.claim()).error === 'word', 'while it may still land, the word is taken');
+const offers = [await one.offer(), await two.offer()] as const;
+while (Number((await server.getTransaction(never.hash)).latestLedgerCloseTime) <= never.maxTime) await Bun.sleep(1000);
+const asked = await Promise.all([one.hold(offers[0]), two.hold(offers[1])]);
+check(asked.filter((a) => a.held).length === 1 && asked.some((a) => a.error === 'word'), `then two buyers at once: one gets the word ${JSON.stringify(asked)}`);
+const [winner, loser, offer] = asked[0].held ? [one, two, offers[0]] : [two, one, offers[1]];
+const won = await winner.pay(offer, () => winner.hold(offer));
+check(won.status === 'bought', `${winner.address} is bought`);
+check((await loser.claim()).error === 'word', 'the payment is in: the word is sold before the server hears of it');
+check((await winner.tell(won)).status === 200, 'and the server takes the payment');
+const wonSale = await delivered(winner.address);
+check(wonSale.token !== null, `token ${wonSale.token} delivered to the one who paid`);
 
 // A C sale the server has no claim of: a claim pruned, lost, or of another session.
 const lost = hunted(contracts, 'C');

@@ -9,6 +9,9 @@
 //   `nft`: the contract the page sells for. A C address deploys from that one
 //   alone, so a page built for another contract is refused before it pays.
 //   For a G address whose name is free, `consent`: what the wallet signs.
+// - POST /hold {nonce, address, buyer, hash, until}: the wallet signed the
+//   payment, and the page is about to send it. Its word is held for it, or
+//   refused: another payment for the word is in, or may still land.
 // - POST /paid {nonce, address, hash, salt?, consent?, hunt?}: the sale
 //   landed; the server checks its payment on chain and delivers.
 //   - A C address: the payment and the salt are enough, and the contract
@@ -93,11 +96,12 @@ api.post("/claim", async (c) => {
       }),
       exists(net, address),
       latestLedger(net),
+      c.env.desk.bought(claimed.word, address),
     ]);
   } catch (error) {
     return refuse(c, 503, "chain", String(error));
   }
-  const [next, max, wordToken, manifest, nameHolder, taken, ledger] = reads as [
+  const [next, max, wordToken, manifest, nameHolder, taken, ledger, bought] = reads as [
     number,
     number,
     number | null,
@@ -105,6 +109,7 @@ api.post("/claim", async (c) => {
     string | null,
     boolean,
     number,
+    boolean,
   ];
   if (!manifest || Buffer.from(manifest).toString("hex") !== campaign.manifestHash) {
     return refuse(c, 503, "art", "the contract keeps other art than this build draws");
@@ -117,7 +122,7 @@ api.post("/claim", async (c) => {
   if (left === 0) return refuse(c, 410, "over", "every token is minted or paid for: the campaign is over");
   // A word sells once, with its token and its name: once either is another's, it no longer does.
   const named = claimed.nameable;
-  if (wordToken != null || pending.word || (named && nameHolder !== null)) return refuse(c, 409, "word", "the word is taken");
+  if (wordToken != null || pending.word || bought || (named && nameHolder !== null)) return refuse(c, 409, "word", "the word is taken");
   const due = claimed.price;
   const tier = TIERS.indexOf(claimed.tier);
   // The wallet's claim of the address again keeps the consent it offered, so a
@@ -151,7 +156,7 @@ api.post("/claim", async (c) => {
     level: claimed.level,
     tier: claimed.tier,
     price: due,
-    // For pages of before 2026-12-24, which sold without a token too.
+    // For pages of up to 2026-12-24, which grey out the card without it.
     token: true,
     named,
     left,
@@ -160,6 +165,20 @@ api.post("/claim", async (c) => {
     consentNonce: consent ? consent.nonce.toString() : null,
     consentUntil: consent?.until ?? null,
   });
+});
+
+api.post("/hold", async (c) => {
+  const b = await body(c);
+  const [nonce, address, buyer, hash, until] = [text(b.nonce), text(b.address), text(b.buyer), text(b.hash), Number(b.until)];
+  if (!HEX32.test(hash) || !Number.isSafeInteger(until)) return refuse(c, 400, "input");
+  const claimed = c.env.desk.claimOf(address, buyer, nonce);
+  if (!claimed) return refuse(c, 404, "unclaimed", "no claim of this address by this session and this wallet");
+  try {
+    if (!(await c.env.desk.hold(claimed, hash, until))) return refuse(c, 409, "word", "another sale buys the word");
+  } catch (error) {
+    return refuse(c, 503, "chain", String(error));
+  }
+  return c.json({ held: true });
 });
 
 api.post("/paid", async (c) => {

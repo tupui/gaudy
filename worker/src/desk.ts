@@ -9,7 +9,7 @@
 import { DurableObject } from "cloudflare:workers";
 
 import { api } from "./api";
-import { balance } from "./chain";
+import { balance, landed, type Hold } from "./chain";
 import { deliver } from "./deliver";
 import type { Net } from "./module";
 import { serves, settings } from "./networks";
@@ -127,6 +127,15 @@ export class Desk extends DurableObject<Env> {
       CREATE UNIQUE INDEX IF NOT EXISTS one_sale ON claims (address) WHERE state != 'claimed';
       CREATE INDEX IF NOT EXISTS claims_waiting ON claims (state, next_at);
       CREATE INDEX IF NOT EXISTS claims_by_word ON claims (word, state);
+      -- the signed payments for a word (chain.ts, Hold)
+      CREATE TABLE IF NOT EXISTS holds (
+        hash TEXT PRIMARY KEY,
+        word TEXT NOT NULL,
+        address TEXT NOT NULL,
+        due INTEGER NOT NULL,
+        until INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS holds_by_word ON holds (word);
     `);
   }
 
@@ -171,13 +180,14 @@ export class Desk extends DurableObject<Env> {
   /**
    * Forgets what is no longer needed: sessions, and their client, once over
    * and counted; claims nobody said were paid after `CLAIM_DAYS`, by when a
-   * page that closed before telling has had its visits to tell. Paid sales
-   * stay: they are the campaign's record.
+   * page that closed before telling has had its visits to tell, and their
+   * holds with them. Paid sales stay: they are the campaign's record.
    */
   private prune(now: number): void {
     const lasts = Number(this.env.SESSION_HOURS) * HOUR_MS;
     this.sql.exec("DELETE FROM sessions WHERE opened < ?", now - Math.max(lasts, DAY_MS));
     this.sql.exec("DELETE FROM claims WHERE state = 'claimed' AND claimed < ?", now - CLAIM_DAYS * DAY_MS);
+    this.sql.exec("DELETE FROM holds WHERE address NOT IN (SELECT address FROM claims)");
   }
 
   /** A session still open, or null. A sale does not use it up: an address shows the same NFT all session. */
@@ -196,6 +206,37 @@ export class Desk extends DurableObject<Env> {
       .toArray();
     const { n } = this.sql.exec<{ n: number }>("SELECT count(*) AS n FROM claims WHERE state = 'paid' AND token_offered = 1").one();
     return { word: held.length > 0, count: n };
+  }
+
+  /** The payments for `word` on another address than `address`. */
+  private rivals(word: string, address: string): Hold[] {
+    return this.sql.exec<Hold>("SELECT hash, address, due, until FROM holds WHERE word = ? AND address != ?", word, address).toArray();
+  }
+
+  /**
+   * Whether `word` is another address's: a payment for it is in, or may still
+   * land. One that never will is forgotten.
+   */
+  async bought(word: string, address: string): Promise<boolean> {
+    for (const rival of this.rivals(word, address)) {
+      if ((await landed(this.net, rival)) !== false) return true;
+      this.sql.exec("DELETE FROM holds WHERE hash = ?", rival.hash);
+    }
+    return false;
+  }
+
+  /**
+   * Holds a claim's word for its signed payment, about to be sent. The chain
+   * ends the hold, not a clock of ours: once the payment is in the word is
+   * sold, and once it cannot land the word is free. `false` if the word is
+   * another's.
+   */
+  async hold({ word, address, due }: ClaimRow, hash: string, until: number): Promise<boolean> {
+    // Asked again: another sale may have come while the chain answered.
+    if ((await this.bought(word, address)) || this.rivals(word, address).length) return false;
+    const latest = Math.floor(Date.now() / 1000) + this.net.validSecs;
+    this.sql.exec("INSERT OR IGNORE INTO holds (hash, word, address, due, until) VALUES (?, ?, ?, ?, ?)", hash, word, address, due, Math.min(until, latest));
+    return true;
   }
 
   /**
@@ -347,6 +388,8 @@ export class Desk extends DurableObject<Env> {
           got.note,
           ...where,
         );
+        // No token came of it: the word is free again.
+        if (got.token === null) this.sql.exec("DELETE FROM holds WHERE hash = ?", claim.hash);
         console.log(JSON.stringify({ network: this.net.network, delivered: claim.address, ...got }));
       } catch (error) {
         const tries = claim.tries + 1;

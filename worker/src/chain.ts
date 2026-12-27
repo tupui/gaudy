@@ -190,9 +190,29 @@ export async function payment(net: Net, txHash: string): Promise<Payment | null>
     await new Promise((done) => setTimeout(done, LAG_POLL_MS));
     got = await failover(net, (s) => s.getTransaction(txHash));
   }
+  return paidBy(net, txHash, got);
+}
+
+/** What the sale `txHash` paid, from a node's answer, or from Horizon when the node has none. */
+async function paidBy(net: Net, txHash: string, got: rpc.Api.GetTransactionResponse): Promise<Payment | null> {
   if (got.status === rpc.Api.GetTransactionStatus.NOT_FOUND) return older(net, txHash);
   if (got.status !== rpc.Api.GetTransactionStatus.SUCCESS) return null;
   return sale(net, TransactionBuilder.fromXDR(got.envelopeXdr, net.passphrase), Number(got.createdAt));
+}
+
+/** A signed payment for an address: its transaction, the stroops due and its time limit, Unix seconds. */
+export type Hold = { hash: string; address: string; due: number; until: number };
+
+/**
+ * Whether a payment is in. `false` once it never will be: it failed, it buys
+ * something else, or a ledger closed after its time limit without it. `null`
+ * while it may still land.
+ */
+export async function landed(net: Net, { hash, address, due, until }: Hold): Promise<boolean | null> {
+  const got = await failover(net, (s) => s.getTransaction(hash));
+  if (got.status === rpc.Api.GetTransactionStatus.NOT_FOUND && got.latestLedgerCloseTime <= until) return null;
+  const paid = await paidBy(net, hash, got);
+  return paid !== null && paid.memo === raw(address) && paid.paid >= due;
 }
 
 /**

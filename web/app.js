@@ -1122,6 +1122,7 @@ async function saleStep(s, step) {
       deployer: state.deployer,
       offer,
       sign: signWith,
+      hold: s.token?.claim ? (signed) => holdWord(hit, signed) : undefined,
       escrows: app.escrows,
       onStep: (phase) => {
         // From here on a payment may land, and the server has it to deliver.
@@ -1167,7 +1168,7 @@ const LOSSES = {
   gone: ['GONE', 'This find was dropped. Pick another.', null],
   mismatch: ['GONE', 'This find was dropped. Pick another.', null],
   price: ['NEW PRICE', 'The price changed. Open it again.', null],
-  word: ['TAKEN', 'This word has its owner: each sells once during the campaign. Nothing moved.', null],
+  word: ['TAKEN', 'This word has its buyer: each sells once during the campaign. Nothing moved.', null],
   release: ['OLD PAGE', 'This page is older than the campaign it sells for. Reload it. Nothing moved.', null],
   offline: ['NO SIGNAL', 'The network did not answer. Nothing moved.', 'TRY AGAIN'],
   unknown: ['NO SIGNAL', 'No answer from the network yet. Your wallet shows whether it went through.', null],
@@ -1388,6 +1389,15 @@ async function claimToken(s) {
   return true;
 }
 
+/** Two buyers may sign for one word: the server lets the first one's payment go out, and the other's stays here. */
+async function holdWord(hit, { hash, maxTime }) {
+  try {
+    await app.server.hold({ nonce: hit.claimed.nonce, address: hit.address, buyer: state.wallet, hash, until: maxTime });
+  } catch (error) {
+    throw error.code === 'word' ? Object.assign(new Error('word'), { name: 'word' }) : error;
+  }
+}
+
 /** Whether the wallet has still to sign the name's consent: the card's next press. */
 function asksName({ hit, offer, token }) {
   return !!offer && !!hit.claimed?.preimage && !hit.claimed.consent && !token?.noName;
@@ -1537,7 +1547,6 @@ function paintNft(s) {
     return;
   }
   const level = app.campaign.levels[t.claim.level];
-  el.member.classList.toggle('is-none', !!t.answer && !t.answer.token);
   el.nftLevel.textContent = level;
   el.nftWhat.textContent = `${crew.name}, wearing ${t.claim.word}`;
   const drawn = t.drawn ? luck(t.drawn) : [];

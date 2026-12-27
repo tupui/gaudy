@@ -9,7 +9,9 @@
 //
 // `engine` is the find's engine, in a worker or in process: its methods may
 // return promises. `sign` takes the unsigned envelope in base64 and returns
-// the signed one, or throws an error named `cancelled`. Network: one ledger
+// the signed one, or throws an error named `cancelled`. `hold` gets the offer
+// once the wallet has signed it: what it throws stops the sale before anything
+// is sent. Network: one ledger
 // read (cached), one account read and one existence check, then the send and
 // the wait for its answer.
 
@@ -36,11 +38,12 @@ export async function offerAccount({ chain, engine, find, wallet, now = () => Da
  * whose `name` says what (the module's, `cancelled`, `offline`, `unknown`).
  * Only `unknown` comes after the sale was sent. `sign` is called at once.
  */
-export async function payAccount({ gaudy, chain, engine, find, wallet, offer, sign, onStep = () => {} }) {
+export async function payAccount({ gaudy, chain, engine, find, wallet, offer, sign, hold = async () => {}, onStep = () => {} }) {
   onStep('sign');
   const signed = fromBase64(await sign(toBase64(offer.unsigned)));
-  onStep('submit');
   const envelope = gaudy.finalizeAccount(offer.tx, wallet, signed, offer.vanity, offer.vanitySignature);
+  await hold(offer);
+  onStep('submit');
   const answer = await chain.send(envelope, offer.hash, { from: offer.from, until: offer.maxTime });
   if (answer.status !== 'SUCCESS') return { ...lost(gaudy, answer), hash: offer.hash };
   await engine.forget(find.handle);

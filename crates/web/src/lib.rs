@@ -934,7 +934,8 @@ pub fn draw_token(seed: &[u8], kind_letter: &str, level: u32, tier_name: &str) -
 }
 
 /// Every network the campaign runs on, for its server, which serves them all:
-/// `[{network, passphrase, payTo, rpc, horizon, nft, registry}]`.
+/// `[{network, passphrase, payTo, rpc, horizon, nft, registry, validSecs}]`,
+/// `validSecs` being how long a sale's transaction can still land.
 #[cfg(feature = "render")]
 #[wasm_bindgen]
 pub fn networks() -> Array {
@@ -951,6 +952,7 @@ pub fn networks() -> Array {
                 ("horizon", n.horizon.into()),
                 ("nft", contract.into()),
                 ("registry", registry.into()),
+                ("validSecs", (site::SALE.valid_secs as f64).into()),
             ])))
         })
         .collect()

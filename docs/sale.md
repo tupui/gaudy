@@ -33,6 +33,12 @@ name gets one more press before BUY NOW, SIGN THE NAME, since the wallet signs
 that apart from the payment. A wallet that will not sign it buys the address
 and its NFT without the name.
 
+Two buyers may still sign a payment for the same word. So the page sends none
+before the server holds the word for it, by its transaction's hash. The chain
+says when a hold ends: a payment that landed has sold the word, and one that
+failed, or did not land within its time limit, frees it. The other buyer sees
+TAKEN, and their signed payment is never sent.
+
 A campaign's `C` address deploys only from the NFT contract it was ground for.
 The server therefore refuses a page built for another contract: the card shows
 OLD PAGE, and nothing is signed.

@@ -22,6 +22,8 @@ export interface Net {
   /** The campaign's NFT contract, also the deployer of its C addresses. */
   nft: string;
   registry: string;
+  /** Seconds a sale's transaction can still land, from when it is built. */
+  validSecs: number;
 }
 
 export interface Campaign {
