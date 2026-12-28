@@ -143,7 +143,8 @@ export async function huntAndGrab(page: Page, word: string, at = AT.top) {
 /** Presses BUY NOW, which first asks for the consent, then ticks it: the card makes the sale ready. */
 export async function consent(page: Page) {
   const act = page.locator('#act');
-  await expect(act).toHaveText('BUY NOW');
+  // A campaign's card first waits for its server, for as long as the page does (net/campaign.js).
+  await expect(act).toHaveText('BUY NOW', { timeout: 15_000 });
   await expect(act).toHaveAttribute('aria-disabled', 'true');
   // aria-disabled, not disabled: a user can press it, which Playwright only does when forced.
   await act.click({ force: true });
