@@ -131,6 +131,11 @@ envelope the wallet signed.
 | No answer two minutes past the time limit | NO SIGNAL | The outcome is unknown. A contract's escrow stays: TRY AGAIN waits for its payment, and its salt shows on a later visit once it lands. An account that then shows as taken still reads NO SIGNAL, since that payment may have created it. |
 | Success, but the salt does not open | PAID | The escrow stays, and the buyer is asked to write to us. |
 
+A sale that did not happen but can be tried again, one the wallet did not sign
+included, keeps its address when the buyer closes the card: it moves under the
+word's input, with GRAB. The page then reloads into a new release only once
+the buyer dismisses it, since a reload loses the address and its key.
+
 The escrow of a contract sale goes to the browser's IndexedDB before the
 payment is sent. Once the payment lands, the record also keeps the network's
 result, so the salt opens again from the record alone. The record is deleted

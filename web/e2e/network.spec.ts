@@ -103,3 +103,66 @@ test('every RPC down: an error stamp and nothing signed', async ({ page, context
   expect(refused).toBeGreaterThan(0);
   expect(wallet.signs).toBe(0);
 });
+
+test('a sale that failed keeps its address, though a new release waits to reload the page', async ({ browser }) => {
+  test.setTimeout(75_000);
+  const wallet = new Wallet();
+  const funded = wallet.fund();
+  funded.catch(() => {});
+  // With the site's service worker, which brings its releases.
+  const context = await browser.newContext({ serviceWorkers: 'allow' });
+  await stubKit(context, wallet);
+  const rpc = new Set(site.rpc.map((url: string) => new URL(url).origin));
+  // The wallet's account cannot be read. The ledger can: its failure would hold for a minute (net/cache.js).
+  let down = true;
+  await context.route(
+    (url) => rpc.has(url.origin),
+    (route) => (down && route.request().postData()?.includes('getLedgerEntries') ? route.abort() : route.continue()),
+  );
+
+  const page = await context.newPage();
+  await enter(page);
+  await page.waitForFunction(() => !!navigator.serviceWorker.controller);
+  await page.locator('#feed .hit').first().click({ timeout: 10_000 });
+  const address = (await page.locator('#hero').getAttribute('aria-label'))!;
+  // A release is a new worker: the same one under another address is one too.
+  await page.evaluate(async () => {
+    const taken = new Promise((resolve) => navigator.serviceWorker.addEventListener('controllerchange', resolve, { once: true }));
+    await navigator.serviceWorker.register('./sw.js?next');
+    await taken;
+  });
+
+  // The network does not answer: the card closes, and its address stays to be tried again.
+  const act = page.locator('#act');
+  await act.click();
+  await consent(page);
+  await expect(page.locator('#stamp')).toHaveText('NO SIGNAL', { timeout: 30_000 });
+  const kept = async () => {
+    await page.waitForTimeout(1_500);
+    await expect(page.locator('.splash')).toHaveCount(0);
+    await expect(page.locator('#found-addr')).toHaveAttribute('data-address', address);
+  };
+  await page.locator('#lost-back').click();
+  await kept();
+
+  // It sells once the network answers, and stays too when the wallet does not sign.
+  down = false;
+  await funded;
+  await page.locator('#found-grab').click();
+  await page.locator('#consent-box').check();
+  await expect(act).toHaveText(/^(SIGN THE NAME|BUY NOW)$/, { timeout: 30_000 });
+  if ((await act.textContent()) === 'SIGN THE NAME') {
+    await act.click();
+    await expect(act).toHaveText('BUY NOW', { timeout: 20_000 });
+  }
+  wallet.refusal = 'The user rejected this request.';
+  await act.click();
+  await expect(page.locator('#status')).toHaveText('Not signed: The user rejected this request.', { timeout: 15_000 });
+  await page.locator('#stage-back').click();
+  await kept();
+
+  // Dismissed, it holds the release no longer.
+  await page.locator('#found-x').click();
+  await expect(page.locator('.splash')).toBeVisible({ timeout: 10_000 });
+  await context.close();
+});

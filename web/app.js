@@ -1002,10 +1002,27 @@ function closeStage() {
   if (s.phase === 'won' && s.sale.kind === 'C' && performance.now() - s.wonAt >= READ_MS) forgetSalt(s.sale).catch(() => {});
   // Consented to, but never sent: the server has nothing to deliver.
   if (s.hit.claimed && !s.hit.sent) app.deliveries.delete(s.hit.address).catch(() => {});
+  const kept = keepFind(s);
   drop(s.hit);
-  if (s.from?.isConnected && !s.from.disabled) s.from.focus({ preventScroll: true });
+  if (kept) el.foundGrab.focus();
+  else if (s.from?.isConnected && !s.from.disabled) s.from.focus({ preventScroll: true });
   else el.feed.querySelector('.hit:not(:disabled)')?.focus({ preventScroll: true });
   if (!showRecovered()) reloadIfPending();
+}
+
+/**
+ * A sale the buyer consented to that did not happen but can be tried again:
+ * its find stays in the card under the input, and so holds off a reload,
+ * which would lose its key. True if it stays.
+ */
+function keepFind({ hit, phase, retry }) {
+  const again = phase === 'lost' ? retry : phase !== 'won' && el.consentBox.checked;
+  if (!again || !hit.find) return false;
+  if (!state.finds.includes(hit)) state.finds.push(hit);
+  state.shown = state.finds.indexOf(hit);
+  if (state.finds.length >= MAX_FINDS) endHunt();
+  paintFound();
+  return true;
 }
 
 const PHASES = {
@@ -1184,6 +1201,7 @@ function lose(kind, detail) {
   s.phase = 'lost';
   if (!(kind in LOSSES)) kind = 'error';
   const [word, why, retry] = LOSSES[kind];
+  s.retry = !!retry;
   slam(word, 'is-loss');
   el.hero.classList.add('is-lost');
   el.deal.hidden = true;
