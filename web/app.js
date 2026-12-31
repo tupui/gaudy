@@ -947,10 +947,10 @@ async function connectWallet() {
   if (state.wallet && !state.stage) el.yoursTitle.focus();
 }
 
-/** DISCONNECT opens right under the address, as wide. */
+/** DISCONNECT takes the place of the address, in the same box. */
 function placeDisconnect() {
-  const { left, bottom, width } = el.connect.getBoundingClientRect();
-  Object.assign(el.disconnect.style, { left: `${left}px`, top: `${bottom + 8}px`, width: `${width}px` });
+  const { left, top, width, height } = el.connect.getBoundingClientRect();
+  Object.assign(el.disconnect.style, { left: `${left}px`, top: `${top}px`, width: `${width}px`, height: `${height}px` });
 }
 
 async function disconnectWallet() {
@@ -2239,7 +2239,8 @@ function wire() {
   for (const b of [el.stageHelp, el.how]) b.addEventListener('click', () => openHelp(b, state.stage?.hit.kind));
   el.helpBack.addEventListener('click', closeHelp);
   el.yoursConnect.addEventListener('click', connectWallet);
-  el.disconnect.addEventListener('click', disconnectWallet);
+  // Not on the second press of a double-click, whose first one put it there.
+  el.disconnect.addEventListener('click', (e) => { if (e.detail < 2) disconnectWallet(); });
   el.copy.addEventListener('click', () => state.stage && copyText(state.stage.hit.address, el.copy));
   el.deploy.addEventListener('click', () => state.stage?.command && copyText(state.stage.command, el.deploy));
   el.share.addEventListener('click', () => state.stage && share(el.share));

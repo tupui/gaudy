@@ -248,8 +248,8 @@ body:not([data-view='feed']) :is(.rate, .btn-pause, .hunt) { display: none; }
 .btn-pause[aria-pressed='true'] .i-play { display: inline; }
 .btn-pause[aria-pressed='true'] { border-color: var(--acid); color: var(--acid); }
 #connect.is-on { border-color: var(--acid); color: var(--acid); }
-/* under the wallet's address, which opens it (app.js, placeDisconnect) */
-#disconnect { position: fixed; inset: auto; margin: 0; background: var(--void); }
+/* in the place of the wallet's address, once that is pressed (app.js, placeDisconnect) */
+#disconnect { position: fixed; inset: auto; margin: 0; padding: 0; background: var(--void); }
 #disconnect:not(:popover-open) { display: none; }
 #connect.is-bad { border-color: var(--hazard); color: var(--hazard); }
 
