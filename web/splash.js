@@ -81,7 +81,8 @@ export function createSplash({ art, onEnter }) {
   });
 
   el.append(head, stage);
-  if (!card) el.append(line, go, legal);
+  if (card) head.append(line);
+  else el.append(line, go, legal);
   document.body.append(el);
 
   // ── the one way out ─────────────────────────────────────────────────────

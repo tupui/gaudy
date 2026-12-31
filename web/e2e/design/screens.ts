@@ -14,6 +14,7 @@ export const ROWS: { id: string; title: string; boards: Board[] }[] = [
       { name: 'Splash', title: 'Splash' },
       { name: 'SplashEnd', title: 'Splash, the drop is over' },
       phone('SplashPhone', 'Splash'),
+      { name: 'SocialCard', title: 'Social card, what a shared link shows' },
     ],
   },
   {
@@ -58,7 +59,6 @@ export const ROWS: { id: string; title: string; boards: Board[] }[] = [
     title: 'A sale that stops',
     boards: [
       { name: 'Refused', title: 'Refused in the wallet' },
-      { name: 'NoFunds', title: 'Not enough XLM' },
       { name: 'NoSignal', title: 'No answer, TRY AGAIN' },
       { name: 'Stops', title: 'Every way a sale stops' },
     ],

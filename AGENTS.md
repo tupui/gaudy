@@ -70,16 +70,16 @@ To redraw (all of it lands in `web/e2e/design-out/`, not committed):
 |---|---|---|
 | Map | `Main` | `e2e/design/map.ts` |
 | Look, beside the map | `Look` | `theme.css`, `:root` |
-| Arrive | `Splash`, `SplashEnd`, `SplashPhone` | `splash.js`, `art-ibex.js`, `src/campaign/melt.js`, its texts in `campaigns/dripped/campaign.toml` |
+| Arrive | `Splash`, `SplashEnd`, `SplashPhone`, `SocialCard` | `splash.js`, `art-ibex.js`, `src/campaign/melt.js`, its texts in `campaigns/dripped/campaign.toml`; the social card is `?card`, saved to `assets/card.png` by `capture.ts` |
 | Find an address | `Feed`, `FeedPaused`, `HuntPlaces`, `HuntRunning`, `HuntFound`, `HuntTaken`, `FeedPhone`, `HuntPlacesPhone`, `HuntFoundPhone` | `app.js`: `row`, `setPaused`, `onWord`, `paintChips`, `paintHunting`, `paintFound`, `stopIfTaken` |
 | Buy a G account | `Card`, `CardWallet`, `CardName`, `CardReady`, `CardSending`, `Bought`, `CardPhone`, `BoughtPhone` | `app.js`: `openCard`, `PHASES`, `paintNft`, `tokenLines`, `win`; `drips.js`, `src/campaign/token.js`, `src/sale/account.js` |
 | Buy a C contract | `CardContract`, `BoughtContract` | the same, `paintDeploy`, `src/sale/contract.js` |
-| A sale that stops | `Refused`, `NoFunds`, `NoSignal`, `Stops` | `app.js`: `LOSSES`, `lose`; `src/sale/answer.js`, `docs/sale.md` |
+| A sale that stops | `Refused`, `NoSignal`, `Stops` | `app.js`: `LOSSES`, `lose`; `src/sale/answer.js`, `docs/sale.md` |
 | Come back to what you own | `YoursNoWallet`, `YoursEmpty`, `Yours`, `YoursCard`, `YoursPhone`, `ReceiptPhone` | `app.js`: `openYours`, `openSold`, `paintOwn`, `fillReceipt`; `src/sale/purchases.js`, `src/sale/receipt.js` |
 | Look around the gallery | `Gallery`, `GalleryFilter`, `GalleryCard`, `GalleryPhone` | `app.js`: `openGallery`, `paintGallery`; `src/net/tokens.js` |
 | Get help | `Help`, `HelpPhone` | `index.html`, `#help` |
 
-Not drawn: the legal pages, the social card, the printed receipt (the phone's, on one page), the TESTNET strip, a phone held sideways, the phone's stopped sales, a build without the campaign (the deployer field, a contract's salt), the splash on a network without the campaign's contracts (`soon`), a card whose server refuses or whose word gets no name, a contract paid in a tab closed since, a sold row of the feed, a stopped grinder, and the gallery and YOURS while the network does not answer.
+Not drawn: the legal pages, the printed receipt (the phone's, on one page), the TESTNET strip, a phone held sideways, the phone's stopped sales, a build without the campaign (the deployer field, a contract's salt), the splash on a network without the campaign's contracts (`soon`), a card whose server refuses or whose word gets no name, a contract paid in a tab closed since, a sold row of the feed, a stopped grinder, and the gallery and YOURS while the network does not answer.
 
 ## The sale, and what it does not stop
 

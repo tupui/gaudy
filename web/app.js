@@ -2433,3 +2433,5 @@ const splash = createSplash({
   },
 });
 if (!splash.card) boot();
+// The card draws from the campaign's texts alone: no network, no grinder.
+else init({ module_or_path: wasmUrl }).then(() => loaded({ campaign: gaudy.landing() }));

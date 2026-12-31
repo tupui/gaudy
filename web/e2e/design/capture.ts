@@ -138,6 +138,15 @@ test('arrive', async ({ page, context }) => {
   await shot(page, 'SplashEnd');
 });
 
+// The picture a shared link shows, as it ships: assets/card.png.
+test('the social card', async ({ page }) => {
+  await page.setViewportSize({ width: 1200, height: 630 });
+  await page.goto('/?card');
+  await expect(page.locator('.is-molten .splash-member').first()).toBeVisible({ timeout: 15_000 });
+  await shot(page, 'SocialCard');
+  await page.screenshot({ path: '../assets/card.png', scale: 'css' });
+});
+
 test('find an address, and what cannot be bought', async ({ page, context }) => {
   await stubKit(context, stranger);
   await enter(page);
@@ -186,27 +195,6 @@ test('find an address, and what cannot be bought', async ({ page, context }) => 
   await expect(page.locator('#stamp')).toHaveText('NO SIGNAL', { timeout: 60_000 });
   await shot(page, 'NoSignal');
   await page.unroute(/rpc|soroban/, silent);
-
-  // The chain's answer for the wallet's account, with 2 XLM on it.
-  await page.route(/rpc|soroban/, async (route) => {
-    if (!route.request().postData()?.includes('getLedgerEntries')) return route.continue();
-    const response = await route.fetch();
-    const body = await response.json();
-    for (const entry of body.result?.entries ?? []) {
-      const data = Buffer.from(entry.xdr, 'base64');
-      if (data.readUInt32BE(0) !== 0) continue;
-      data.writeBigInt64BE(20_000_000n, 40);
-      entry.xdr = data.toString('base64');
-    }
-    return route.fulfill({ response, json: body });
-  });
-  await enter(page);
-  await hunt(page);
-  await grab(page);
-  await connect(page);
-  await consent(page);
-  await expect(page.locator('#stamp')).toHaveText('NO FUNDS', { timeout: 20_000 });
-  await shot(page, 'NoFunds');
 });
 
 test('buy a G account', async ({ page, context }) => {

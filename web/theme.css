@@ -218,7 +218,7 @@ button, input { font: inherit; color: inherit; border-radius: 0; }
   transform: translateY(calc((0.5 - var(--mark-mid)) * 100%));
 }
 
-/* FEED, GALLERY, YOURS and Help, the one on show in acid */
+/* FEED, GALLERY and YOURS, the one on show in acid */
 .nav { display: flex; align-items: center; gap: 24px; }
 .nav button {
   min-width: 44px;
@@ -239,9 +239,10 @@ body:not([data-view='feed']) :is(.rate, .btn-pause, .hunt) { display: none; }
 .rate b { color: var(--bone); font: 700 var(--t-m)/1 var(--data); }
 
 /* PAUSE and CONNECT: one frame, one size; on a phone PAUSE is its icon's
-   square, so CONNECT has room for its longest label */
+   square. Help is a square in the corner, where a card has its own */
 .acts { display: flex; grid-column: -2; gap: 8px; }
 .acts .btn { width: 136px; }
+.acts .btn-help { width: var(--h); }
 .btn-pause .icon { width: 18px; height: 18px; fill: currentColor; }
 .btn-pause .i-play,
 .btn-pause[aria-pressed='true'] .i-pause { display: none; }
@@ -982,6 +983,8 @@ body:not([data-view='feed']) :is(.rate, .btn-pause, .hunt) { display: none; }
   .rate b { font-size: var(--t-s); }
   .acts { grid-area: acts; }
   .acts .btn-pause { width: var(--h); padding: 0; }
+  /* what the mark and the two squares leave of the row */
+  .acts :is(#connect, #disconnect) { width: clamp(118px, 100vw - 242px, 136px); padding: 0; }
   .frozen { position: sticky; top: 116px; z-index: 9; padding-block: 6px; }
   .frozen-word { padding: 0 10px; font-size: 20px; }
   .frozen-count { gap: 8px; padding: 0 10px; font-size: 10px; }
@@ -1037,6 +1040,13 @@ body:not([data-view='feed']) :is(.rate, .btn-pause, .hunt) { display: none; }
   .yours dt, .yours dd { grid-column: 1; line-height: 1.2; }
   .yours .btn-copy { grid-area: 1 / 2 / span 2; }
   .yours .v { font-size: var(--t-s); line-height: 1.3; }
+}
+
+@media (max-width: 379px) { .acts .btn { font-size: 12px; } }
+/* no room for both squares beside the mark: Help ends the row of the views */
+@media (max-width: 359px) {
+  .nav { padding-right: 60px; }
+  .acts .btn-help { position: absolute; right: var(--gutter); bottom: 4px; width: 44px; height: 44px; }
 }
 
 /* a phone held sideways: nothing sticks, and the card keeps its two columns */
@@ -1356,7 +1366,7 @@ body:not([data-view='feed']) :is(.rate, .btn-pause, .hunt) { display: none; }
   .splash-go { width: 100%; }
 }
 
-/* the social card (?card): 1200×630, the painter and the mark, nothing else */
+/* the social card (?card): 1200×630, the mark and the splash's line beside its scene */
 :root[data-splash='card'] .splash {
   inset: auto;
   top: 0;
@@ -1368,9 +1378,9 @@ body:not([data-view='feed']) :is(.rate, .btn-pause, .hunt) { display: none; }
 :root[data-splash='card'] .splash-mark {
   position: absolute;
   left: 64px;
-  top: 50%;
-  /* centred on its letters, not its box: the letters fill the top 53.4% of the image, centre at 26.7% */
-  transform: translateY(-26.7%);
+  top: 40%;
 }
 :root[data-splash='card'] .splash-mark img { height: 132px; transform: none; }
-:root[data-splash='card'] .painter { object-fit: cover; object-position: 100% 0; }
+:root[data-splash='card'] .splash:has(.is-campaign) .splash-line { max-width: 440px; margin-top: 24px; font: 400 28px/1.3 var(--data); }
+:root[data-splash='card'] .splash-art { --s: calc(630px / 864); }
+:root[data-splash='card'] .painter { object-fit: contain; object-position: 100% 100%; }
