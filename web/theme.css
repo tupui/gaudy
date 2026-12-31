@@ -52,9 +52,8 @@
   --display: 'Rubik Mono One', 'Arial Black', Impact, sans-serif;
   --data:    'Anonymous Pro', ui-monospace, Menlo, monospace;
 
-  /* advance of one glyph, in em */
+  /* advance of one glyph of the display face, in em */
   --adv-display: 0.85;
-  --adv-data: 0.546;
 
   --h: 52px;
   --b: 2px;
@@ -70,10 +69,8 @@
   --wide: 1184px;
   --lore: #A9B59A;
 
-  /* a campaign member's patch: its thread by the word's tier */
-  --patch-plain: #c6ff1a;
-  --patch-cool: #d8dde6;
-  --patch-legendary: #ffc83d;
+  /* legendary and rare */
+  --gold: #ffc83d;
 }
 
 /* ── reset ─────────────────────────────────────────────────────────────── */
@@ -186,7 +183,6 @@ button, input { font: inherit; color: inherit; border-radius: 0; }
 .msg { margin: 0; color: var(--ash); }
 .msg:empty { display: none; }
 .msg.is-bad { color: var(--hazard); }
-.msg.is-good { color: var(--acid); }
 
 /* ── the bar ───────────────────────────────────────────────────────────── */
 
@@ -204,12 +200,12 @@ button, input { font: inherit; color: inherit; border-radius: 0; }
   align-items: center;
   gap: 16px 32px;
   padding: 16px var(--edge);
+  --mark-h: 40px;
 }
 
 /* The melt wordmark. Its letters fill the top of the image and the drips
    hang below them: --mark-mid is the letters' centre as a share of the image
    height. The image moves down so that centre, not the box's, meets the row's. */
-.bar { --mark-h: 40px; }
 .mark { display: block; line-height: 0; --mark-mid: 0.265; }
 .mark img {
   display: block;
@@ -662,7 +658,7 @@ body:not([data-view='feed']) :is(.rate, .btn-pause, .hunt) { display: none; }
 .nft-facts p { margin: 0; }
 .nft-what { color: var(--bone); font: 400 14px/1.3 var(--display); }
 .nft-traits { color: var(--ash); font: 400 14px/1.4 var(--data); }
-.nft-traits b { color: var(--patch-legendary); font-weight: 400; }
+.nft-traits b { color: var(--gold); font-weight: 400; }
 .nft-state { color: var(--acid); font: 400 var(--t-s)/1.5 var(--display); }
 .nft-state span { display: block; }
 .nft-state .is-off { color: var(--hazard); }
@@ -697,7 +693,7 @@ body:not([data-view='feed']) :is(.rate, .btn-pause, .hunt) { display: none; }
   z-index: 1;
   margin: 0 0 -6px -6px;
   padding: 4px 6px 3px;
-  background: var(--patch-legendary);
+  background: var(--gold);
   color: var(--void);
   font: 400 11px/1.15 var(--data);
   transform: rotate(-3deg);
@@ -871,7 +867,7 @@ body:not([data-view='feed']) :is(.rate, .btn-pause, .hunt) { display: none; }
 .tile.is-next .tile-art { border: var(--b) dashed var(--line); background: none; }
 .tile-word { overflow: hidden; font: 400 clamp(14px, 1.6vw, 18px)/1.2 var(--display); text-overflow: ellipsis; }
 .tile-about { color: var(--ash); font: 400 15px/1.3 var(--data); }
-.tile-about b { color: var(--patch-legendary); font-weight: 400; }
+.tile-about b { color: var(--gold); font-weight: 400; }
 
 /* ── the lore: the splash's three, and the text on the dark beside them ── */
 

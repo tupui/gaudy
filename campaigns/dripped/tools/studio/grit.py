@@ -14,7 +14,7 @@ import random
 import numpy as np
 
 import hut_rig as R  # first: it puts tools/ on the path
-from ink import INK, curve, d, ell, lighten, shape, stroke
+from ink import curve, d, ell, lighten, shape, stroke
 
 BLOOD, BLOOD_LO, BLOOD_HI = '#b3121b', '#6e0a10', '#ff6b6b'
 WOUND = 'rgba(60,8,10,.55)'

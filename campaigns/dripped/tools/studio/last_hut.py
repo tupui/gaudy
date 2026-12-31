@@ -24,10 +24,8 @@ import chew as CH
 import flair
 import grit
 import hut
-import ibex
 import ink
-import pen
-from ink import INK, curve, d, ell, lighten, shape, stroke
+from ink import ell, lighten, shape, stroke
 
 # collars refit so they end above the patch on the right of the chest, and
 # the puffer's zip belongs to the jacket, not the collar

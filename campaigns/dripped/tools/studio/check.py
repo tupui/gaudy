@@ -18,7 +18,6 @@ The sheets are painted by the page's own web/src/campaign/token.js, at the
 canvas sizes the page uses (240 for a hunt's find, 600 for the card), on
 each level's backgrounds, and bare (the splash) on a dark and a light page.
 """
-import json
 import math
 import os
 import sys

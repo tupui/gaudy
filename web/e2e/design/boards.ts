@@ -80,7 +80,7 @@ function look() {
   const uses: Record<string, string> = {
     void: 'The page', sludge: 'Fields', rot: 'Dividers, disabled buttons', ash: 'Secondary text', bone: 'Text, borders of buttons',
     acid: 'The word, the action that spends money, what is on', hazard: 'Loss, danger, testnet', line: 'Borders of controls', lore: 'The NFT on a card',
-    'patch-plain': 'Patch of a plain word', 'patch-cool': 'Patch of a cool word', 'patch-legendary': 'Patch of a legendary word',
+    gold: 'Legendary and rare',
   };
   const swatches = Object.entries(colours).map(([name, hex]) =>
     `<div><div style="height: 88px; background: ${hex}; border: 2px solid ${colours.line}"></div><p style="margin: 8px 0 0"><b>${name}</b> ${hex.toUpperCase()}<br><span style="color: ${ash}">${uses[name] ?? ''}</span></p></div>`);

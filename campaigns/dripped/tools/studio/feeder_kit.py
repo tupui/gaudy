@@ -31,7 +31,6 @@ RUST, RUST_LO, RUST_HI = '#84472a', '#55301c', '#c0662e'
 ROPE, ROPE_LO = '#e8dcc0', '#b8a888'
 BLOOD, BLOOD_LO = '#b3121b', '#6e0a10'
 SCAR, WOUND = '#e9a7a0', 'rgba(60,8,10,.55)'
-MONO = '#dfe6ea'
 HIVIS = '#ff5a14'  # hi-vis monofilament, the one line colour of the kit
 
 

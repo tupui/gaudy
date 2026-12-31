@@ -111,8 +111,6 @@ MOUTH_LINE = [(222, 708), (270, 704), (330, 704), (400, 716), (462, 690), (474, 
 # lines, and the shapes in front of the brows it must stay under
 EYE_N = (520, 428, 58, 44)
 EYE_F = (356, 432, 36, 32)
-BROW_N = [(446, 392), (510, 358), (600, 378)]
-BROW_F = [(330, 394), (356, 374), (396, 386)]
 FORELOCK = [(400, 300), (380, 350), (404, 410, 1), (424, 372), (446, 420, 1), (470, 366), (498, 396, 1), (512, 330), (560, 270), (470, 240)]
 
 
@@ -140,10 +138,8 @@ def eye(c, x, y, rx, ry, eyec, lo, lid, look=-.2, lit=False, glow=None):
 
 
 import hut  # noqa: E402
-import ink  # noqa: E402
 import random  # noqa: E402
 
-import pen  # noqa: E402
 
 # expressions: near and far lid, where the pupils look, brow lift
 # (near, far) and whether the eye has bags. 'deadpan' is hut.py's own.
@@ -239,7 +235,6 @@ def head(c, sk, level=0, face=None):
           v['beard'], [], 12)
     for p in ([(360, 770), (356, 840), (372, 900)], [(400, 770), (404, 850), (398, 920)], [(440, 770), (442, 830), (428, 890)]):
         stroke(c, p, 7, col=lighten(v['beard'], .28))
-    hd_d = d(curve(HEAD, True))
     def hd():
         for (x0, y0, x1, y1, n) in ((560, 300, 660, 520, 34), (470, 560, 600, 680, 20)):
             for _ in range(n):
@@ -271,7 +266,6 @@ def head(c, sk, level=0, face=None):
         stroke(c, [(330, 394 - bf * .4), (356, 374 - bf), (396, 386 - bf * .6)], 22, col=lo2)
     stroke(c, [(400, 470), (384, 530), (392, 566)], 7)
     shape(c, FORELOCK, lo2, [], 11)
-    g = near_horn()
     horns(c, *NEAR_HORN, NEAR['w'], v['horn'], NEAR['n'])
     acid(c, i, level)
 

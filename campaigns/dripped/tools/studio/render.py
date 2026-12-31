@@ -23,7 +23,6 @@ from playwright.sync_api import sync_playwright
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import angler  # noqa: E402
-import ibex  # noqa: E402
 import last_hut  # noqa: E402
 
 SIZE = 900

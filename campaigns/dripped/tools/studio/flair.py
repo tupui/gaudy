@@ -620,7 +620,6 @@ def trail_blaze(c, level):
     i0, i1 = g[3] + 1, g[5] - 1
     k = (i1 - i0) / 3
     cuts = [i0, int(round(i0 + k)), int(round(i0 + 2 * k)), i1]
-    rnd = random.Random(12)
 
     def painted(a, b, col):
         P = band(a, b, 2, .1, knuckle=True)

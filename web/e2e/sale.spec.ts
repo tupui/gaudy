@@ -219,6 +219,11 @@ test('YOURS lists the sales, and the receipt of one prints in EUR', async ({ pag
   // Its receipt is priced in EUR, and prints.
   await page.locator('#print').click();
   await expect.poll(() => page.evaluate(() => (window as any).e2ePrints)).toBe(1);
+  await expect(line(page, '#rc-lines', 'Account')).toHaveText(bought.g);
+  await expect(line(page, '#rc-lines', 'Price')).toHaveText(/ XLM.*\d\.\d{2} EUR$/);
+  await expect(line(page, '#rc-lines', 'VAT included')).toHaveText(/ XLM.*\d\.\d{2} EUR$/);
+  // Kraken would cover for a broken oracle: a sale this fresh is Reflector's.
+  await expect(line(page, '#rc-lines', 'Rate source')).toHaveText(/^Reflector/);
 
   // The address top right lets the wallet go, and its sales with it.
   await page.locator('#stage-back').click();
@@ -226,9 +231,4 @@ test('YOURS lists the sales, and the receipt of one prints in EUR', async ({ pag
   await page.locator('#disconnect').click();
   await expect(page.locator('#connect')).toHaveText('CONNECT');
   await expect(tiles).toHaveCount(0);
-  await expect(line(page, '#rc-lines', 'Account')).toHaveText(bought.g);
-  await expect(line(page, '#rc-lines', 'Price')).toHaveText(/ XLM.*\d\.\d{2} EUR$/);
-  await expect(line(page, '#rc-lines', 'VAT included')).toHaveText(/ XLM.*\d\.\d{2} EUR$/);
-  // Kraken would cover for a broken oracle: a sale this fresh is Reflector's.
-  await expect(line(page, '#rc-lines', 'Rate source')).toHaveText(/^Reflector/);
 });

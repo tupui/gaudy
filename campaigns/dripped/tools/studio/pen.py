@@ -1,12 +1,11 @@
-"""The studio's pen: clean ink shapes, cel shading and Gaudy's acid, as SVG.
+"""The studio's pen: curves, ink lines and Gaudy's acid, as SVG.
 
 Every layer is drawn on a 1000-unit frame and rendered at its final size, so
 nothing is resampled. The rules that keep layers crisp and seamless:
 
 - One silhouette weight (OUT) and one inner-line weight (LINE) for every slot,
   and no mark thinner than FLOOR: at 120 px one pixel is about 8 units.
-- Light comes from the upper left on everything: a shape's shade is its lower
-  right rim, its highlight its upper left rim, both cut from the shape itself.
+- Light comes from the upper left on everything.
 - Where an upper layer meets a lower one, the upper one carries the ink, so
   the seam is always under a line and never shows the background.
 """
@@ -25,14 +24,6 @@ ACID_LO = '#73b012'
 ACID_DEEP = '#4d7d0b'
 ACID_HI = '#f2ffc4'
 GLOW = '#e9ff8a'
-
-
-def mix(c, f):
-    """`c` lightened (f > 0) or darkened (f < 0) by |f|."""
-    v = [int(c[i:i + 2], 16) for i in (1, 3, 5)]
-    t = 255 if f > 0 else 0
-    f = abs(f)
-    return '#%02x%02x%02x' % tuple(round(a + (t - a) * f) for a in v)
 
 
 def blend(a, b, f):
@@ -96,37 +87,7 @@ def ell_d(x, y, rx, ry, rot=0):
             if not rot else path(ell(x, y, rx, ry, rot, 16)))
 
 
-# ---------- the document
-
-class Doc:
-    def __init__(self):
-        self.defs = []
-        self.body = []
-        self.n = 0
-
-    def id(self, p='k'):
-        self.n += 1
-        return f'{p}{self.n}'
-
-    def add(self, s):
-        self.body.append(s)
-
-    def svg(self, px=900):
-        return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000" width="{px}" height="{px}">'
-                f'<defs>{"".join(self.defs)}</defs>{"".join(self.body)}</svg>')
-
-    # a clip group: everything drawn inside fn() stays inside d
-    def clip(self, d, fn):
-        i = self.id('c')
-        self.defs.append(f'<clipPath id="{i}"><path d="{d}"/></clipPath>')
-        self.add(f'<g clip-path="url(#{i})">')
-        fn()
-        self.add('</g>')
-
-    def group(self, fn, transform=''):
-        self.add(f'<g transform="{transform}">' if transform else '<g>')
-        fn()
-        self.add('</g>')
+# ---------- marks
 
 
 def fill(doc, d, col, extra=''):
@@ -136,35 +97,6 @@ def fill(doc, d, col, extra=''):
 def ink(doc, d, w=OUT, col=INK):
     doc.add(f'<path d="{d}" fill="none" stroke="{col}" stroke-width="{max(w, FLOOR):.1f}" '
             'stroke-linejoin="round" stroke-linecap="round"/>')
-
-
-def shape(doc, pts, col, shade=None, hi=None, rim=(22, 16), marks=None, w=OUT, d=None):
-    """A filled, outlined shape lit from the upper left.
-
-    The shade is the shape's lower-right rim (the shape minus itself moved up
-    and left by rim[0]); the highlight its upper-left rim (rim[1]). marks()
-    draws inside the shape, clipped, before the outline."""
-    d = d or path(pts)
-    if shade or hi or marks:
-        def inside():
-            fill(doc, d, shade or col)
-            if shade:
-                k = rim[0]
-                fill(doc, d, col, f' transform="translate({-k * .8:.1f} {-k:.1f})"')
-            if hi:
-                m = doc.id('m')
-                k = rim[1]
-                doc.defs.append(f'<mask id="{m}"><path d="{d}" fill="#fff"/>'
-                                f'<path d="{d}" fill="#000" transform="translate({k * .8:.1f} {k:.1f})"/></mask>')
-                fill(doc, d, hi, f' mask="url(#{m})"')
-            if marks:
-                marks()
-        doc.clip(d, inside)
-    else:
-        fill(doc, d, col)
-    if w:
-        ink(doc, d, w)
-    return d
 
 
 def stroke(doc, pts, w=LINE, col=INK, taper=(1, 1), closed=False):
@@ -192,17 +124,6 @@ def stroke(doc, pts, w=LINE, col=INK, taper=(1, 1), closed=False):
     s += 'L' + 'L'.join('%.1f %.1f' % tuple(p) for p in B[::-1][1:])
     s += cap(A[0], W[0], 1) + 'Z'
     doc.add(f'<path d="{s}" fill="{col}"/>')
-
-
-def cord(doc, pts, w, col, closed=False):
-    """An even line with round ends (straps, cords, rims)."""
-    doc.add(f'<path d="{path(pts, closed)}" fill="none" stroke="{col}" stroke-width="{w:.1f}" '
-            'stroke-linejoin="round" stroke-linecap="round"/>')
-
-
-def inked_cord(doc, pts, w, col, closed=False):
-    cord(doc, pts, w + OUT * 1.3, INK, closed)
-    cord(doc, pts, w, col, closed)
 
 
 # ---------- Gaudy's acid
@@ -308,19 +229,6 @@ def gloss(doc, x, y, length, stream, sway=0.0):
                max(FLOOR, stream * .2), ACID_HI, (1, 1))
 
 
-def pour(doc, top, bottom, drips, col=ACID, lo=ACID_LO, hi=ACID_HI, w=GOO_W, on=None):
-    """A sheet of goo over a surface, with its drips, lit and inked."""
-    d = goo_d(top, bottom, drips)
-    acid_fill(doc, d, col, lo, hi, w, on=on)
-    B = sample(bottom, False, 3)
-    for q in drips:
-        x, length, foot, stream = q[:4]
-        if length > 0:
-            y = B[int(np.argmin(np.abs(B[:, 0] - x)))][1]
-            gloss(doc, x, y, length, stream, q[4] if len(q) > 4 else 0)
-    return d
-
-
 def drop(doc, x, y, r, col=ACID, lo=ACID_LO):
     """A falling drop: a point on top, round below."""
     d = (f'M{x:.1f} {y - r * 2.1:.1f}C{x + r * .35:.1f} {y - r * 1.2:.1f} {x + r:.1f} {y - r * .55:.1f} {x + r:.1f} {y:.1f}'
@@ -404,64 +312,3 @@ def coat(doc, top, thick, drips, rnd=None, w=GOO_W, on=None):
             y = B[int(np.argmin(np.abs(B[:, 0] - x)))][1]
             gloss(doc, x, y, length, stream, q[4] if len(q) > 4 else 0)
     return d
-
-
-# ---------- Molten: burnt by the acid
-
-CHAR = '#1d0c06'
-
-
-def lum(c):
-    r, g, b = (int(c[i:i + 2], 16) / 255 for i in (1, 3, 5))
-    return .2126 * r + .7152 * g + .0722 * b
-
-
-def char(c, heat, clean):
-    """A skin charred toward `heat`, kept at least 40% darker than `clean`."""
-    m = blend(c, heat, .62)
-    while lum(m) > lum(clean) * .6 and lum(m) > .08:
-        m = mix(m, -.08)
-    return m
-
-
-def fissures(doc, rnd, box, n, core, w=FLOOR):
-    """Cracks in charred skin, glowing from inside: thin forked lines in a
-    char-black lip over a soft glow."""
-    x0, y0, x1, y1 = box
-    runs = []
-    for _ in range(n):
-        x, y = rnd.uniform(x0, x1), rnd.uniform(y0, y1)
-        a = rnd.uniform(1.1, 2.0)
-        P = [(x, y)]
-        for _ in range(4):
-            a += rnd.uniform(-.45, .45)
-            x += math.cos(a) * 22
-            y += math.sin(a) * 22
-            P.append((x, y))
-        runs.append(P)
-        b = rnd.choice((1, 2))
-        runs.append([P[b], (P[b][0] + 26 * math.cos(a + .9), P[b][1] + 26 * math.sin(a + .9))])
-    for P in runs:
-        doc.add(f'<g opacity=".35">')
-        stroke(doc, P, w * 3.2, core, (1, 1))
-        doc.add('</g>')
-    for P in runs:
-        stroke(doc, P, w * 1.9, CHAR, (1, 1))
-    for P in runs:
-        stroke(doc, P, w, core, (1, 1))
-
-
-def rim_glow(doc, d, col, w=OUT + 12):
-    """An ember rim light round a silhouette: drawn under the shape, it shows
-    only outside its ink."""
-    doc.add(f'<path d="{d}" fill="none" stroke="{col}" stroke-width="{w:.1f}" stroke-linejoin="round"/>')
-
-
-def sparks(doc, rnd, box, n, core):
-    """Embers rising off a burnt member."""
-    x0, y0, x1, y1 = box
-    for _ in range(n):
-        x, y, r = rnd.uniform(x0, x1), rnd.uniform(y0, y1), rnd.uniform(6, 10)
-        fill(doc, ell_d(x, y, r * 2, r * 2), core, ' opacity=".3"')
-        fill(doc, ell_d(x, y, r, r * 1.25), core)
-        fill(doc, ell_d(x - r * .2, y - r * .3, r * .45, r * .5), '#ffffff')

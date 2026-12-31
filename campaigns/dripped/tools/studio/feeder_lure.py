@@ -181,7 +181,7 @@ def lure_bulb(c, level):
               [([(920, 200), (950, 230), (930, 280), (890, 282), (926, 248)], '#d98a24')], 10)
         g = glow_of('#fff0c0', level)
         c.o.append(f'<circle cx="893" cy="236" r="17" fill="{g}"/>')
-        c.o.append(f'<circle cx="889" cy="232" r="7" fill="#fff"/>')
+        c.o.append('<circle cx="889" cy="232" r="7" fill="#fff"/>')
         stroke(c, [(866, 222), (866, 246)], 7, col='#fff')
         lure_goo(c, level, [(866, 204), (880, 186), (896, 176), (912, 186), (926, 204)], (896, 274), 1)
     grow(c, body, level)
@@ -729,7 +729,7 @@ def hat_lighthouse(c, level):
         stroke(c, [(415 + 34 * math.cos(q), 11 + 30 * math.sin(q)), (415 + 52 * math.cos(q), 11 + 46 * math.sin(q))], 7, col='#ffcf3a', taper=(0, 1))
     shape(c, [(388, 32, 1), (442, 32, 1), (442, -10, 1), (388, -10, 1)], '#ffd970',
           [([(426, 32), (442, 32), (442, -10), (426, -10)], '#f0a830')], 10)
-    c.o.append(f'<circle cx="413" cy="11" r="11" fill="#fffbe8"/>')
+    c.o.append('<circle cx="413" cy="11" r="11" fill="#fffbe8"/>')
     stroke(c, [(400, -8), (400, 30)], 5, taper=(0, 0))
     stroke(c, [(430, -8), (430, 30)], 5, taper=(0, 0))
     shape(c, [(378, 30, 1), (452, 30, 1), (452, 46, 1), (378, 46, 1)], '#2a2a2e', [], 8)
