@@ -23,8 +23,7 @@
  *
  * The painter, his find and its poster are art-painter.js's; his coat fades
  * into the dark so the members stand clear. Each member is the campaign's own
- * splash art (./campaign/splash/<crew>-<level>.webp), not a sale's. The
- * campaign's lore sits in the dark beside him, over the find.
+ * splash art (./campaign/splash/<crew>-<level>.webp), not a sale's.
  *
  * Plugs into createSplash({ art: ibexArt({ painter, ready }) }): `ready`
  * resolves to `{ campaign }` once the module has loaded. Styles in theme.css.
@@ -54,15 +53,12 @@ export function ibexArt({ painter, ready }) {
         box.hidden = true;
         return box;
       });
-      const lore = document.createElement('div');
-      lore.className = 'ibex-lore';
       // in front of him, all in his picture's box so what runs off him lands
-      // where it should, and the lore before the find
+      // where it should
       const scene = Object.assign(document.createElement('div'), { className: 'splash-scene' });
       scene.append(...members);
       const painted = root.querySelector('.painter');
       painted.after(scene);
-      root.prepend(lore);
       // his vector takes his picture's place once it can show at once
       if (!ctx.card) {
         const vector = new Image();
@@ -73,7 +69,6 @@ export function ibexArt({ painter, ready }) {
       ready.then(async ({ campaign }) => {
         if (!campaign) return;
         if (ctx.line) ctx.line.textContent = campaign.line;
-        lore.replaceChildren(...campaign.lore.map((text) => Object.assign(document.createElement('p'), { textContent: text })));
         const top = campaign.levels.length - 1;
         const still = ctx.reduced || ctx.card;
         const layers = CREWS.map((crew, i) => {

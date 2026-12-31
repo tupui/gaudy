@@ -713,12 +713,7 @@ pub fn landing() -> JsValue {
         return JsValue::NULL;
     };
     let list = |items: &[&str]| JsValue::from(items.iter().map(|&i| JsValue::from_str(i)).collect::<Array>());
-    object(&[
-        ("line", l.line.into()),
-        ("lore", list(l.lore)),
-        ("levels", list(l.levels)),
-    ])
-    .into()
+    object(&[("line", l.line.into()), ("levels", list(l.levels))]).into()
 }
 
 /// The running campaign, or `null` when none runs.
@@ -737,6 +732,7 @@ pub fn campaign() -> JsValue {
                 ("kind", kind.into()),
                 ("id", crew.id.into()),
                 ("name", crew.name.into()),
+                ("lore", crew.lore.into()),
                 (
                     "patch",
                     [x, y, rotation]

@@ -426,7 +426,7 @@ test('testnet sales stay on testnet: the page on mainnet neither sees nor settle
   await expect(main.locator('html')).toHaveAttribute('data-network', 'mainnet');
   await expect(main.locator('.net')).toBeHidden();
   // The same landing.
-  await expect(main.locator('.ibex-lore p').first()).toBeVisible({ timeout: 15_000 });
+  await expect(main.locator('.splash-member').first()).toBeVisible({ timeout: 15_000 });
   await main.getByRole('button', { name: 'ENTER' }).click();
   await main.waitForTimeout(5_000);
   const origin = new URL(main.url()).origin;

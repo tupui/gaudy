@@ -817,6 +817,7 @@ body:not([data-view='feed']) :is(.rate, .btn-pause, .hunt) { display: none; }
 .crew:hover { border-color: var(--line); }
 .crew[aria-pressed='true'] { border-color: var(--acid); }
 .crew-name { font: 400 clamp(18px, 2.4vw, 28px)/1.1 var(--display); }
+.crew-lore { color: var(--lore); font: 400 14px/1.4 var(--data); }
 .crew-n { color: var(--acid); font: 400 var(--t-s)/1.2 var(--display); }
 
 .levels { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -1170,9 +1171,8 @@ body:not([data-view='feed']) :is(.rate, .btn-pause, .hunt) { display: none; }
    under his hand, Nix the anglerfish sunk low in the dark. Once, on load, he
    melts on them: his eyes light, drops swell, pinch off and fall, from his
    jaw into the dark, from his chin onto Nix and from his palm onto Sepp, and
-   the acid runs down each, level by level, to Molten, where they stay. The
-   campaign's lore fills the dark beside him, over the find. --s is one pixel of his picture, 1536 by 864 and fitted
-   whole into the splash, anchored bottom right. */
+   the acid runs down each, level by level, to Molten, where they stay. --s is one
+   pixel of his picture, 1536 by 864 and fitted whole into the splash, anchored bottom right. */
 .splash:has(.is-campaign) {
   --col: min(400px, calc(46vw - max(clamp(16px, 4vw, 48px), (100vw - 960px) / 2) - 24px));
 }
@@ -1181,8 +1181,7 @@ body:not([data-view='feed']) :is(.rate, .btn-pause, .hunt) { display: none; }
 .splash-art.is-campaign {
   --s: min(100vw / 1536, 100vh / 864);
   display: grid;
-  grid-template-rows: minmax(0, 1fr) auto;
-  gap: 24px;
+  align-content: end;
 }
 .splash-art.is-campaign .painter-hit { height: auto; width: var(--col); }
 /* his head and his hand stay; from his chin (y 345) down, his coat goes */
@@ -1285,25 +1284,7 @@ body:not([data-view='feed']) :is(.rate, .btn-pause, .hunt) { display: none; }
 .melt .shadow { flood-color: var(--goo-shadow); }
 .melt-root { stop-color: var(--goo-paint); }
 .melt-root.is-out { stop-opacity: 0; }
-.ibex-lore {
-  position: relative;
-  z-index: 1;
-  display: grid;
-  gap: 1em;
-  align-content: start;
-  width: var(--col);
-  min-height: 0;
-  overflow: hidden;
-  color: var(--ash);
-  /* by height too, so the whole lore stands over the find */
-  font: 400 clamp(13px, min(1.4vw, 1.9vh), 17px)/1.45 var(--data);
-}
-.ibex-lore p { margin: 0; }
-.ibex-lore p:first-child { color: var(--bone); }
-/* a low window keeps the first paragraph whole rather than cut the second */
-@media (max-height: 740px) { .ibex-lore { font-size: 13px; } }
-@media (max-height: 700px) { .ibex-lore p + p { display: none; } }
-@media (max-height: 500px) { .ibex-lore, .painter-hit { display: none; } }
+@media (max-height: 500px) { .painter-hit { display: none; } }
 
 /* a screen taller than wide, as a phone's: he takes the top, whole, from head
    to hand, with the space left over split above and below him; the find and
@@ -1334,12 +1315,12 @@ body:not([data-view='feed']) :is(.rate, .btn-pause, .hunt) { display: none; }
 }
 /* upright, the two stand in his picture's cell under him, Sepp a step up
    on the right, Nix low on the left, his coat fading out above them: the
-   same scene as wide, smaller. The lore's first paragraph goes under them, and a short phone keeps
-   the find for the drop */
+   same scene as wide, smaller. A short phone keeps the find for
+   the drop */
 @media (max-aspect-ratio: 6/5) {
   .splash:has(.is-campaign) .splash-line { max-width: none; font-size: min(var(--t-m), (100vw - 2 * clamp(16px, 4vw, 48px)) / 17.6); }
   .splash-art.is-painter.is-campaign {
-    grid-template: 'art' minmax(0, 1fr) 'lore' auto 'hit' auto / minmax(0, 1fr);
+    grid-template: 'art' minmax(0, 1fr) 'hit' auto / minmax(0, 1fr);
     gap: 12px;
   }
   .is-campaign .painter { grid-area: art; mask-image: linear-gradient(to bottom, #000 42%, transparent 68%); }
@@ -1358,11 +1339,9 @@ body:not([data-view='feed']) :is(.rate, .btn-pause, .hunt) { display: none; }
     aspect-ratio: 1536 / 864;
     margin-right: calc(50% - 50vw);
     container-type: size;
-    /* the lore starts under his foot: a drop goes out there */
+    /* the find starts under his foot: a drop goes out there */
     overflow: clip;
   }
-  .is-campaign .ibex-lore { grid-area: lore; width: auto; font-size: 13px; }
-  .is-campaign .ibex-lore p + p { display: none; }
   .splash-art.is-campaign .painter-hit { grid-area: hit; width: auto; }
 }
 @media (max-aspect-ratio: 6/5) and (max-height: 720px) {

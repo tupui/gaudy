@@ -17,12 +17,10 @@ include!("rule.rs");
 #[serde(deny_unknown_fields)]
 struct CampaignToml {
     name: String,
-    #[allow(dead_code)] // build.rs reads these three for the landing
+    #[allow(dead_code)] // build.rs reads these two for the landing
     line: String,
     #[allow(dead_code)]
     soon: String,
-    #[allow(dead_code)]
-    lore: String,
     end: String,
     supply: u32,
     /// The campaign's server (worker/): an https URL, or http on localhost.
@@ -30,6 +28,7 @@ struct CampaignToml {
     /// The IPFS gateway a token's links go through: `https://…/ipfs/`.
     gateway: String,
     crews: BTreeMap<String, String>,
+    lore: BTreeMap<String, String>,
     levels: Vec<LevelToml>,
     names: NamesToml,
     #[serde(default)]
@@ -138,6 +137,7 @@ pub struct Crew {
     /// Its folder in art/.
     pub id: String,
     pub name: String,
+    pub lore: String,
     pub patch: ([i32; 3], u32),
     /// `(from level, colours)`.
     pub background: Vec<(u32, Vec<String>)>,
@@ -297,6 +297,9 @@ pub fn read(root: &Path, active: &str, network: &str, deny: &[String]) -> Result
     }
     if campaign.crews.keys().map(String::as_str).ne(["C", "G"]) {
         return Err("campaign.toml: [crews] names one crew for G and one for C".into());
+    }
+    if campaign.lore.keys().ne(campaign.crews.keys()) {
+        return Err("campaign.toml: [lore] has one line for G and one for C".into());
     }
 
     let mut size: Option<((u32, u32), String)> = None;
@@ -578,6 +581,7 @@ pub fn read(root: &Path, active: &str, network: &str, deny: &[String]) -> Result
         crews.push(Crew {
             id: id.clone(),
             name: art.name,
+            lore: campaign.lore[kind].clone(),
             patch: (art.patch.at, art.patch.order),
             background,
             traits,

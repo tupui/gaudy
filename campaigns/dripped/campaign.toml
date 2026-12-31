@@ -8,12 +8,6 @@ line = "1,000 Stellar addresses, each with its NFT."
 # The line on a network where the campaign has no contracts yet.
 soon = "Stellar addresses. Their NFTs are on testnet for now."
 end = "All 1,000 are out. The drop is over."
-# The splash's story, a paragraph per blank line.
-lore = """
-Sepp the ibex lives on ledges where the air runs thin. Nix the anglerfish lives in a dark the sun never reaches. Nothing else makes it there; they thrive on it, and they never stop. Neither does your machine, grinding until it finds your address.
-
-GAUDY, the painter who drips acid on chain, pours on whatever it finds: an ibex of the Last Hut for an account, an anglerfish of the Bottom Feeders for a contract. A short word barely splashes it. Every letter more is work your machine did, and he pours more for it, until it melts.
-"""
 supply = 1000
 # The campaign's server (worker/), one for every network: the page asks it with
 # `?network=`, and the CSP allows it. A local build (make dev, make
@@ -27,6 +21,11 @@ gateway = "https://ipfs.filebase.io/ipfs/"
 [crews]
 G = "ibex"
 C = "anglerfish"
+
+# Each crew's story, on its card in the gallery.
+[lore]
+G = "Sepp the ibex lives on ledges where the air runs thin."
+C = "Nix the anglerfish lives in a dark the sun never reaches."
 
 # The levels, each from as many letters as the work fixes (Gaudy's
 # `letters`); the first is from 0.

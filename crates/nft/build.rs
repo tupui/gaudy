@@ -133,9 +133,10 @@ fn main() {
                 .collect();
             let ([x, y, r], order) = c.patch;
             format!(
-                "Crew {{ id: {:?}, name: {:?}, patch: ([{x}, {y}, {r}], {order}), background: &[{}], traits: &[{}], slots: &[{}] }}",
+                "Crew {{ id: {:?}, name: {:?}, lore: {:?}, patch: ([{x}, {y}, {r}], {order}), background: &[{}], traits: &[{}], slots: &[{}] }}",
                 c.id,
                 c.name,
+                c.lore,
                 background.join(", "),
                 traits.join(", "),
                 slots.join(", ")
@@ -223,11 +224,6 @@ fn landing(settings: &toml::Table, line: &str) -> String {
             .and_then(|v| v.as_str())
             .unwrap_or_else(|| fail(format!("campaign.toml: no `{key}`")))
     };
-    let lore: Vec<String> = text("lore")
-        .split("\n\n")
-        .map(|p| p.split_whitespace().collect::<Vec<_>>().join(" "))
-        .filter(|p| !p.is_empty())
-        .collect();
     let levels: Vec<&str> = settings
         .get("levels")
         .and_then(|l| l.as_array())
@@ -235,8 +231,5 @@ fn landing(settings: &toml::Table, line: &str) -> String {
         .flatten()
         .filter_map(|l| l.get("name").and_then(|n| n.as_str()))
         .collect();
-    format!(
-        "Some(&Landing {{ line: {:?}, lore: &{lore:?}, levels: &{levels:?} }})",
-        text(line)
-    )
+    format!("Some(&Landing {{ line: {:?}, levels: &{levels:?} }})", text(line))
 }

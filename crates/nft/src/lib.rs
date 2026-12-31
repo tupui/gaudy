@@ -37,13 +37,14 @@ pub struct Campaign {
 /// where it does not run yet), its story and its levels' names.
 pub struct Landing {
     pub line: &'static str,
-    pub lore: &'static [&'static str],
     pub levels: &'static [&'static str],
 }
 
 pub struct Crew {
     pub id: &'static str,
     pub name: &'static str,
+    /// Its story, on its card in the gallery.
+    pub lore: &'static str,
     /// The word's patch: centre x, y and rotation in degrees on a
     /// 1000-wide canvas, and the slot number it is drawn after.
     pub patch: ([i32; 3], u32),

@@ -56,11 +56,11 @@ Once, on load, he melts on them, and every drop comes off him, from his own pain
 The splash shows:
 - each member in five frames, `splash/ibex-0..4.webp` and `splash/anglerfish-0..4.webp`, from Clean to Molten, placed on the painter's picture (in its pixels, `--s`) so the scene holds at any size. `tools/splash.py` composes them from the art: one fixed pick per crew (`PICK`), no patch. It stops on a slot or option the folder lacks, so a half-rendered folder never gives a headless member. Run it again whenever the art changes: `uv run tools/splash.py`. The goo finds the members' shapes in their Clean frame, so a redraw needs nothing more; the lure's glow is placed on the frames in `theme.css`: check it after a redraw moves a lure;
 - his picture as a vector, `splash/painter.svg`, traced from `brand/splash/painter.png` by `uv run tools/splash.py painter` (167 KB gzipped; the raster stays until it has loaded, and on the card). Where his drips start is `SOURCES` in `melt.js`, in his picture's pixels, each a drip he paints: look again if his picture changes. The goo's colours are `--goo-*` in `theme.css`;
-- the campaign's line and its lore (`campaign.toml`'s `line` and `lore`) in the dark beside him. The lore names Sepp and Nix; their names are not in the manifest;
+- the campaign's line (`campaign.toml`'s `line`). Each crew's story (`lore`) is on its card in the gallery, not here: it names Sepp and Nix, whose names are not in the manifest;
 - the live find, which grabs it;
 - ENTER.
 
-`web/dev.ts` and `web/build.ts` mark the page with the campaign (`<html data-campaign>`), so the splash chooses before the module loads. The members, the line and the lore appear once the module has loaded. A phone shows the lore's first paragraph, and a short one drops the find. Once the splash has its find, the grinders rest, and ENTER sets them going on the same engines, so the find can still be grabbed.
+`web/dev.ts` and `web/build.ts` mark the page with the campaign (`<html data-campaign>`), so the splash chooses before the module loads. The members and the line appear once the module has loaded. A short phone drops the find. Once the splash has its find, the grinders rest, and ENTER sets them going on the same engines, so the find can still be grabbed.
 
 **The gallery and YOURS** read the tokens from the NFT contract's own entries (`web/src/net/tokens.js`, the module's `tokenKey` and `readToken`): 200 a request, so five requests for all 1,000, kept in the browser, and only the new ones after that, at most once a minute. Each picture is drawn in the page from the token's seed and today's art, not fetched from IPFS. A read that fails says so and never shows a zero.
 
@@ -125,7 +125,7 @@ campaigns/dripped/
 ```
 
 **`campaign.toml`** holds what changes from one campaign to the next:
-- the name, the splash's line and the lore;
+- the name, the splash's line and each crew's lore;
 - the supply;
 - per network, the NFT contract's id, which is also the `C` deployer;
 - the registry names go to: its name (`registry = "unverified"` for now), its contract id per network, and an optional prefix for the names;

@@ -2029,7 +2029,7 @@ function paintGallery(tokens) {
     const img = node('img');
     Object.assign(img, { src: `./campaign/splash/${crew.id}-${levels.length - 1}.webp`, alt: '' });
     return toggle('crew', on, () => { state.crew = on ? null : crew.kind; }, img,
-      node('span', 'crew-name', crew.name), node('span', 'crew-n', `${nf.format(n)} ${crew.kind} ${what}${n === 1 ? '' : 's'}`));
+      node('span', 'crew-name', crew.name), node('span', 'crew-lore', crew.lore), node('span', 'crew-n', `${nf.format(n)} ${crew.kind} ${what}${n === 1 ? '' : 's'}`));
   }));
   const inCrew = tokens.filter((t) => !state.crew || t.address[0] === state.crew);
   el.galleryLevels.replaceChildren(...[null, ...levels.keys()].map((level) => {

@@ -9,7 +9,7 @@ const at = (col: number, row: number) => ({ x: 64 + col * (W + GAP), y: TOP[row]
 
 type Box = { col: number; row: number; title: string; text: string; tone?: string };
 const BOXES: Record<string, Box> = {
-  splash: { col: 0, row: 0, title: 'SPLASH', text: 'Every load. The painter, the lore, one live find.' },
+  splash: { col: 0, row: 0, title: 'SPLASH', text: 'Every load. The painter, one member of each crew, one live find.' },
   over: { col: 0, row: 1, title: 'DROP OVER', text: 'The splash once every NFT is out. No hunt.' },
   feed: { col: 1, row: 0, title: 'FEED', text: 'One find a second or so. Space pauses it.' },
   gallery: { col: 1, row: 2, title: 'GALLERY', text: 'Every NFT that is out, by crew and level.' },
