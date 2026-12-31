@@ -68,7 +68,7 @@ export const ROWS: { id: string; title: string; boards: Board[] }[] = [
     title: 'Come back to what you own',
     boards: [
       { name: 'YoursNoWallet', title: 'YOURS, no wallet' },
-      { name: 'YoursEmpty', title: 'YOURS, nothing bought' },
+      { name: 'YoursEmpty', title: 'YOURS, nothing bought, the wallet pressed' },
       { name: 'Yours', title: 'YOURS' },
       { name: 'YoursCard', title: 'One of yours' },
       phone('YoursPhone', 'YOURS'),

@@ -200,10 +200,9 @@ test('YOURS lists the sales, and the receipt of one prints in EUR', async ({ pag
     .toBe(4);
 
   await enter(page);
-  // Connected, the wallet chip opens YOURS.
   await page.locator('#connect').click();
   await expect(page.locator('#connect')).toHaveText(short(buyer.address));
-  await page.locator('#connect').click();
+  await page.locator('.nav [data-to="yours"]').click();
 
   // One tile a sale, without a picture outside a campaign; a tap opens its card.
   const tiles = page.locator('#yours-list .tile');
@@ -220,6 +219,13 @@ test('YOURS lists the sales, and the receipt of one prints in EUR', async ({ pag
   // Its receipt is priced in EUR, and prints.
   await page.locator('#print').click();
   await expect.poll(() => page.evaluate(() => (window as any).e2ePrints)).toBe(1);
+
+  // The address top right lets the wallet go, and its sales with it.
+  await page.locator('#stage-back').click();
+  await page.locator('#connect').click();
+  await page.locator('#disconnect').click();
+  await expect(page.locator('#connect')).toHaveText('CONNECT');
+  await expect(tiles).toHaveCount(0);
   await expect(line(page, '#rc-lines', 'Account')).toHaveText(bought.g);
   await expect(line(page, '#rc-lines', 'Price')).toHaveText(/ XLM.*\d\.\d{2} EUR$/);
   await expect(line(page, '#rc-lines', 'VAT included')).toHaveText(/ XLM.*\d\.\d{2} EUR$/);

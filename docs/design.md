@@ -11,7 +11,7 @@ what they are for. Every screen is drawn on the design canvas, and AGENTS.md
 | Splash | Every load opens on it. ENTER leads to the feed. Once the last NFT is out it says so, and leads to the gallery and YOURS. |
 | FEED | The live drop: the hunt, then one find a second or so. The only screen that grinds, unless a hunt runs. |
 | GALLERY | Every NFT that is out, newest first, with the count out and left. Two crews and five levels filter it. While some are left, the first tile leads to the hunt. |
-| YOURS | What the connected wallet bought in the last year: picture, word, date. A tap opens the card. |
+| YOURS | What the connected wallet bought in the last year: picture, word, date. A tap opens the card. The wallet's address, top right on every view, opens DISCONNECT. |
 | The card | One address. The same layout buys it, shows it to its owner, and shows it in the gallery. |
 | Help | Opens over any screen from "?", on the part for the card's kind, and closes back onto it. |
 

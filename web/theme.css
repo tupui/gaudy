@@ -248,6 +248,9 @@ body:not([data-view='feed']) :is(.rate, .btn-pause, .hunt) { display: none; }
 .btn-pause[aria-pressed='true'] .i-play { display: inline; }
 .btn-pause[aria-pressed='true'] { border-color: var(--acid); color: var(--acid); }
 #connect.is-on { border-color: var(--acid); color: var(--acid); }
+/* under the wallet's address, which opens it (app.js, placeDisconnect) */
+#disconnect { position: fixed; inset: auto; margin: 0; background: var(--void); }
+#disconnect:not(:popover-open) { display: none; }
 #connect.is-bad { border-color: var(--hazard); color: var(--hazard); }
 
 /* ── deployer (C only) and the hunt ───────────────────────────────────── */
@@ -789,7 +792,6 @@ body:not([data-view='feed']) :is(.rate, .btn-pause, .hunt) { display: none; }
 .big { margin: 0; font: 400 clamp(34px, 6vw, 72px)/1 var(--display); color: var(--bone); }
 .big b { color: var(--acid); font-weight: 400; }
 .wide .msg { font-size: 17px; }
-.yours-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 #yours-connect { justify-self: start; }
 
 /* the two crews, each a switch */

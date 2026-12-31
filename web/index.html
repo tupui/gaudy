@@ -57,6 +57,7 @@
         </svg>
       </button>
       <button id="connect" class="btn" type="button">CONNECT</button>
+      <button id="disconnect" class="btn" type="button" popover>DISCONNECT</button>
     </div>
   </div>
 
@@ -126,10 +127,7 @@
 </main>
 
 <main id="view-yours" class="view wide" hidden>
-  <div class="yours-head">
-    <h1 id="yours-title" class="big" tabindex="-1">YOURS</h1>
-    <button id="disconnect" class="btn" type="button" hidden>DISCONNECT</button>
-  </div>
+  <h1 id="yours-title" class="big" tabindex="-1">YOURS</h1>
   <p id="yours-msg" class="msg" aria-live="polite"></p>
   <button id="yours-connect" class="btn btn-acid" type="button" hidden>CONNECT</button>
   <ol id="yours-list" class="tiles"></ol>

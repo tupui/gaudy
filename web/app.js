@@ -947,7 +947,14 @@ async function connectWallet() {
   if (state.wallet && !state.stage) el.yoursTitle.focus();
 }
 
+/** DISCONNECT opens right under the address, as wide. */
+function placeDisconnect() {
+  const { left, bottom, width } = el.connect.getBoundingClientRect();
+  Object.assign(el.disconnect.style, { left: `${left}px`, top: `${bottom + 8}px`, width: `${width}px` });
+}
+
 async function disconnectWallet() {
+  el.disconnect.hidePopover();
   state.wallet = null;
   paintWallet();
   if (state.view === 'yours') openYours();
@@ -960,8 +967,9 @@ async function disconnectWallet() {
 
 function paintWallet() {
   el.connect.textContent = state.wallet ? short(state.wallet) : 'CONNECT';
-  el.connect.setAttribute('aria-label', state.wallet ? `${short(state.wallet)}: what this wallet bought` : 'Connect a wallet');
-  el.connect.title = state.wallet ? 'Yours' : '';
+  el.connect.setAttribute('aria-label', state.wallet ? `${short(state.wallet)}: your wallet` : 'Connect a wallet');
+  // Connected, a press opens DISCONNECT; the browser closes it on the next press anywhere.
+  el.connect.popoverTargetElement = state.wallet ? el.disconnect : null;
   el.connect.classList.toggle('is-on', !!state.wallet);
   el.useWallet.hidden = !state.wallet || state.mode !== 'C';
   el.stageWallet.textContent = state.wallet ? `WALLET ${short(state.wallet)}` : '';
@@ -1949,7 +1957,6 @@ function fillTiles(list, tiles) {
 
 async function openYours() {
   const { wallet } = state;
-  el.disconnect.hidden = !wallet;
   el.yoursConnect.hidden = !!wallet;
   fillTiles(el.yoursList, []);
   if (!wallet) {
@@ -2224,7 +2231,13 @@ function wire() {
   el.foundX.addEventListener('click', dismissFound);
   el.deployerInput.addEventListener('input', onDeployer);
   el.useWallet.addEventListener('click', () => { el.deployerInput.value = state.wallet ?? ''; onDeployer(); });
-  el.connect.addEventListener('click', () => (state.wallet ? openView('yours') : connectWallet()));
+  el.connect.addEventListener('click', (e) => {
+    if (state.wallet) return;
+    // A wallet that answers at once would have this same press open DISCONNECT.
+    e.preventDefault();
+    connectWallet();
+  });
+  el.disconnect.addEventListener('beforetoggle', placeDisconnect);
   for (const b of el.nav) b.addEventListener('click', () => openView(b.dataset.to));
   el.navHelp.addEventListener('click', () => openHelp(el.navHelp));
   el.stageHelp.addEventListener('click', () => openHelp(el.stageHelp, state.stage?.hit.kind));

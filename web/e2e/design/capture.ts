@@ -159,8 +159,11 @@ test('find an address, and what cannot be bought', async ({ page, context }) => 
   await shot(page, 'YoursNoWallet');
   await page.locator('#yours-connect').click();
   await expect(page.locator('#yours-msg')).toContainText('Nothing bought', { timeout: 20_000 });
+  await page.locator('#connect').click();
+  await expect(page.locator('#disconnect')).toBeVisible();
   await shot(page, 'YoursEmpty');
   await page.locator('#disconnect').click();
+  await expect(page.locator('#connect')).toHaveText('CONNECT');
   await page.locator('.nav [data-to="feed"]').click();
 
   // Refused in the wallet, then the network goes silent, then the wallet is short of XLM.
