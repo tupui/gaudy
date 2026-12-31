@@ -25,7 +25,7 @@ const BOXES: Record<string, Box> = {
   stop: { col: 7, row: 1, title: 'STOPPED', text: 'From the box on: a stamp, why, whether money moved.', tone: 'hazard' },
   own: { col: 8, row: 0, title: 'YOURS CARD', text: 'The address, its NFT and name, once delivered.' },
   list: { col: 8, row: 2, title: 'YOURS', text: 'From the nav: what the wallet bought in the last year.' },
-  use: { col: 9, row: 0, title: 'USE IT', text: 'Send in Stratum, watch in Skychart, a receipt. A C: its deploy command.' },
+  use: { col: 9, row: 0, title: 'USE IT', text: 'A transaction in Stratum, watch in Skychart, a receipt. A C: its deploy command.' },
 };
 
 export function map(commit: string, colours: Record<string, string>) {

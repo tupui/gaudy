@@ -94,7 +94,7 @@ ${swatches.join('\n')}
 <p style="margin: 0 0 40px; color: ${ash}">Anonymous Pro reads: the feed at 24 px, everything small.</p>
 <div style="display: flex; gap: 24px">
 ${button('BUY NOW', `background: ${acid}; border-color: ${acid}; color: ${ground}`)}
-${button('SEND', `background: transparent; color: ${bone}`)}
+${button('NEW TX', `background: transparent; color: ${bone}`)}
 </div>`));
 }
 

@@ -51,7 +51,7 @@ const el = {
   views: { feed: $('view-feed'), gallery: $('view-gallery'), yours: $('view-yours') },
   galleryCount: $('gallery-count'), galleryMsg: $('gallery-msg'), galleryCrews: $('gallery-crews'), galleryLevels: $('gallery-levels'), galleryList: $('gallery-list'),
   yoursTitle: $('yours-title'), yoursMsg: $('yours-msg'), yoursConnect: $('yours-connect'), yoursList: $('yours-list'), disconnect: $('disconnect'),
-  stage: $('stage'), back: $('stage-back'), stageWallet: $('stage-wallet'), stageHelp: $('stage-help'),
+  stage: $('stage'), back: $('stage-back'), stageWallet: $('stage-wallet'), how: $('how'), stageHelp: $('stage-help'),
   heroWrap: $('hero-wrap'), hero: $('hero'), heroPre: $('hero-pre'), heroWord: $('hero-word'), heroPost: $('hero-post'), stamp: $('stamp'), what: $('what'),
   member: $('member'), nft: $('nft'), nftArt: $('nft-art'), nftTag: $('nft-tag'),
   about: $('about'), nftFacts: $('nft-facts'), nftWhat: $('nft-what'), nftTraits: $('nft-traits'), nftState: $('nft-state'),
@@ -1045,8 +1045,7 @@ function openCard(hit, from, phase) {
   state.stage = { hit, phase, from };
   el.stage.dataset.kind = hit.kind;
   paintHero(hit);
-  el.what.textContent = hit.kind === 'G' ? 'A Stellar account your wallet controls.'
-    : app.campaign ? 'A Stellar contract address your wallet controls.' : 'The salt of a Stellar contract address, for your deployer.';
+  el.what.textContent = hit.kind === 'G' ? 'Stellar account' : app.campaign ? 'Stellar contract' : 'Stellar contract salt';
   el.back.textContent = state.view.toUpperCase();
   el.lost.hidden = true;
   el.own.hidden = true;
@@ -1246,7 +1245,6 @@ async function prepare(s) {
   s.offer = offer;
   s.offeredAt = Date.now();
   setPhase('ready');
-  if (asksName(s) && !el.status.textContent) say('First your wallet signs the name, which costs nothing. Then BUY NOW pays.');
 }
 
 /**
@@ -1559,7 +1557,6 @@ async function signName(s) {
   try {
     hit.claimed.consent = await (await kit()).signAuthEntry(hit.claimed.preimage, { networkPassphrase: app.site.passphrase, address: state.wallet });
     await keepDelivery(hit);
-    say('The name is signed. BUY NOW opens your wallet for the payment.');
   } catch {
     t.noName = true;
     say('The wallet did not sign the name: BUY NOW buys the address and its NFT without it.');
@@ -1652,10 +1649,10 @@ function tokenLines(s) {
   if (t.down) return [['THE SERVER DOES NOT ANSWER: NOTHING SELLS NOW', true]];
   if (t.refused === 'over') return [[app.campaign.end.toUpperCase(), true]];
   if (t.refused) return [[`THE SERVER REFUSED (${t.refused}): RELOAD THE PAGE`, true]];
-  if (!a) return [[state.wallet ? 'CHECKING WHAT IS LEFT…' : 'CONNECT TO SEE HOW MANY ARE LEFT', false], ...nameLine(t)];
+  if (!a) return [...(state.wallet ? [['CHECKING…', false]] : []), ...nameLine(t)];
   const lines = [[`${nf.format(a.left)} OF ${nf.format(c.supply)} LEFT`, false]];
   if (t.noName) lines.push(['NO NAME: NOT SIGNED', true], ['SIGN THE NAME', false, null, () => signAgain(s)]);
-  else if (a.named) lines.push([`NAME ${a.name}${a.consent ? ' · YOUR WALLET SIGNS IT' : ''}`, false]);
+  else if (a.named) lines.push([`NAME ${a.name}`, false]);
   else lines.push([`NO NAME: ${a.name} CANNOT BE A NAME`, true]);
   return lines;
 }
@@ -1867,7 +1864,7 @@ function openSold({ token, sale }, from) {
     paintSold(el.nftArt, token, draw);
   }
   if (sale) slam('YOURS', 'is-yours');
-  else el.what.textContent = hit.kind === 'G' ? 'A Stellar account.' : 'A Stellar contract.';
+  else el.what.textContent = hit.kind === 'G' ? 'Stellar account' : 'Stellar contract';
   paintOwn(s);
   el.copy.focus({ preventScroll: true });
 }
@@ -2240,7 +2237,7 @@ function wire() {
   el.disconnect.addEventListener('beforetoggle', placeDisconnect);
   for (const b of el.nav) b.addEventListener('click', () => openView(b.dataset.to));
   el.navHelp.addEventListener('click', () => openHelp(el.navHelp));
-  el.stageHelp.addEventListener('click', () => openHelp(el.stageHelp, state.stage?.hit.kind));
+  for (const b of [el.stageHelp, el.how]) b.addEventListener('click', () => openHelp(b, state.stage?.hit.kind));
   el.helpBack.addEventListener('click', closeHelp);
   el.yoursConnect.addEventListener('click', connectWallet);
   el.disconnect.addEventListener('click', disconnectWallet);

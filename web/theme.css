@@ -754,6 +754,7 @@ body:not([data-view='feed']) :is(.rate, .btn-pause, .hunt) { display: none; }
 }
 /* it stays in the page, so a screen reader hears what comes */
 .deal-status:empty { margin-top: -16px; }
+.deal .own-links { margin-top: -16px; }
 
 .lost {
   display: grid;

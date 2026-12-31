@@ -176,6 +176,7 @@
           <label id="consent" class="consent"><input id="consent-box" type="checkbox"><span>I agree to immediate delivery and acknowledge that I lose my right of withdrawal once the transaction confirms.</span></label>
           <button id="act" class="btn btn-acid btn-big" type="button">BUY NOW</button>
           <p id="status" class="deal-status" aria-live="polite"></p>
+          <p class="own-links"><button id="how" type="button">How it works</button></p>
         </div>
 
         <div id="lost" class="lost" hidden>
@@ -192,7 +193,7 @@
           <dl id="yours" class="yours"></dl>
           <div class="own-acts">
             <button id="copy" class="btn btn-acid btn-big" type="button" aria-describedby="stamp">COPY ADDRESS</button>
-            <a id="send" class="btn btn-big" target="_blank" rel="noopener noreferrer">SEND</a>
+            <a id="send" class="btn btn-big" target="_blank" rel="noopener noreferrer" title="Opens Stratum">NEW TX</a>
             <button id="deploy" class="btn btn-big" type="button">COPY DEPLOY COMMAND</button>
           </div>
           <p class="own-links">
@@ -221,7 +222,7 @@
       <p><b>To receive XLM,</b> give people this address, not your wallet's.</p>
       <p><b>To send,</b> use an app where your wallet can approve payments for another account. Most wallets only send from their own address. <a href="https://stellar-stratum.xyz" target="_blank" rel="noopener noreferrer">Stratum</a> can do it:</p>
       <ol>
-        <li>Under YOURS, open the address and press SEND. Stratum opens on it.</li>
+        <li>Under YOURS, open the address and press NEW TX. Stratum opens on it.</li>
         <li>Press New Transaction and fill in the payment.</li>
         <li>As the signer, choose the address of the wallet you paid with. Then choose that wallet's app.</li>
         <li>Sign, then submit. One signature is enough.</li>
@@ -260,6 +261,7 @@
 
       <section>
         <h2>The name</h2>
+        <p>For a G address, your wallet first signs the name, which costs nothing, then the payment. A C address needs no signature for it.</p>
         <p>If your card says NAMED, your word is registered in the Stellar Registry and points to your address: <code>copium</code> points to <code>GCOPIUM…</code>. Accounts and contracts can both have one. An app has to support the registry to use the name, so keep giving people the full address.</p>
       </section>
     </div>
