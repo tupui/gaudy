@@ -1140,9 +1140,15 @@ body:not([data-view='feed']) :is(.rate, .btn-pause, .hunt) { display: none; }
 .splash-art { position: relative; min-height: 0; }
 .splash-line { margin: 0; color: var(--bone); font: 400 var(--t-m)/1.2 var(--data); }
 .splash-go { justify-self: start; width: auto; padding: 0 48px; }
-/* every NFT is out: the ways left, and no find to grab */
-.splash-ways { display: flex; flex-wrap: wrap; gap: 12px; justify-self: start; }
-.splash.is-over .painter-hit { visibility: hidden; }
+/* every NFT is out: the gallery's count where the find hung, on the dark
+   beside him, and the ways left, as wide as it together */
+.splash.is-over { --dark: calc(46vw - max(var(--gutter), (100vw - var(--wide)) / 2)); }
+.splash.is-over .painter-hit { display: none; }
+.splash-end { display: grid; gap: 16px; width: var(--dark); container-type: inline-size; }
+.splash-count { margin: 0; color: var(--bone); font: 400 min(calc(100cqi / (10 * var(--adv-display)) - 0.5px), 88px)/1.05 var(--display); white-space: nowrap; }
+.splash-count b { color: var(--acid); font-weight: 400; }
+.splash-ways { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; width: min(100%, var(--dark), 480px); }
+.splash-ways .splash-go { width: 100%; padding: 0; }
 /* the page's legal line, inside the splash grid */
 .splash-legal { margin: 0; padding: 0; }
 
@@ -1350,6 +1356,7 @@ body:not([data-view='feed']) :is(.rate, .btn-pause, .hunt) { display: none; }
    same scene as wide, smaller. A short phone keeps the find for
    the drop */
 @media (max-aspect-ratio: 6/5) {
+  .splash.is-over { --dark: 100%; }
   .splash:has(.is-campaign) .splash-line { max-width: none; font-size: min(var(--t-m), (100vw - 2 * clamp(16px, 4vw, 48px)) / 17.6); }
   .splash-art.is-painter.is-campaign {
     grid-template: 'art' minmax(0, 1fr) 'hit' auto / minmax(0, 1fr);

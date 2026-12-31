@@ -3,11 +3,11 @@
 # config/gaudy.toml runs it; crates/nft compiles and checks this folder.
 
 name = "GAUDY"
-# The splash's line, and the closing screen's once the supply is gone.
+# The splash's line, and the closing screen's under the count once the supply is gone.
 line = "1,000 Stellar addresses, each with its NFT."
 # The line on a network where the campaign has no contracts yet.
 soon = "Stellar addresses. Their NFTs are on testnet for now."
-end = "All 1,000 are out. The drop is over."
+end = "The drop is over."
 # Behind THE LORE in the gallery, a paragraph per blank line.
 story = """
 Sepp the ibex lives on ledges where the air runs thin. Nix the anglerfish lives in a dark the sun never reaches. Nothing else makes it there; they thrive on it, and they never stop. Neither does your machine, grinding until it finds your address.

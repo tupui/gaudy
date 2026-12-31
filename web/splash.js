@@ -158,12 +158,21 @@ export function createSplash({ art, onEnter }) {
       api.hit = hit;
       art.show(hit);
     },
-    /** The drop is over: `text` for its line, and in ENTER's place a button for each of `ways`, `[label, to]`, the first one the way out. */
-    end(text, ways) {
+    /** The drop is over: `out` and `left` as large as the find was, `text` for the line under them, and in ENTER's place a button for each of `ways`, `[label, to]`, the first one the way out. */
+    end({ out, left, text, ways }) {
       if (leaving || over) return;
       over = ways[0][1];
       el.classList.add('is-over');
       line.textContent = text;
+      const count = document.createElement('p');
+      count.className = 'splash-count';
+      const none = document.createElement('b');
+      none.textContent = left;
+      count.append(out, document.createElement('br'), none);
+      const said = document.createElement('div');
+      said.className = 'splash-end';
+      line.replaceWith(said);
+      said.append(count, line);
       const buttons = document.createElement('div');
       buttons.className = 'splash-ways';
       buttons.append(...ways.map(([label, to], i) => {

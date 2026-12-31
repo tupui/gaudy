@@ -1897,7 +1897,7 @@ function closeDrop() {
   app.over = true;
   app.grinder?.stop();
   el.nav.find((b) => b.dataset.to === 'feed').hidden = true;
-  if (splash.up) splash.end(app.campaign.end, [['GALLERY', 'gallery'], ['YOURS', 'yours']]);
+  if (splash.up) splash.end({ out: `${nf.format(app.campaign.supply)} OUT.`, left: '0 LEFT.', text: app.campaign.end, ways: [['GALLERY', 'gallery'], ['YOURS', 'yours']] });
   else if (!covered() && state.view === 'feed') openView('gallery');
 }
 
