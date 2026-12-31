@@ -1040,7 +1040,10 @@ body:not([data-view='feed']) :is(.rate, .btn-pause, .hunt) { display: none; }
   /* the picture gives way to the button, which stays in view on a short screen */
   .nft { width: min(100%, max(140px, calc(100svh - 610px))); margin: 0 auto; }
   .nft-frame .stamp.is-yours { font-size: clamp(18px, 7.6cqi, 60px); }
+  .hero-word:has(+ .hero-part:empty) { padding-bottom: 28px; }
   .deal { display: contents; }
+  /* the last line: the empty foot of its press area lies in the card's own padding */
+  .deal .own-links { margin-bottom: -16px; }
   #act { position: sticky; bottom: -4px; z-index: 3; box-shadow: 0 0 0 12px var(--void); }
   .terms { gap: 12px; }
   .own { gap: 8px; }
