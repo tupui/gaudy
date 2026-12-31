@@ -43,17 +43,16 @@ export function createTokens({ gaudy, rpc, cache }) {
   }
 
   async function load() {
-    let unnamed = [...known.values()].filter((t) => !t.named).map((t) => t.id);
+    const unnamed = [...known.values()].filter((t) => !t.named).map((t) => t.id);
     for (;;) {
       const from = next();
-      const fresh = Array.from({ length: Math.min(PER_REQUEST, supply - from) }, (_, i) => from + i);
-      const again = unnamed.splice(0, PER_REQUEST - fresh.length);
-      unnamed = [];
+      const again = unnamed.splice(0, PER_REQUEST);
+      const fresh = Array.from({ length: Math.min(PER_REQUEST - again.length, supply - from) }, (_, i) => from + i);
       if (!fresh.length && !again.length) break;
       const tokens = await fetchTokens([...fresh, ...again]);
       for (const t of tokens.sort((a, b) => a.id - b.id)) known.set(t.id, t);
       write(key, [...known.values()]);
-      if (!fresh.length || next() < from + fresh.length) break;
+      if (fresh.length && next() < from + fresh.length) break;
     }
     return [...known.values()];
   }
@@ -68,10 +67,7 @@ export function createTokens({ gaudy, rpc, cache }) {
     async over() {
       return known.has(supply - 1) || read(`${key}-over`) === true || cache.get('over', async () => {
         const [last] = await fetchTokens([supply - 1]);
-        if (last) {
-          known.set(last.id, last);
-          write(`${key}-over`, true);
-        }
+        if (last) write(`${key}-over`, true);
         return !!last;
       });
     },

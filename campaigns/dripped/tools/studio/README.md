@@ -7,8 +7,8 @@ through the page's own `token.js` with the patch font; it is not part of
 the art, nor committed.
 
 Any change to `art/` changes its manifest's hash, which the NFT contract
-freezes at its first mint: it then needs a fresh contract
-(`bun scripts/campaign-deploy.ts testnet`).
+freezes at its first mint. It reaches the running contract by an upgrade in
+place (`RUNBOOK.md`, An upgrade while the campaign runs).
 
 ## Rebuild and check
 
@@ -31,11 +31,8 @@ must also sit on opaque cloth on every outfit.
 
 ## The ibex (Last Hut)
 
-The owner's verdict on the first redraw was that the original `hut.py`
-ibexes were cooler: their fit, detail and expressions. So the ibex is now
-the original drawing (`tools/hut.py`, `tools/ink.py`, ported in
-`tools/studio/hut_rig.py`), with the same brush, long deadpan head, fur
-hatching, freckled muzzle and wrapped collars. What changed:
+Drawn by `last_hut.py` on `hut_rig.py`, with `tools/hut.py` and
+`tools/ink.py`'s brush. What holds:
 
 - **Whole.** The figure is scaled to 0.87 about the bottom centre and the far
   horn curls lower, so no layer reaches the top, left or right edge.
@@ -45,7 +42,7 @@ hatching, freckled muzzle and wrapped collars. What changed:
 - **Seams.** The upper layer always carries the ink at a seam. The chew sits
   under the head so the lips grip the stem; collars wrap the neck and stop
   above the patch.
-- **New traits, each a slot of its own,** so every option fits every skin:
+- **Traits, each a slot of its own,** so every option fits every skin:
   - `62-eyes`: side-eye, one-brow, scowl, snow-glare, wide-awake, old-timer,
     wink, and frostbit, from Soaked. No eye is a round eye cut by a flat lid
     (`PLAN.md`'s IP note on BAYC's bored eye). Lids and brows are a
@@ -62,9 +59,9 @@ hatching, freckled muzzle and wrapped collars. What changed:
     by that level's pour (`grit.under_acid`), so the goo runs over the
     blood and the snow. For one mask to fit every skin, the crown and chin
     pour alike on all skins; only the horn's drips vary.
-- **Outfits** from the original sheet: jumper, jumper-teal, puffer-orange,
-  puffer-plum, rope, hoodie, hoodie-olive. The lime puffer is out: the acid
-  vanished on it.
+- **Outfits**: jumper, jumper-teal, puffer-orange,
+  puffer-plum, rope, hoodie, hoodie-olive. None is lime: the acid would
+  vanish on it.
 - **The acid** is poured the way `hut.py` poured it (`ink.goo`: a thick cap,
   long drips with a shaded side and a gloss streak, drops in the air;
   `ink.splat` star bursts with runs): a gob on the horn at Splashed, the horn
@@ -78,72 +75,6 @@ hatching, freckled muzzle and wrapped collars. What changed:
 Drawn by `angler.py`, with `anglerfish.toml`: its notes are in
 [README-anglerfish.md](README-anglerfish.md).
 
-## Reviews
-
-Three passes per round: an illustrator (line, form, seams), an art director
-(traits, fit, the patch, IP) and a degen collector (the 240 px grid, the
-wallet thumbnail, what reads as premium).
-
-- **Rounds 1 and 2** (subagents, on the first redraw): whole figures,
-  crisp edges and the patch passed. All three asked for stronger faces and
-  bolder acid.
-- **The owner** overruled the redraw: the original Last Hut ibex was cooler
-  in its fit, detail and expressions. Eye variants were too alike, and horns
-  needed decorating. The edelweiss should be rare and the chew must meet the
-  mouth cleanly. The soak needed the original thick goo, a fully green Molten
-  and punchy backgrounds. "This can go harder": scars, ropes, ice axes, snow,
-  blood.
-- **Two artist subagents** drew the eyes and horn decorations (`flair.py`)
-  and the chews (`chew.py`). Both stopped on a usage limit after their work
-  was saved; it was reviewed and kept.
-- **Round 3** (explicit passes; subagents are out until the usage limit
-  resets on Dec 21): three separate reads of the final sheets.
-  - Illustrator (all five level sheets, faces at 900 px): the seams hold in
-    every sampled combination. Two defects were found and fixed. At Molten
-    the lime goo vanished on lime fur, so the fur is now a deeper toxic green
-    (`hut_rig.MOLTEN #6fa524`). Scars and snow were drawn over the goo; they
-    are now masked under each level's pour. The cost: crown drips are the
-    same on every skin, so Molten ibexes pour alike, and only the horn's
-    drips tell them apart.
-  - Art director (the three 600 px cards): each eye reads differently, the
-    chew sits in the lips, gear stays behind the shoulder, and snow and
-    collars leave the patch clear (checked by pixel). The headlamp's beam and
-    the goggles sit over the goo, as headwear should.
-  - Collector (the 120 px wallet grid): Soaked and Molten sell; Molten on
-    orange and black is the strongest tile. Clean, Splashed and Dripping are
-    hard to tell apart at 120 px except by background: the horn gob and the
-    thin crown band need a closer look. Would ship; a bolder Splashed gob is
-    the first thing to try if the owner wants the early levels to read.
-- **Round 4, the lids** (the owner: find more unique lids that are still
-  cool). The old deadpan and side-eye both had a flat lid across the eye,
-  which reads as BAYC's bored eye. Seven candidates were drawn on real
-  ibexes and laid out at 120 px beside the other eyes
-  (`sheets/ibex-eyes-tried.png`). Frostbit replaces deadpan, and side-eye
-  keeps its name and glance under a new hooded lid
-  (`sheets/ibex-eyes.png`). The rejects: a crescent smug squint (looked
-  queasy), a flat lower lid (the same flat cut turned upside down, read as an
-  eye-roll), eye-black stripes (read as a moustache), a goggle tan (read as
-  ghost glasses) and a liner wing (too thin to see).
-  - Illustrator: frostbit's rime rides the lid on every skin, with a
-    jagged edge and fat icicles in front of the pupil. From Soaked its
-    icicles freeze acid green, and the white rime still reads over the goo.
-    At 120 px the icicles go but the white lid carries it. Side-eye's lid
-    breaks at a corner and cuts down across the glance under a dark hood. The
-    corner shows from about 300 px; at 120 px it reads as a heavy slanted
-    hood.
-  - Art director: no eye left is a round eye cut flat. Side-eye's slant
-    runs the other way from scowl's, so it reads sly, not angry. Two more
-    lids came close and were opened: old-timer's came down to the middle of
-    the eye, so now only its outer corners droop, under the white brows; and
-    one-brow's screwed-down far eye had an almost flat top, so it is now an
-    arched squint. Snow-glare's slits are arched squints, with both lids
-    closing.
-  - Collector: frostbit is the eye you notice in a wallet grid: a white lid
-    at 120 px, of the mountain, worth its 6 in 100. Side-eye is a solid
-    common, not a showpiece.
-  - The contact sheets deal every slot to every card, so they show far more
-    scars, gear and snow than a mint will (see Rarity below).
-
 ## Proof
 
 - `check.py ibex`: 223 layers, every one 900 px, with none in the 4 px band
@@ -152,8 +83,6 @@ wallet thumbnail, what reads as premium).
 - `art/` is this set: the build's `folder.rs` validates it and hashes its
   manifest, and the page, the server and the splash draw from it.
 - No file name or source holds a word in `campaigns/deny.txt`.
-- Round 4 rendered only `62-eyes`. The eyes it did not change came out
-  byte-identical, so the shared eyeball code (`flair._iris`) draws as before.
 - Every ibex layer (223) is a 900 × 900 RGBA WebP holding one `VP8L` chunk:
   lossless, nothing lossy.
 - The odds in `PLAN.md` were checked with up to 200,000 draws through
@@ -162,7 +91,7 @@ wallet thumbnail, what reads as premium).
 ## What is left, and what to know
 
 - **IP.** A fully green melting Molten echoes MAYC, as `PLAN.md` warns. The
-  owner chose it. No eye is half-lidded any more (Round 4). A trademark
+  owner chose it. No eye is half-lidded. A trademark
   search on the trait names is still to do.
 - **Rarity** is set in `ibex.toml` and `anglerfish.toml`, which `render.py`
   copies over each crew's `art.toml`: change them there, never in `art/`

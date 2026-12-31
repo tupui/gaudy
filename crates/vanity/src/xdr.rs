@@ -241,15 +241,38 @@ pub fn contract_instance_key(contract_id: &[u8; 32]) -> Vec<u8> {
     w.into_bytes()
 }
 
-/// The sequence number of an account, from the `LedgerEntryData` that
-/// `getLedgerEntries` returns for its key.
-pub fn account_seq(ledger_entry_data: &[u8]) -> Result<i64, XdrError> {
+/// What a sale needs of the wallet's account.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Account {
+    pub seq: i64,
+    balance: i64,
+    /// Promised to its open offers.
+    selling: i64,
+    /// The base reserves it must hold.
+    reserves: i64,
+}
+
+impl Account {
+    /// The stroops it can pay out, fees included.
+    pub fn spendable(&self, base_reserve: u32) -> u64 {
+        let held = self
+            .reserves
+            .saturating_mul(base_reserve.into())
+            .saturating_add(self.selling);
+        self.balance.saturating_sub(held).max(0).unsigned_abs()
+    }
+}
+
+/// An account, from the `LedgerEntryData` that `getLedgerEntries` returns for
+/// its key.
+pub fn account(ledger_entry_data: &[u8]) -> Result<Account, XdrError> {
     let mut r = Reader::new(ledger_entry_data);
     r.tag(LEDGER_ENTRY_ACCOUNT, "not an account entry")?;
     r.public_key()?;
-    r.i64()?; // balance
+    let balance = r.i64()?;
     let seq = r.i64()?;
-    r.u32()?; // numSubEntries
+    let mut selling = 0;
+    let mut reserves = 2 + i64::from(r.u32()?); // numSubEntries
     if r.bool()? {
         r.public_key()?; // inflationDest
     }
@@ -264,12 +287,12 @@ pub fn account_seq(ledger_entry_data: &[u8]) -> Result<i64, XdrError> {
         0 => {}
         1 => {
             r.i64()?; // liabilities.buying
-            r.i64()?; // liabilities.selling
+            selling = r.i64()?; // liabilities.selling
             match r.u32()? {
                 0 => {}
                 2 => {
-                    r.u32()?; // numSponsored
-                    r.u32()?; // numSponsoring
+                    reserves -= i64::from(r.u32()?); // numSponsored
+                    reserves += i64::from(r.u32()?); // numSponsoring
                     for _ in 0..r.count(MAX_SIGNERS)? {
                         if r.bool()? {
                             r.public_key()?;
@@ -291,7 +314,12 @@ pub fn account_seq(ledger_entry_data: &[u8]) -> Result<i64, XdrError> {
         _ => return Err(XdrError::Unexpected("account extension")),
     }
     r.finish()?;
-    Ok(seq)
+    Ok(Account {
+        seq,
+        balance,
+        selling,
+        reserves,
+    })
 }
 
 fn signer_key(r: &mut Reader) -> Result<(), XdrError> {
@@ -769,16 +797,19 @@ mod tests {
             }),
             ..plain.clone()
         };
-        for (entry, seq) in [(plain, 42), (full, 7_700_000_123_456)] {
+        // 10 XLM each: the first holds 2 base reserves, the second 2 + 4 - 1 + 2 and 2 stroops on offer.
+        for (entry, seq, spendable) in [(plain, 42, 90_000_000), (full, 7_700_000_123_456, 64_999_998)] {
             let xdr = bytes(&LedgerEntryData::Account(entry));
-            assert_eq!(account_seq(&xdr), Ok(seq));
-            refuses_cut_and_padded(account_seq, &xdr);
+            let read = account(&xdr).unwrap();
+            assert_eq!((read.seq, read.spendable(5_000_000)), (seq, spendable));
+            assert_eq!(read.spendable(50_000_000), 0);
+            refuses_cut_and_padded(account, &xdr);
         }
         let ttl = LedgerEntryData::Ttl(TtlEntry {
             key_hash: Hash([0; 32]),
             live_until_ledger_seq: 1,
         });
-        assert!(account_seq(&bytes(&ttl)).is_err());
+        assert!(account(&bytes(&ttl)).is_err());
     }
 
     #[test]

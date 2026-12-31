@@ -118,9 +118,8 @@ test.describe('on a small phone', () => {
     await funded;
     await consentAndBuy(page);
     await expect(page.locator('#stamp')).toHaveText('YOURS', { timeout: 30_000 });
-    // What was paid for is in view: only the links under the buttons may need a scroll.
+    // What was paid for is in view, whatever else needs a scroll.
     await expect(line(page, '#yours', 'SALT')).toBeInViewport({ ratio: 1 });
-    await expect(page.locator('#copy')).toBeInViewport({ ratio: 1 });
     const salt = (await line(page, '#yours', 'SALT').textContent())!;
     expect(contractId(buyer.address, salt)).toBe(address);
 

@@ -3,6 +3,7 @@
 // before the wallet is asked to sign.
 
 import { expect, test } from '@playwright/test';
+import { campaign } from '../pkg/gaudy.js';
 import { AT, TESTNET, Wallet, consent, enter, expectFits, site, stubKit } from './helpers';
 
 test('no call leaves the page before a grab', async ({ page, context }) => {
@@ -20,9 +21,11 @@ test('no call leaves the page before a grab', async ({ page, context }) => {
 
   // The listener saw the page load its module, so an empty list means something.
   expect(requests.some((url) => /\/pkg\/gaudy_bg[^/]*\.wasm$/.test(url))).toBe(true);
-  // No RPC, Horizon or Kraken host, nor any other: everything stays on localhost.
+  // No RPC, Horizon or Kraken host, nor any other. While a campaign runs, one
+  // read alone: whether its last NFT is out.
   const origin = new URL(page.url()).origin;
-  expect(requests.filter((url) => /^https?:/.test(url) && new URL(url).origin !== origin)).toEqual([]);
+  const calls = requests.filter((url) => /^https?:/.test(url) && new URL(url).origin !== origin);
+  expect(calls).toEqual(campaign() ? [new URL(site.rpc[0]).href] : []);
   expect(errors).toEqual([]);
 });
 
@@ -61,6 +64,24 @@ test('a hidden page rests the grinders, and a hunt goes on once it shows again',
   await show(true);
   await expect(page.locator('#found-count')).toHaveText(/\/20$/, { timeout: 30_000 });
   await expect.poll(() => page.locator('#feed .hit').count(), { timeout: 10_000 }).toBeGreaterThan(rows);
+});
+
+test('the feed holds still under a card, and goes on however the card closes', async ({ page }) => {
+  await enter(page);
+  const first = page.locator('#feed .hit').first();
+  for (const close of [() => page.locator('#stage-back').click(), () => page.keyboard.press('Escape'), () => page.goBack()]) {
+    await expect(first).toBeVisible({ timeout: 10_000 });
+    await first.click();
+    await expect(page.locator('#stage')).toBeVisible();
+    // The find of the window it opened in still lands.
+    await page.waitForTimeout(1_500);
+    const row = await first.textContent();
+    await page.waitForTimeout(3_000);
+    await expect(first).toHaveText(row!);
+    await close();
+    await expect(page.locator('#stage')).toBeHidden();
+    await expect(first).not.toHaveText(row!, { timeout: 10_000 });
+  }
 });
 
 test('CONNECT opens the real wallet picker', async ({ page }) => {

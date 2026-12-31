@@ -61,12 +61,12 @@
   --t-s: 13px;
   --t-m: 24px;
 
-  /* the column every row of the main screen aligns to */
+  /* the bar and every screen align to one edge; the hunt and the feed to a narrower column */
   --gutter: clamp(16px, 4vw, 48px);
   --column: 960px;
-  --edge: max(var(--gutter), calc((100% - var(--column)) / 2));
+  --edge: max(var(--gutter), calc((100% - var(--wide)) / 2));
+  --feed-edge: max(var(--gutter), calc((100% - var(--column)) / 2));
   --speed: 0.16s;
-  /* the gallery, YOURS and the card */
   --wide: 1184px;
   --lore: #A9B59A;
 
@@ -138,7 +138,9 @@ button, input { font: inherit; color: inherit; border-radius: 0; }
 .btn:disabled { cursor: not-allowed; border-color: var(--rot); color: var(--ash); }
 
 .btn-acid { background: var(--acid); border-color: var(--acid); color: var(--void); }
-.btn-acid:hover:not(:disabled) { background: var(--void); }
+/* a tap leaves its hover behind: only a mouse gets it */
+@media (hover: hover) { .btn-acid:hover:not(:disabled) { background: var(--void); } }
+@media (hover: none) { .btn-acid:hover:not(:disabled) { color: var(--void); } }
 .btn-acid:focus-visible { outline-color: var(--bone); }
 .btn-acid:disabled { background: var(--rot); border-color: var(--rot); color: var(--ash); }
 /* busy is alive, not dead: tape marches while the wallet or the network works */
@@ -219,6 +221,7 @@ button, input { font: inherit; color: inherit; border-radius: 0; }
 /* FEED, GALLERY, YOURS and Help, the one on show in acid */
 .nav { display: flex; align-items: center; gap: 24px; }
 .nav button {
+  min-width: 44px;
   min-height: 44px;
   padding: 0;
   border: 0;
@@ -231,7 +234,6 @@ button, input { font: inherit; color: inherit; border-radius: 0; }
 .nav [aria-current] { color: var(--acid); }
 /* only the feed has a rate, a pause and a hunt */
 body:not([data-view='feed']) :is(.rate, .btn-pause, .hunt) { display: none; }
-body:not([data-view='feed']) { --edge: max(var(--gutter), calc((100% - var(--wide)) / 2)); }
 
 .rate { margin: 0; text-align: right; color: var(--ash); white-space: nowrap; }
 .rate b { color: var(--bone); font: 700 var(--t-m)/1 var(--data); }
@@ -246,7 +248,6 @@ body:not([data-view='feed']) { --edge: max(var(--gutter), calc((100% - var(--wid
 .btn-pause[aria-pressed='true'] .i-play { display: inline; }
 .btn-pause[aria-pressed='true'] { border-color: var(--acid); color: var(--acid); }
 #connect.is-on { border-color: var(--acid); color: var(--acid); }
-#connect.is-on:hover,
 #connect.is-bad { border-color: var(--hazard); color: var(--hazard); }
 
 /* ── deployer (C only) and the hunt ───────────────────────────────────── */
@@ -254,7 +255,7 @@ body:not([data-view='feed']) { --edge: max(var(--gutter), calc((100% - var(--wid
 .hunt {
   display: grid;
   gap: 8px;
-  padding: 0 var(--edge) 16px;
+  padding: 0 var(--feed-edge) 16px;
 }
 /* The G/C switch, beside the field it hunts for: one segmented control the
    field's height, its capitals as tall as the field's (Anonymous Pro bold:
@@ -407,7 +408,7 @@ body:not([data-view='feed']) { --edge: max(var(--gutter), calc((100% - var(--wid
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  padding: 8px var(--edge);
+  padding: 8px var(--feed-edge);
   background: repeating-linear-gradient(-45deg, var(--acid) 0 12px, var(--void) 12px 24px);
 }
 .frozen-word,
@@ -431,7 +432,7 @@ body:not([data-view='feed']) { --edge: max(var(--gutter), calc((100% - var(--wid
 .frozen-count b { font: 400 30px/1 var(--display); }
 .frozen-count:hover { color: var(--bone); }
 
-/* ── the feed: the address, the price, nothing else ───────────────────── */
+/* ── the feed: the address, nothing else ──────────────────────────────── */
 
 .feed-wrap { flex: 1 0 auto; padding: 8px 0 96px; }
 .feed { list-style: none; margin: 0; padding: 0; }
@@ -442,7 +443,7 @@ body:not([data-view='feed']) { --edge: max(var(--gutter), calc((100% - var(--wid
   align-items: baseline;
   gap: 24px;
   width: 100%;
-  padding: 8px var(--edge);
+  padding: 8px var(--feed-edge);
   border: 0;
   background: none;
   color: var(--ash);
@@ -457,7 +458,7 @@ body:not([data-view='feed']) { --edge: max(var(--gutter), calc((100% - var(--wid
 
 .addr { font: 400 var(--t-m)/1.25 var(--data); word-break: break-all; }
 /* One line of 56 where it fits, otherwise two even lines of 28: never a short tail. */
-@media (max-width: 960px) {
+@media (max-width: 720px), (min-width: 901px) and (max-width: 960px) {
   .addr { width: calc(28ch + 1px); }
 }
 .addr .w { color: var(--acid); font-weight: 700; }
@@ -501,20 +502,20 @@ body:not([data-view='feed']) { --edge: max(var(--gutter), calc((100% - var(--wid
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   gap: 24px;
-  padding: 8px var(--edge);
+  padding: 8px var(--feed-edge);
   color: var(--rot);
 }
 .ghost .addr, .ghost .cost { color: var(--rot); }
 
 .feed-down {
   margin: 0;
-  padding: 8px var(--edge);
+  padding: 8px var(--feed-edge);
   background: var(--hazard);
   color: var(--void);
   font: 400 var(--t-s)/1.3 var(--display);
 }
 
-.feed-empty { padding: 48px var(--edge); }
+.feed-empty { padding: 48px var(--feed-edge); }
 .empty-big { margin: 0; font: 400 clamp(32px, 6vw, 64px)/0.95 var(--display); color: var(--acid); }
 
 /* ── the stage: one address, huge ─────────────────────────────────────── */
@@ -531,7 +532,7 @@ body:not([data-view='feed']) { --edge: max(var(--gutter), calc((100% - var(--wid
   background: var(--void);
 }
 
-#stage { gap: 32px; padding: 16px max(var(--gutter), calc((100% - var(--wide)) / 2)) 32px; }
+#stage { padding: 16px var(--edge) 32px; }
 
 .stage-top { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .stage-wallet { margin-left: auto; color: var(--acid); font: 400 var(--t-s)/1 var(--display); }
@@ -578,7 +579,7 @@ body:not([data-view='feed']) { --edge: max(var(--gutter), calc((100% - var(--wid
 .drips .goo { fill: var(--acid); }
 .drips text { font-family: var(--display); }
 .hero-wrap:has(.is-lost) .goo { fill: var(--ash); }
-/* drips ooze out of the letters, slowly; a loose drop lets go once they have */
+/* drips ooze out of the letters, slowly */
 .drips .drop {
   transform-box: fill-box;
   transform-origin: 50% 0;
@@ -596,7 +597,7 @@ body:not([data-view='feed']) { --edge: max(var(--gutter), calc((100% - var(--wid
   padding: 0.1em 0.22em 0.14em;
   border: 0.09em solid currentColor;
   background: var(--void);
-  font: 400 clamp(40px, min(12cqi, 40cqb), 168px)/1 var(--display);
+  font: 400 clamp(40px, 12cqi, 168px)/1 var(--display);
   white-space: nowrap;
   --at: translate(-50%, -50%);
   transform: var(--at) rotate(-6deg);
@@ -640,18 +641,19 @@ body:not([data-view='feed']) { --edge: max(var(--gutter), calc((100% - var(--wid
   left: 0;
   top: 0;
   padding: 8px;
-  background: var(--bone);
-  color: var(--void);
+  border: var(--b) solid var(--bone);
+  background: var(--void);
+  color: var(--bone);
   font: 400 12px/1 var(--display);
 }
 
 .terms { display: grid; gap: 20px; }
 .what { margin: 0; font: 400 clamp(16px, 1.6vw, 20px)/1.4 var(--data); color: var(--bone); }
 .nft-facts { display: grid; gap: 4px; min-width: 0; }
-/* before the sale, one line: its level and crew, how many are left, its name */
-.nft-facts.is-line { display: flex; flex-wrap: wrap; gap: 2px 16px; }
+/* before the sale: its level and crew, then how many are left and its name */
 .nft-facts.is-line .nft-traits { display: none; }
-.nft-facts.is-line .nft-state { display: contents; }
+.nft-facts.is-line .nft-state { display: flex; flex-wrap: wrap; color: var(--lore); font: 400 15px/1.4 var(--data); }
+.nft-facts.is-line .nft-state span + span::before { content: '·'; margin: 0 8px; }
 .nft-facts p { margin: 0; }
 .nft-what { color: var(--bone); font: 400 14px/1.3 var(--display); }
 .nft-traits { color: var(--ash); font: 400 14px/1.4 var(--data); }
@@ -659,6 +661,7 @@ body:not([data-view='feed']) { --edge: max(var(--gutter), calc((100% - var(--wid
 .nft-state { color: var(--acid); font: 400 var(--t-s)/1.5 var(--display); }
 .nft-state span { display: block; }
 .nft-state .is-off { color: var(--hazard); }
+.nft-state .again { min-height: 44px; margin: -12px 0 -12px 16px; padding: 0; border: 0; background: none; color: var(--acid); font: inherit; text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
 
 /* a hunt's find: its member small beside it */
 .found-art {
@@ -670,7 +673,7 @@ body:not([data-view='feed']) { --edge: max(var(--gutter), calc((100% - var(--wid
   background: var(--sludge);
 }
 .found.has-art {
-  --art: clamp(64px, 16cqi, 120px);
+  --art: clamp(64px, 16vw, 120px);
   grid-template: 'art addr' auto 'art deal' auto / var(--art) minmax(0, 1fr);
   column-gap: 16px;
 }
@@ -694,7 +697,6 @@ body:not([data-view='feed']) { --edge: max(var(--gutter), calc((100% - var(--wid
 /* the price, the consent and the one action, the status under them */
 .deal { display: grid; gap: 16px; }
 
-/* XLM large, the euro small beside it, the funding a G buyer adds under them */
 /* the amount, and on its right the euro over the funding */
 .price { display: grid; grid-template: 'amount eur' 1fr 'amount funding' auto / auto minmax(0, 1fr); align-items: end; gap: 2px 16px; min-width: 0; }
 .amounts {
@@ -707,7 +709,7 @@ body:not([data-view='feed']) { --edge: max(var(--gutter), calc((100% - var(--wid
 .amount small { margin-left: 0.2em; }
 .amounts .eur { grid-area: eur; font: 400 15px/1.2 var(--data); text-align: right; white-space: nowrap; }
 .funding { grid-area: funding; min-height: 1em; margin: 0; text-align: right; color: var(--ash); font: 400 15px/1.2 var(--data); }
-/* it keeps its line until the ledger gives the amount, so the address does not resize */
+/* it keeps its line until the ledger gives the amount, so what is under it does not move */
 .funding[hidden] { display: block; visibility: hidden; }
 
 .btn-big { height: 64px; padding: 0 24px; font-size: 24px; }
@@ -720,13 +722,27 @@ body:not([data-view='feed']) { --edge: max(var(--gutter), calc((100% - var(--wid
   font: 400 15px/1.45 var(--data);
   cursor: pointer;
 }
-.consent input { flex: none; width: 24px; height: 24px; margin: 0; accent-color: var(--acid); cursor: pointer; }
+.consent input {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  margin: 0;
+  border: var(--b) solid var(--bone);
+  border-radius: 0;
+  background: var(--void);
+  appearance: none;
+  cursor: pointer;
+}
+.consent input:checked { border-color: var(--acid); background: var(--acid); }
+.consent input:checked::before { content: ''; width: 14px; height: 12px; background: var(--void); clip-path: polygon(0 52%, 14% 36%, 38% 62%, 86% 0, 100% 15%, 40% 100%); }
 .consent:hover { color: var(--bone); }
-/* BUY NOW pressed first: the line it waits for lights up */
-.consent.is-flash { animation: flash 0.9s ease-out; }
-@keyframes flash { 0%, 40% { color: var(--hazard); } }
+/* BUY NOW pressed first: the line it waits for stays lit until it is ticked */
+.consent.is-asked { color: var(--hazard); }
+.consent.is-asked input { border-color: var(--hazard); }
 .btn-acid[aria-disabled='true'],
-.btn-acid[aria-disabled='true']:hover { background: var(--rot); border-color: var(--rot); color: var(--ash); }
+.btn-acid[aria-disabled='true']:hover { background: var(--rot); border-color: var(--rot); color: var(--lore); }
 
 .deal-status {
   margin: 0;
@@ -786,7 +802,7 @@ body:not([data-view='feed']) { --edge: max(var(--gutter), calc((100% - var(--wid
   align-content: end;
   position: relative;
   overflow: hidden;
-  min-height: 232px;
+  min-height: 168px;
   border: var(--b) solid var(--rot);
   background: var(--sludge);
   color: var(--bone);
@@ -798,7 +814,6 @@ body:not([data-view='feed']) { --edge: max(var(--gutter), calc((100% - var(--wid
 .crew:hover { border-color: var(--line); }
 .crew[aria-pressed='true'] { border-color: var(--acid); }
 .crew-name { font: 400 clamp(18px, 2.4vw, 28px)/1.1 var(--display); }
-.crew-lore { color: var(--lore); font: 400 15px/1.4 var(--data); }
 .crew-n { color: var(--acid); font: 400 var(--t-s)/1.2 var(--display); }
 
 .levels { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -816,7 +831,8 @@ body:not([data-view='feed']) { --edge: max(var(--gutter), calc((100% - var(--wid
 }
 .level small { color: var(--ash); font-size: inherit; }
 .level:hover { border-color: var(--acid); }
-.level[aria-pressed='true'] { border-color: var(--bone); background: var(--bone); color: var(--void); }
+.level[aria-pressed='true'],
+.level[aria-pressed='true'] small { border-color: var(--bone); background: var(--bone); color: var(--void); }
 
 .tiles {
   display: grid;
@@ -871,9 +887,6 @@ body:not([data-view='feed']) { --edge: max(var(--gutter), calc((100% - var(--wid
 .yours dt { font: 400 13px/1.4 var(--display); color: var(--ash); }
 .yours dd { margin: 0; min-width: 0; }
 .yours .v { font: 700 17px/1.4 var(--data); color: var(--bone); word-break: break-all; }
-.yours a.v { color: var(--acid); text-underline-offset: 4px; }
-.yours a.v:hover { color: var(--bone); }
-.yours .is-wide .v { font-weight: 400; font-size: 15px; color: var(--bone); }
 .btn-copy { height: 36px; padding: 0 12px; }
 
 /* ── the receipt: black on white, one A4 page ─────────────────────────── */
@@ -935,12 +948,12 @@ body:not([data-view='feed']) { --edge: max(var(--gutter), calc((100% - var(--wid
   padding: 0 var(--edge) 32px;
   color: var(--rot);
 }
-.legal a { color: var(--ash); text-decoration: none; }
+.legal a { padding-block: 12px; color: var(--ash); text-decoration: none; }
 .legal a:hover { color: var(--bone); text-decoration: underline; text-underline-offset: 3px; }
 
 /* ── narrow: two rows, only the bar sticks ────────────────────────────── */
 
-@media (max-width: 720px) {
+@media (max-width: 900px) {
   :root { --t-m: 18px; }
 
   .chrome { display: contents; }
@@ -961,12 +974,11 @@ body:not([data-view='feed']) { --edge: max(var(--gutter), calc((100% - var(--wid
   .bar { --mark-h: 28px; }
   .mark img { transform: none; }
   .nav { grid-area: nav; justify-content: space-between; margin-bottom: -8px; }
-  .nav button { min-width: 44px; }
   .rate { grid-area: rate; align-self: start; text-align: left; font-size: var(--t-s); }
   .rate b { font-size: var(--t-s); }
   .acts { grid-area: acts; }
   .acts .btn-pause { width: var(--h); padding: 0; }
-  .frozen { position: sticky; top: 116px; z-index: 9; --box: 36px; padding-block: 6px; }
+  .frozen { position: sticky; top: 116px; z-index: 9; padding-block: 6px; }
   .frozen-word { padding: 0 10px; font-size: 20px; }
   .frozen-count { gap: 8px; padding: 0 10px; font-size: 10px; }
   .frozen-count b { font-size: 20px; }
@@ -978,9 +990,9 @@ body:not([data-view='feed']) { --edge: max(var(--gutter), calc((100% - var(--wid
   /* placements stack their meta under the address they make */
   .chip { flex: 1 1 auto; flex-direction: column; align-items: flex-start; justify-content: center; gap: 4px; padding: 0 12px; }
   .found-addr { --per: 14; }
-  /* the price takes what GRAB and ✕ leave, the funding amount under it */
-  .found-price { flex: 1 1 0; min-width: 0; flex-wrap: wrap; row-gap: 6px; }
-  .found-price .plus { flex-basis: 100%; margin: 0; }
+  /* the price on a line of its own, GRAB and ✕ under it */
+  .found-price { flex: 1 0 100%; flex-wrap: wrap; row-gap: 6px; }
+  .found-deal .btn-acid { flex: 1; }
   /* beside the portrait only the address: the deal needs the whole width */
   .found.has-art { grid-template-areas: 'art addr' 'deal deal'; row-gap: 28px; }
   /* the rarest piece on one line, in the gap under the portrait */
@@ -990,8 +1002,6 @@ body:not([data-view='feed']) { --edge: max(var(--gutter), calc((100% - var(--wid
   .found-deal { flex-wrap: wrap; }
   .pager { order: 1; flex: 1 0 100%; justify-content: flex-end; margin: 0; }
 
-  /* two rows of 28 characters, the price beside them */
-  .addr { width: calc(28ch + 1px); }
   .hit, .ghost { gap: 12px; }
 
   .stage { gap: 16px; }
@@ -1000,14 +1010,19 @@ body:not([data-view='feed']) { --edge: max(var(--gutter), calc((100% - var(--wid
   .stage-top .btn-help { width: 48px; }
   .member, .member.is-nft { grid-template-columns: minmax(0, 1fr); gap: 16px; }
   .about { gap: 16px; }
-  /* the picture gives way to the button, down to 200px */
-  .nft { width: min(100%, max(200px, calc(100svh - 598px))); margin: 0 auto; }
+  /* the picture gives way to the button, which stays in view on a short screen */
+  .nft { width: min(100%, max(140px, calc(100svh - 610px))); margin: 0 auto; }
+  .nft-frame .stamp.is-yours { font-size: clamp(18px, 7.6cqi, 60px); }
+  .deal { display: contents; }
+  #act { position: sticky; bottom: -4px; z-index: 3; box-shadow: 0 0 0 12px var(--void); }
   .terms { gap: 12px; }
   .own { gap: 8px; }
   .view.wide { padding-top: 20px; }
   .crews { gap: 8px; }
-  .crew { min-height: 0; padding: 120px 12px 12px; }
-  .crew img { top: 8px; right: 12px; bottom: auto; height: 108px; }
+  .crew { min-height: 0; padding: 92px 12px 12px; }
+  .crew img { top: 8px; right: 12px; bottom: auto; height: 80px; }
+  .levels { flex-wrap: nowrap; margin-inline: calc(-1 * var(--gutter)); padding-inline: var(--gutter); overflow-x: auto; scrollbar-width: none; }
+  .level { flex: none; }
   .crew span { max-width: none; }
   /* SIGN IN YOUR WALLET, its longest label, fits the narrowest phone */
   .btn-big { width: 100%; padding: 0; font-size: min(5.4vw, 24px); }
@@ -1018,8 +1033,13 @@ body:not([data-view='feed']) { --edge: max(var(--gutter), calc((100% - var(--wid
   .yours dt, .yours dd { grid-column: 1; line-height: 1.2; }
   .yours .btn-copy { grid-area: 1 / 2 / span 2; }
   .yours .v { font-size: var(--t-s); line-height: 1.3; }
-  /* a command nobody reads on a phone: one line of it, COPY takes it all */
-  .yours .is-wide .v { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: var(--t-s); }
+}
+
+/* a phone held sideways: nothing sticks, and the card keeps its two columns */
+@media (min-width: 600px) and (max-width: 950px) and (max-height: 500px) {
+  .chrome, .bar, .frozen, #act { position: static; }
+  .member.is-nft { grid-template-columns: 200px minmax(0, 1fr); gap: 24px; }
+  .nft { width: 100%; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1280,6 +1300,7 @@ body:not([data-view='feed']) { --edge: max(var(--gutter), calc((100% - var(--wid
 /* a low window keeps the first paragraph whole rather than cut the second */
 @media (max-height: 740px) { .ibex-lore { font-size: 13px; } }
 @media (max-height: 700px) { .ibex-lore p + p { display: none; } }
+@media (max-height: 500px) { .ibex-lore, .painter-hit { display: none; } }
 
 /* a screen taller than wide, as a phone's: he takes the top, whole, from head
    to hand, with the space left over split above and below him; the find and

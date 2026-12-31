@@ -1,6 +1,6 @@
 # Running the campaign
 
-The campaign's contracts and server, from a fresh contract to the site that sells through it. Each step was run on testnet on 2026-12-18 with the commands below, `testnet` for `mainnet`. On mainnet, the keys and the contract were made on 2026-12-19 (`CCI6QVWUAHPMZRKXDZL35MGYYGFWJXTSPK3IZS3FMBYIUVU6SJUW4VMU`, 23 XLM); the first two sales, a `G` and a `C`, were delivered that day with their NFTs and names. It has kept that id since: new art and code reach it by an upgrade in place (below).
+The campaign's contracts and server, from a fresh contract to the site that sells through it. The commands are the same on testnet, with `testnet` for `mainnet`. Mainnet's contract is `CCI6QVWUAHPMZRKXDZL35MGYYGFWJXTSPK3IZS3FMBYIUVU6SJUW4VMU`; new art and code reach it by an upgrade in place (below).
 
 ## Before anything (the owner)
 
@@ -89,7 +89,7 @@ New art, new odds or new code go into the contract that sells, never into a new 
 1. Rehearse it: `make nft-smoke` upgrades a fresh contract between two sales, and `bun scripts/campaign-deploy.ts testnet upgrade <contract>` any contract of the testnet admin's, such as one deployed from the code that sells now.
 2. `make contracts wasm worker-wasm`, with the ids in `campaign.toml` untouched.
 3. Check that every sale is delivered. A token's picture is drawn when it is delivered, so a sale paid before the change and delivered after it can get other traits than its card showed. The owner accepts that for a buyer caught in the switch, and settles it with them. The server knows only the sales its pages told it of; the chain knows them all, so compare `gaudy ledger --network mainnet sync` with `GET /sale/<address>?network=mainnet` for each address it lists since the last check.
-4. Both networks, then at once the server, which refuses every claim while its art is not the contract's (some 40 seconds on 2026-12-24, `NO SIGNAL` on the card):
+4. Both networks, then at once the server, which refuses every claim while its art is not the contract's (some 40 seconds, `NO SIGNAL` on the card):
 
    ```bash
    bun scripts/campaign-deploy.ts testnet upgrade
@@ -99,7 +99,7 @@ New art, new odds or new code go into the contract that sells, never into a new 
 
 5. `make campaign-e2e`, then `make deploy-pages` and `make live`. Pages still open sell on: the contract is theirs too, and a card shows the server's draw before it pays.
 
-Tokens minted before keep their pictures, which are pinned and drawn from the art of their day: tokens 0 to 2 from the manifest `b76ac835…`, commit 5fe8277. The contract keeps only the latest hash, so write here and in `PLAN.md` (The art freezes at launch) the first token of each new one: the contract's `next` at the upgrade.
+Tokens minted before keep their pictures, which are pinned and drawn from the art of their day: tokens 0 to 2 from the manifest `b76ac835…`, commit 5fe8277; from token 3 on, `d2e35f7e…`. The contract keeps only the latest hash, so write here and in `PLAN.md` (The art freezes at launch) the first token of each new one: the contract's `next` at the upgrade.
 
 ## While it runs
 
@@ -109,6 +109,6 @@ Tokens minted before keep their pictures, which are pinned and drawn from the ar
 
 ## The end
 
-- Once the supply is gone, the server answers `over` and the cards say the end message.
+- Once the supply is gone, the server answers `over`, the splash shows the end message with GALLERY and YOURS, and nothing grinds or sells.
 - Publish the luck key (`security find-generic-password -s gaudy -a luck-mainnet -w`), so that anyone can check every token: the HMAC-SHA256 of its stored `nonce` (a hash of the session's) under the key is the session's seed, and `nft::token_seed` of that and the address is the token's. `make campaign-smoke` does the same locally.
-- Remove the campaign from `config/gaudy.toml` (`[campaign] active`) and deploy: the site sells plain addresses. Without `[network.mainnet]` in `campaign.toml` alone, mainnet does too, but still opens on the campaign's splash, with its `soon` line.
+- Remove the campaign from `config/gaudy.toml` (`[campaign] active`) and deploy: the site sells plain addresses. This also takes away GALLERY and the pictures in YOURS, so keep the campaign active for as long as they should stay. Without `[network.mainnet]` in `campaign.toml` alone, mainnet does too, but still opens on the campaign's splash, with its `soon` line.

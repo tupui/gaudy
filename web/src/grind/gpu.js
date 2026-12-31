@@ -38,7 +38,7 @@ const PROBE_HUNTS = [
 ];
 
 /** Why there is no GPU, in short: a compiler may quote the whole shader. `final`: trying again would not help. */
-export class NoGpu extends Error {
+class NoGpu extends Error {
   constructor(message, final = true) {
     super(message.split('\n')[0].slice(0, 200));
     this.final = final;

@@ -53,7 +53,7 @@ const gaudy = {
   },
 };
 
-/** A chain on `script`: per RPC method, the answers in order (the last repeats); an Error is thrown. */
+/** A chain on `script`: per RPC method, the answers in order (the last repeats), a function's from the calls so far; an Error is thrown. */
 function world(script, { horizon = null } = {}) {
   let t = T0 * 1000;
   const calls = {};
@@ -62,6 +62,7 @@ function world(script, { horizon = null } = {}) {
       const list = script[method] ?? [];
       const k = (calls[method] = (calls[method] ?? 0) + 1) - 1;
       let answer = list[Math.min(k, list.length - 1)];
+      if (typeof answer === 'function') answer = answer(calls);
       if (answer.failover) {
         onFailover();
         answer = answer.answer;
@@ -75,7 +76,7 @@ function world(script, { horizon = null } = {}) {
     t += ms;
   };
   const stellar = createStellar({ gaudy, rpc, horizon: { transaction: async () => horizon }, now, sleep });
-  const chain = { ...stellar, baseReserve: async () => 5_000_000, account: async () => 41n, exists: async () => false };
+  const chain = { ...stellar, baseReserve: async () => 5_000_000, account: async () => ({ seq: 41n, spendable: () => 1_000_000_000n }), exists: async () => false };
   return { chain, calls, now };
 }
 
@@ -105,6 +106,7 @@ async function buyC({ script, escrows = memoryEscrows(), escrowByte, horizon }) 
 const rows = [
   { name: 'it lands', script: { sendTransaction: [sent('PENDING')], getTransaction: [before, found()] }, status: 'bought', escrow: 'landed' },
   { name: 'the send fails, but it landed', script: { sendTransaction: [offline()], getTransaction: [found()] }, status: 'bought', escrow: 'landed' },
+  { name: 'the network is down for the send, and gets it once it is back', script: { sendTransaction: [offline(), offline(), sent('PENDING')], getTransaction: [offline(), (calls) => (calls.sendTransaction > 2 ? found() : before)] }, status: 'bought', escrow: 'landed' },
   { name: 'refused, but the wallet sent it too', script: { sendTransaction: [sent('ERROR', B64.failed)], getTransaction: [same, found()] }, status: 'bought', escrow: 'landed' },
   { name: 'refused, and a later ledger does not have it', script: { sendTransaction: [sent('ERROR', B64.failed)], getTransaction: [same, before] }, status: 'failed', escrow: 'gone' },
   { name: 'refused without a reason', script: { sendTransaction: [sent('ERROR')], getTransaction: [before] }, status: 'failed', escrow: 'gone' },

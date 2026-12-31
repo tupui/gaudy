@@ -2,30 +2,13 @@
 
 Every address Gaudy sells during the campaign comes with an NFT, minted onto that address. The crew depends on the kind: an ibex of the Last Hut for a `G` account, a Bottom Feeder anglerfish for a `C` contract. A short word leaves it clean. More work brings more acid and rarer, cooler pieces. Some pieces are pure luck, shown before paying. There are 1,000 of them. Once they are gone, the campaign ends.
 
-This is the campaign's design as it is built. `RUNBOOK.md` runs it. It was written from a chat on 2026-12-17 and 18. It was checked against:
-- Gaudy at `400db6f`;
-- the Stroopies repository (`stellar-membership`) at `6f0ad69`;
-- the Stellar Registry contracts at `48e8261` (soroban-sdk 30), and its deployment on testnet;
-- SEP-50 v0.2.0;
-- ESMA's guidelines of 19 March 2025.
-
-Built and run on testnet (2026-12-18):
-- **The contracts** (`make nft-smoke`): a `C` and a `G` sale with their tokens and names, a consent that came late, a taken word, a squatted name, an account of a contract's name, a word that cannot be a name, a prefix, no transfers, an upgrade in place between two sales, the supply's end.
-- **The campaign folder** and `crates/nft`, the claim and the draw in the module, the same natively and in V8.
-- **The server, locally and deployed** (`make campaign-smoke`, then with `CAMPAIGN_SERVER` on `gaudy-campaign.tansu-964.workers.dev`): real `G` and `C` sales by the module and the page's sale code, each token's picture rendered by the server, pinned on Filebase's IPFS and minted with its metadata's CID; a `C` address deployed from its payment alone, when its claim is lost; nobody without the session's nonce gets its NFT; the payments that buy nothing. Deployed on Cloudflare's Free plan, every delivery landed at its first try.
-- **The site on testnet** (`make campaign-e2e`): the built site with `?network=testnet`, against the deployed server: every campaign story in a browser, a tab closed before it told the server (the next visit does, even after one that could not read the chain), a server that asks for another consent (the wallet signs nothing), and a testnet sale the page never reads on mainnet.
-- **The card and the hunt**, on the local page (`web/e2e/campaign.spec.ts`, in a browser, with a stand-in wallet): a hunt's every find shows the NFT its address would get, another for each address and the same one when it comes back; a card shows its NFT before paying, beside the address, and what the server says is still there; a `G` sale named, a `C` sale with no deployer typed, and a wallet that will not sign the name buying without it.
-- **The splash**: GAUDY the painter, his coat faded out, and under him one member of each crew, Sepp the ibex and Nix the anglerfish, taking his acid in turn, with the campaign's lore and the live find. Seen in a browser at a desktop's size and two phones'. Once it shows its find the grinders rest until ENTER (`web/e2e/network.spec.ts`).
-- **A word sells once**: after a sale, another visitor's open card of the word says TAKEN and asks their wallet for nothing, and a hunt for it, on either kind, stops before it grinds (`campaign.spec.ts`).
-
-Mainnet opened on 2026-12-19 with the contract `campaign.toml` names. Its first three tokens: a `G` and a `C` the owner bought from a real wallet to test it, and the campaign's first customer's, `XCAT`, on 2026-12-22, all delivered with their NFTs and names. On 2026-12-24 an upgrade in place (`RUNBOOK.md`) brought it the odds, the names and the rules described here. The legal parts are research, not legal advice.
+This is the campaign's design. `RUNBOOK.md` runs it, and Tests below says which stories cover it. It runs on mainnet and testnet, with the contracts `campaign.toml` names. The legal parts are research, not legal advice.
 
 ## What is here
 
-- `layers/`: 93 transparent webp files, 900 px, 2.1 MB, as `tools/build_layers.py` cuts them. One member takes 5 to 8 of them, about 100 KB.
-- `tools/`: the code that draws everything. `uv run tools/build_layers.py` rebuilds `layers/`; names are explained at the top of that file. Heads come in skins 0 to 4, each dry (acid 0) or dripped (acid 1), and skin 5 is melted. It is the first art, kept for the Ledge Saints: `art/` no longer comes from it.
+- `layers/`: the Ledge Saints (gargoyles), a crew kept for a later campaign: transparent webp files, 900 px, as `uv run tools/build_layers.py` cuts them. Names are explained at the top of that file.
+- `tools/`: the code that draws everything.
 - `art/`: the campaign's art, which the build reads (below). `tools/studio/` draws it (its `README.md`).
-- The Ledge Saints (gargoyles) are in `layers/` too, kept for a later campaign.
 
 ## The campaign
 
@@ -36,8 +19,8 @@ Mainnet opened on 2026-12-19 with the contract `campaign.toml` names. Its first 
 - **A `C` address exists at once.** Right after the payment, Gaudy deploys a placeholder at the vanity `C` address. Its only function is `upgrade`, which the payer signs. The buyer installs their own code with it.
 - **Truth on chain.** The NFT contract's id is a constant. The server reads the next and the maximum token id from it, and the page asks it and the registry whether a word is taken.
 - **Metadata on IPFS**, with `token_uri` as SEP-50 describes.
-- **Our server mints.** It submits each mint at once, with the name and, for `C`, the deploy. It is Gaudy's first server, for the campaign only. When it cannot be reached, nothing sells.
-- **The end.** At 1,000, nothing sells and a card says the end message. A build without the campaign then sells plain addresses again.
+- **Our server mints.** It submits each mint at once, with the name and, for `C`, the deploy. It serves the campaign only. When it cannot be reached, nothing sells.
+- **The end.** At 1,000, nothing sells. The splash and any open card say the end message, and the gallery and YOURS stay. A build without the campaign sells plain addresses.
 - **One folder per campaign** holds its settings, splash and art. The code takes whatever the folder holds, so the art can be worked on alongside the code.
 - **No DAO wrapper.** Running the campaign from a Tansu DAO we control changes nothing legally (see the rules).
 
@@ -137,7 +120,7 @@ campaigns/dripped/
   splash/          the splash's art
   art/ibex/        art.toml, and one folder per slot: 10-back/ 20-outfit/ …
   art/anglerfish/
-  layers/          the first art, for the Ledge Saints
+  layers/          the Ledge Saints, for a later campaign
   tools/           what draws it all: source, never shipped
 ```
 
@@ -176,11 +159,11 @@ The draw (`crates/nft`) takes only what the token stores: the crew, the level, t
 
 **Dropping files and rebuilding is the whole workflow.**
 
-**The art freezes at launch.** The contract stores the manifest's hash. The admin can set it until the first mint. After that, only an upgrade of the contract changes it. The contract keeps the latest hash alone, so a token minted before an upgrade recomputes from the manifest of its day, not from the one the contract names: tokens 0 to 2 from `b76ac835…`, which commit 5fe8277 builds. Their pictures and traits are pinned and do not change. Dropping `upgrade` once the campaign ends makes it final.
+**The art freezes at launch.** The contract stores the manifest's hash. The admin can set it until the first mint. After that, only an upgrade of the contract changes it. The contract keeps the latest hash alone, so a token minted before an upgrade recomputes from the manifest of its day, not from the one the contract names: tokens 0 to 2 from `b76ac835…`, which commit 5fe8277 builds, and from token 3 on `d2e35f7e…`. Their pictures and traits are pinned and do not change. Dropping `upgrade` once the campaign ends makes it final.
 
 ## The server
 
-`worker/`: a Cloudflare Worker (Hono), deployed on 2026-12-18. One server serves every network the campaign runs on: each call names its own with `?network=`, and it refuses one it has no contracts or keys for. It runs its own build of the page's module (`worker/pkg`, `make worker-wasm`: the same claim, price and draw, plus the renderer and every layer of the art), so a claim, a price and a draw are the card's, from the same source.
+`worker/`: a Cloudflare Worker (Hono). One server serves every network the campaign runs on: each call names its own with `?network=`, and it refuses one it has no contracts or keys for. It runs its own build of the page's module (`worker/pkg`, `make worker-wasm`: the same claim, price and draw, plus the renderer and every layer of the art), so a claim, a price and a draw are the card's, from the same source.
 - **State:** one Durable Object per network, its desk, holds the sessions, the claims and the queue of paid sales in SQLite. It is one object on purpose: the network's one operator account sends every call, and its sequence numbers would make parallel senders fail. Nothing about availability is kept: the chain answers that. The desk also answers every call itself (`api.ts`), and the Worker in front only lets them in (origin, size, network, rate): a claim takes some 100 ms of CPU, past the 10 a Worker's request has on Cloudflare's Free plan.
 - **Secrets:** per network, `<NETWORK>_OPERATOR_SECRET`, an operator of its NFT contract, which pays the fees of its calls, and `<NETWORK>_LUCK_KEY`; for all, `FILEBASE_TOKEN`, the IPFS RPC token of the bucket that pins the tokens' files. Locally, `make campaign-dev` writes the first two to `worker/.dev.vars` (gitignored), and `worker/dev.ts` reads the token from the Keychain. Deployed, each goes from where it is kept straight to `wrangler secret put` (`RUNBOOK.md`, Keys): mainnet's operator from the Stellar CLI's secure store, as its seed phrase, and the luck key, published at the end, from the Keychain. `<NETWORK>_OPERATOR_PUBLIC` in `wrangler.jsonc` declares the operator, and the server refuses another. `GET /about` publishes the luck key's hash.
 
@@ -239,7 +222,7 @@ The draw (`crates/nft`) takes only what the token stores: the crew, the level, t
 
 ## The contracts
 
-Two crates in `contracts/`, a workspace of their own: Soroban builds them for size, while the root workspace tunes its profiles for the kernels. `make contracts` builds them, `make test` and `make lint` include them, and `make nft-smoke` runs the sale's stories on testnet against a fresh deployment.
+Three crates in `contracts/`, a workspace of their own: Soroban builds them for size, while the root workspace tunes its profiles for the kernels. `make contracts` builds them, `make test` and `make lint` include them, and `make nft-smoke` runs the sale's stories on testnet against a fresh deployment.
 
 **`contracts/nft/`, the whole SEP-50 interface (v0.2.0).**
 - It has every function the SEP lists: `balance`, `owner_of`, `name`, `symbol` and `token_uri`, and the transfer and approval functions.
@@ -271,13 +254,13 @@ The Stellar Registry names contracts and accounts apart, each name once in each.
   - **Squatting.** Someone can take a word's name before its buyer, and the word then does not sell. Between a claim and its payment, only the name is lost: the NFT still mints.
   - **Collisions.** Common words may already be taken by others in that shared namespace. An optional prefix in the settings (`gaudy-degen`) avoids accidental clashes, though it does not stop squatting.
   - **A prefix lets every word be a name.** The registry wants a letter first, and some words start with a digit (`7`, `2FA`). With `gaudy-` in front they pass (seen on testnet), at the cost of six characters of the 64.
-- **Later, a gated subregistry.** It is requested through the registry's governance (`stellar.rgstry.xyz/governance/new-subregistry`). Only our operator registers in it, so nobody can squat. Moving to it is not only a change of the setting: with a manager set, a registration needs the manager's authorization instead of the owner's. If our operator is the manager, its authorization of `mint` must cover the registry's call too, which the server's simulation then records. Test that before switching. Pick it before launch: a switch mid-campaign leaves the earlier names in `unverified/`, and the page would have to ask both.
+- **Later, a gated subregistry.** It is requested through the registry's governance (`stellar.rgstry.xyz/governance/new-subregistry`). Only our operator registers in it, so nobody can squat. Moving to it is not only a change of the setting: with a manager set, a registration needs the manager's authorization instead of the owner's. If our operator is the manager, its authorization of `mint` must cover the registry's call too, which the server's simulation then records. Test that before switching. A switch during a campaign leaves the earlier names in `unverified/`, and the page would have to ask both.
 - **The name's owner is the NFT contract.** The registry takes a contract as a name's owner, and a contract authorizes by calling, so `mint` registers the name itself: the token and its name land in one transaction, and no key owns names. The name records the campaign, and the address it points at is the holder's.
 - **What the owner of a contract's name can do** is rename it, point it elsewhere or hand it over. The NFT contract has no function for that, so a name stays on the address that was sold.
 - **A `G` account's consent** is the wallet's auth entry for `preauthorize_account(name, address, NFT contract)`, signed before the account exists and checked when it runs, against the account's signers, the wallet alone by then (testnet, with a key standing in for the wallet).
 - **No reverse lookup on chain.** Address → name goes through the registry's indexer (`/v1/accounts/by-address/{address}`). The token on the address says the same.
 - **Mainnet.** Account names are live (read 2026-12-19): the root is `CDU4M3LDIOUJJ5F3YXKJ4EJEP5VPRPG6N2LJ5HOQIMN7MNGL3NS3EGUY`, and its `unverified`, `CDGXRABY27IUZ5Q5TCA3ALKMJL3QQYUHSD2K5M3APXPSJLCDPVZBZ6OJ`, has the functions of testnet's and no manager.
-- **Testnet ids.** The registry's root is `CAAXJETKPYAATU4HVVQUTE2FFBULNFGZNEOC3MS635U5K3GZLAY2HI4M`, and its `unverified` is `CDBL7MNO7UI5OAAIC67UIWKQ4P3S6RVQSFCQXUHUW6TOFCXSYRPNHY4S`. Gaudy's testnet NFT contract is the one `campaign.toml` names, with the keys `gaudy-admin-testnet` and `gaudy-operator-testnet` in the stellar CLI. The local checkout `~/Documents/Code/Aha/stellar-registry-contracts` is behind and was left alone.
+- **Testnet ids.** The registry's root is `CAAXJETKPYAATU4HVVQUTE2FFBULNFGZNEOC3MS635U5K3GZLAY2HI4M`, and its `unverified` is `CDBL7MNO7UI5OAAIC67UIWKQ4P3S6RVQSFCQXUHUW6TOFCXSYRPNHY4S`. Gaudy's testnet NFT contract is the one `campaign.toml` names, with the keys `gaudy-admin-testnet` and `gaudy-operator-testnet` in the stellar CLI.
 
 ## `token_uri` and IPFS
 
@@ -290,7 +273,7 @@ As SEP-50 v0.2.0 describes:
   - `image`: the gateway and the image's CID;
   - `external_url`: the address on gaudy.dev;
   - `attributes`: one `{ "trait_type", "value" }` per trait: crew, level, tier, word and each luck slot, named from the manifest.
-- **Resolving.** The contract gives the URI, a gateway turns `ipfs://` into HTTPS, and the JSON gives the image the same way. YOURS only links the picture on the gateway, which the Privacy notice names.
+- **Resolving.** The contract gives the URI, a gateway turns `ipfs://` into HTTPS, and the JSON gives the image the same way. The page draws every picture itself. Only the card of a sale just delivered links the one on the gateway, which the Privacy notice names.
 - Anyone holding the manifest a token was drawn with, and its art, can rebuild every image from the chain's fields and check it against the pinned one.
 
 ## Austrian and EU rules
@@ -329,18 +312,12 @@ Research, not legal advice.
 
 **Consumer law (FAGG).** Withdrawal works as it does for addresses: consent, acknowledgement, confirmation.
 
-**Privacy.** The server sees the address, the wallet, the hunt's text, the session and the IP, for rate limits. The IPFS gateway sees which tokens a visitor looks at.
+**Privacy.** The server sees the address, the wallet, the hunt's text, the session and the IP, for rate limits. The IPFS gateway sees only who opens a picture's link.
 
 ## Art and IP
 
-These notes come from looking at the first art, `h-head0-0`, `h-head5-2` and `f-head0-1` in `layers/`. The redrawn crews follow them (`tools/studio/`).
-
-- **The ibex's default face is the strongest BAYC cue.** Its default eye is a half-lidded, deadpan "bored" one (`eye='bored'`, the default in `hut.py` and `saints.py`), with a smirk, in a three-quarter bust on a flat background. That is BAYC's formula. The species differs, but the expression echoes. Make another expression the default and rename the trait. Keep a half-lidded eye at most as one rare eye among many.
+- **The ibex has no half-lidded eye**, BAYC's strongest cue: no eye is a round eye cut by a flat lid.
 - **Molten echoes MAYC's melting mutants:** fully green, dripping all over. Gaudy's acid and drips came first (`web/drips.js`, the painter splash), so keep that history in git as provenance. Keep the drip in Gaudy's own shapes, and never call it a serum or a mutation.
-- **Check the shipped trait names** against BAYC's and MAYC's on-chain trait lists:
-  - Ibex: jumper, puffer, rope, hoodie, camo; goggles, felt hat, headlamp; earring; edelweiss and straw.
-  - Anglerfish: oilskin, stripes, peacoat, aloha, camo; patch, bucket, diver; hook, plaster.
-  - BAYC has earrings among its categories. Likely overlaps: a striped tee, a Hawaiian shirt, a puffy vest, an eyepatch, a fisherman's hat.
 - **The build's deny list** catches the obvious words. A person checks the rest.
 - **Names.** "Gargoyle Business Club" and "The Ibex Club" are existing NFT projects. Avoid "Gutter": Gutter Cat Gang uses it.
 - **Trademark is Yuga's weapon.** In July 2025 the Ninth Circuit held NFTs to be goods under the Lanham Act (Yuga v. Ripps, sent back to trial). Clear the collection's name at EUIPO, WIPO and USPTO, and consider registering GAUDY in class 9.

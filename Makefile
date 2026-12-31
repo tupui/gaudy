@@ -166,7 +166,7 @@ ledger-check:
 
 # The built site end to end in headless Chromium, under its CSP, on testnet,
 # without a campaign: G and C bought at either end with a
-# stub wallet, BOUGHT and RECEIPT, the real wallet picker, no call before a
+# stub wallet, YOURS and the receipt, the real wallet picker, no call before a
 # grab, every RPC down; and the GPU, its finds sold, or left out when it is wrong.
 e2e: export GAUDY_CAMPAIGN = off
 e2e: wasm web

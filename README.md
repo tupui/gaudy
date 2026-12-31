@@ -65,7 +65,7 @@ git diff --stat 1737489 HEAD -- . ':!*.webp' ':!*test_snapshots*'
 | NFT contract | [`CCI6QVWUAHPMZRKXDZL35MGYYGFWJXTSPK3IZS3FMBYIUVU6SJUW4VMU`](https://stellar.expert/explorer/public/contract/CCI6QVWUAHPMZRKXDZL35MGYYGFWJXTSPK3IZS3FMBYIUVU6SJUW4VMU) | [`CAA24AC5O5X57PIGDQ6LHLGTY5UC5EUOU4MOFCFIK6MPZHBXF22CVRLQ`](https://stellar.expert/explorer/testnet/contract/CAA24AC5O5X57PIGDQ6LHLGTY5UC5EUOU4MOFCFIK6MPZHBXF22CVRLQ) |
 | Stellar Registry, `unverified` | `CDGXRABY27IUZ5Q5TCA3ALKMJL3QQYUHSD2K5M3APXPSJLCDPVZBZ6OJ` | `CDBL7MNO7UI5OAAIC67UIWKQ4P3S6RVQSFCQXUHUW6TOFCXSYRPNHY4S` |
 
-Three sales went through on mainnet by 2026-12-24. We bought tokens 0 and 1
+The first four sales on mainnet. We bought tokens 0 and 1
 ourselves on 2026-12-18, with our own wallet and real XLM, to check the whole
 path. Token 2 is the campaign's first customer: someone we do not know paid
 2 XLM for it on 2026-12-22. Its NFT landed 25 seconds after the payment, on the
@@ -76,6 +76,7 @@ server's second try.
 | 0 | `GCOPIUMDRN5FW5OPWUOV7YIBHKM3IN3SNRYLXYD2T5EHM3LMA55TVHAE` | [`a489d396…520669a`](https://stellar.expert/explorer/public/tx/a489d39614d900498529a41979cb97802d2416fef1b3b2c1053d714de520669a) | [`44a26e50…f8e32cb`](https://stellar.expert/explorer/public/tx/44a26e50a0e5a618ba583d4fc823a6464fe1c10c61f9b28ef7f8e56e8f8e32cb) |
 | 1 | `CAMO2SGNUEKVDL2S6Y6BC663AK4Q67W2HUJAX4GIN6EOU3RYXTX6SAKM` | [`bfb59544…874c409`](https://stellar.expert/explorer/public/tx/bfb595442a391a6826067108175f383a1edf2048533d3606ba0414e5f874c409) | [`eb9d7539…74d8c47`](https://stellar.expert/explorer/public/tx/eb9d7539048713d96cc8374c943d991428155f440da9033e139832c1d74d8c47) |
 | 2 | `GBR74HWZNYSHJXUPWQPC3QY7LTM6VEGBZJYNUWXJVCOOE67JI2IGXCAT` | [`ea2739ab…9d36c95`](https://stellar.expert/explorer/public/tx/ea2739ab9b009275bcd5ad451d9770c707e90cd717160e7917a0e52659d36c95) | [`ad0e422f…7daf246`](https://stellar.expert/explorer/public/tx/ad0e422fd7a98594646c0ff11ed1ada351510c1e48f05637598e2d7fa7daf246) |
+| 3 | `GCY2N4MFNBGM3S3CCDYO4M6LWGTSK6Y47RIEDLWHZTP4DFDQ5DEZHITZ` | [`89562278…e510507`](https://stellar.expert/explorer/public/tx/89562278e1bac8f47168dea06ee7f58823bedeaad45ead4675894ca78e510507) | [`081b1765…f57dac85`](https://stellar.expert/explorer/public/tx/081b17657c394dcd9d7ea1e1d858d8ba2fbd1d762851da05f578bc92f57dac85) |
 
 The name resolves to the address, and the token's metadata is on IPFS:
 
@@ -100,7 +101,7 @@ stellar contract fetch --network mainnet --out-file onchain.wasm \
 shasum -a 256 onchain.wasm contracts/target/wasm32v1-none/release/gaudy_nft.wasm
 ```
 
-### What is unfinished, and what to trust
+### What to know, and what to trust
 
 - **The gallery** shows every NFT that is out, read from the contract on
   chain and drawn in the page. YOURS shows a wallet's own.
@@ -272,6 +273,8 @@ own, which needs its keys ([RUNBOOK](campaigns/dripped/RUNBOOK.md)).
 
 - [docs/sale.md](docs/sale.md): the sale transactions, failures, receipts,
   EUR and VAT.
+- [docs/design.md](docs/design.md): the screens, the card and the visual
+  rules.
 - [docs/grinding.md](docs/grinding.md): the address layout, rarity, the word
   index, the kernels, the feed and hunts.
 - [docs/browser.md](docs/browser.md): the module in the browser and its
@@ -294,7 +297,8 @@ own, which needs its keys ([RUNBOOK](campaigns/dripped/RUNBOOK.md)).
 - `crates/cli`: the `gaudy` command line, for grinding, quotes and the books.
 - `crates/nft`: the running campaign, compiled from its folder, and the draw
   and picture of a token.
-- `contracts/`: the campaign's Soroban contracts, the NFT and the placeholder.
+- `contracts/`: the campaign's Soroban contracts: the NFT, the placeholder, and
+  the step that upgrades the NFT contract.
 - `worker/`: the campaign's server.
 - `campaigns/`: a folder per campaign: its settings, art, plan and runbook.
 - `web/`: the page, in plain JavaScript and one stylesheet, with the splash in
@@ -306,9 +310,8 @@ own, which needs its keys ([RUNBOOK](campaigns/dripped/RUNBOOK.md)).
 GAUDY sells on mainnet at <https://gaudy.dev>. It has not been audited.
 
 The buyer's wallet must be able to sign for an account whose signer is
-another key. Not every wallet does this today. Agents can already buy through
-the module from Node, and an API paid with [x402](https://www.x402.org) can
-sit on top of the same sale logic later.
+another key. Not every wallet does this. Agents can buy through the module from
+Node.
 
 ## Licence
 

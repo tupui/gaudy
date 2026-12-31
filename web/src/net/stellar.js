@@ -2,7 +2,8 @@
 // grab or a sale, never while the feed runs:
 // - baseReserve(): the latest ledger's, cached 60 s;
 // - account(), exists(): once per grab;
-// - send(): once per sale, then `wait` until the chain answers;
+// - send(): once per sale, again only while no node has taken it, then `wait`
+//   until the chain answers;
 // - lookup(): one read of a pending sale, on the visit after a tab closed.
 // All XDR is built and read by the module (`gaudy`).
 //
@@ -63,9 +64,10 @@ export function createStellar({ gaudy, rpc, horizon, cache = createCache(), now 
   /**
    * Asks until the chain answers. `refused` is the only node's refusal,
    * `{ledger, result}`: final once a later ledger does not have the sale,
-   * since the wallet may have sent it as well.
+   * since the wallet may have sent it as well. `resend` runs between two
+   * reads until it says a node has the sale.
    */
-  async function wait(hash, window, refused) {
+  async function wait(hash, window, { refused, resend } = {}) {
     for (let k = 0, late = 0; ; k++) {
       try {
         const answer = await lookup(hash, window);
@@ -74,6 +76,7 @@ export function createStellar({ gaudy, rpc, horizon, cache = createCache(), now 
       } catch {
         // No answer says nothing: ask again.
       }
+      if (resend && now() / 1000 < window.until && (await resend())) resend = null;
       if (now() / 1000 > window.until + GIVE_UP_SECS && ++late > LAST_TRIES) throw unknown(hash);
       await sleep(POLL_MS[Math.min(k, POLL_MS.length - 1)]);
     }
@@ -97,10 +100,15 @@ export function createStellar({ gaudy, rpc, horizon, cache = createCache(), now 
       cache.forget('baseReserve');
     },
 
-    /** The account's sequence number as a BigInt, or `null` if it doesn't exist. */
+    /**
+     * The account's sequence number, and the stroops it can pay out at a base
+     * reserve, both BigInt; or `null` if it doesn't exist.
+     */
     async account(address) {
       const [entry] = await entries([gaudy.accountKey(address)]);
-      return entry ? gaudy.accountSeq(fromBase64(entry.xdr)) : null;
+      if (!entry) return null;
+      const xdr = fromBase64(entry.xdr);
+      return { seq: gaudy.accountSeq(xdr), spendable: (baseReserve) => gaudy.accountSpendable(xdr, baseReserve) };
     },
 
     /** Whether a `G` account or a `C` contract instance is on chain. */
@@ -111,19 +119,23 @@ export function createStellar({ gaudy, rpc, horizon, cache = createCache(), now 
 
     /**
      * Sends a sale's envelope and waits for the chain's answer. A refusal
-     * counts only if no other endpoint may have sent the sale already.
+     * counts only if no other endpoint may have sent the sale already. A
+     * network that was down gets the same envelope again once it is back:
+     * the chain takes it once.
      */
     async send(envelope, hash, window) {
       let only = true;
+      const post = () => rpc.call('sendTransaction', { transaction: toBase64(envelope) }, () => (only = false));
+      const resend = () => post().then((sent) => sent.status !== 'TRY_AGAIN_LATER', () => false);
       for (let k = 0; k < SENDS; k++) {
         let sent;
         try {
-          sent = await rpc.call('sendTransaction', { transaction: toBase64(envelope) }, () => (only = false));
+          sent = await post();
         } catch {
-          break;
+          return wait(hash, window, { resend });
         }
         if (sent.status === 'ERROR' && only) {
-          return wait(hash, window, { ledger: sent.latestLedger, result: fromBase64(sent.errorResultXdr ?? '') });
+          return wait(hash, window, { refused: { ledger: sent.latestLedger, result: fromBase64(sent.errorResultXdr ?? '') } });
         }
         if (sent.status !== 'TRY_AGAIN_LATER') break;
         // The node's queue is full, and the same envelope again is harmless.

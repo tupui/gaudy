@@ -750,11 +750,6 @@ def dome_pt(t, k=1.0):
     return cx + rx * k * math.copysign(abs(c_) ** (2 / p), c_), cy + ry * k * math.copysign(abs(s_) ** (2 / p), s_)
 
 
-def dome_y(x):
-    cx, cy, rx, ry, p = DOME
-    return cy - ry * max(0, 1 - abs((x - cx) / rx) ** p) ** (1 / p)
-
-
 def ring_ends():
     cx, cy, rx, ry, p = DOME
     w = rx * max(0, 1 - abs((RING_Y - cy) / ry) ** p) ** (1 / p)

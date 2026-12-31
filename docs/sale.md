@@ -107,8 +107,14 @@ sent, since a payment the wallet changed would leave a paid buyer without a
 salt. The pending escrow goes to the browser's IndexedDB before the payment
 is sent.
 
+Before the wallet is asked, the page reads what it can spend, past its
+reserve and its open offers. Too little shows NO FUNDS with both amounts, and
+nothing is signed.
+
 The page sends the transaction and asks for it until the network answers
-(`web/src/net/stellar.js`). Only a definitive answer settles a sale. A failed
+(`web/src/net/stellar.js`). If the network is down for the send, the page sends
+the same transaction again until a node takes it or its time limit passes: the
+ledger takes it once. Only a definitive answer settles a sale. A failed
 call says nothing about whether money moved, so once a sale is sent, an error
 of any kind only makes the page ask again. A refused send is final only if no
 other endpoint may have sent the transaction, and once a later ledger does not
@@ -126,7 +132,8 @@ envelope the wallet signed.
 |---|---|---|
 | Success | YOURS | An account: the key is wiped. A contract: the escrow opens and the salt shows. |
 | The account already exists | TAKEN | Nothing moved. |
-| Another failure, such as an underfunded wallet | REKT | Nothing moved; the escrow is deleted. |
+| The wallet has no account, or too little XLM, before it signs | NO FUNDS | Nothing moved. TRY AGAIN reads the wallet afresh. |
+| Another failure, such as a wallet emptied since | REKT | Nothing moved; the escrow is deleted. |
 | Not in any ledger of its window | TOO SLOW | Nothing moved; the escrow is deleted. |
 | No answer two minutes past the time limit | NO SIGNAL | The outcome is unknown. A contract's escrow stays: TRY AGAIN waits for its payment, and its salt shows on a later visit once it lands. An account that then shows as taken still reads NO SIGNAL, since that payment may have created it. |
 | Success, but the salt does not open | PAID | The escrow stays, and the buyer is asked to write to us. |
@@ -140,8 +147,9 @@ The escrow of a contract sale goes to the browser's IndexedDB before the
 payment is sent. Once the payment lands, the record also keeps the network's
 result, so the salt opens again from the record alone. The record is deleted
 when the buyer closes the card that shows the salt, once it was up for a
-second, or on a definitive answer that the payment never lands. Nothing else
-removes it. A card opened from YOURS shows no salt it was not given, and
+second, or on a definitive answer that the payment never lands. During a
+campaign the server deploys with the salt, so the record stays until the
+server has delivered, and is deleted then. Nothing else removes it. A card opened from YOURS shows no salt it was not given, and
 deletes none.
 
 A tab closed during a contract sale is settled on the next visit: the page

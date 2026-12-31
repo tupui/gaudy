@@ -16,20 +16,20 @@
 // the wait for its answer.
 
 import { fromBase64, toBase64 } from '../net/bytes.js';
-import { lost } from './answer.js';
+import { lost, short } from './answer.js';
 
 /**
  * What the wallet will sign: `{status: 'offer', …}`, or `{status:
- * 'taken'|'noaccount'}`. Throws what the engine does, or `offline`.
+ * 'taken'|'noaccount'|'lowfunds'}`. Throws what the engine does, or `offline`.
  */
 export async function offerAccount({ chain, engine, find, wallet, now = () => Date.now(), onStep = () => {} }) {
   onStep('check');
-  const [baseReserve, seq, taken] = await Promise.all([chain.baseReserve(), chain.account(wallet), chain.exists(find.address)]);
+  const [baseReserve, account, taken] = await Promise.all([chain.baseReserve(), chain.account(wallet), chain.exists(find.address)]);
   if (taken) return { status: 'taken' };
-  if (seq === null) return { status: 'noaccount' };
+  if (!account) return { status: 'noaccount' };
   const from = Math.floor(now() / 1000);
-  const offer = await engine.sellAccount(find.handle, find.address, wallet, seq, baseReserve, from, find.price);
-  return { status: 'offer', from, ...offer };
+  const offer = await engine.sellAccount(find.handle, find.address, wallet, account.seq, baseReserve, from, find.price);
+  return short(offer, account.spendable(baseReserve)) ?? { status: 'offer', from, ...offer };
 }
 
 /**

@@ -14,7 +14,11 @@ what they are for.
 | The card | One address. The same layout buys it, shows it to its owner, and shows it in the gallery. |
 | Help | Opens over any screen from "?", on the part for the card's kind, and closes back onto it. |
 
-FEED, GALLERY, YOURS and "?" are on every screen after the splash. A card has
+The browser's Back does what Escape does: out of the topmost thing, never out
+of the site while something is open. The feed holds still under a card.
+
+FEED, YOURS and "?" are on every screen after the splash, and GALLERY while a
+campaign runs. FEED goes once the last NFT is out. A card has
 the way back, the wallet and "?" instead.
 
 ## The card
@@ -29,13 +33,15 @@ before the next line, so every character stays readable.
 - **Yours:** the same card stamped YOURS, right after paying and later. An
   account has COPY ADDRESS and SEND, a contract COPY ADDRESS and COPY DEPLOY
   COMMAND, with a warning to send nothing there before it has code. Watch,
-  Share, Receipt and Transaction are links. A salt the sale delivered is on it.
+  Share, Receipt and Transaction are links. Outside a campaign, a contract's card shows its
+  salt right after the sale.
 - **In the gallery:** public facts only, COPY ADDRESS, Watch and Share.
 - **A sale that did not happen:** a stamp over the address, why, and TRY AGAIN
   where that can work (`docs/sale.md`).
 
-On a phone the picture is on top and shrinks, down to 200 px, to keep the
-button on the screen. An address without an NFT has no picture.
+On a phone the picture is on top and shrinks, down to 140 px, and the
+button sticks to the bottom of the screen. Held sideways, a phone keeps the two
+columns and nothing sticks. An address without an NFT has no picture.
 
 ## Rules
 
@@ -46,9 +52,10 @@ button on the screen. An address without an NFT has no picture.
 - Acid is the word, the one action that spends money, and what is on now.
   Hazard orange is loss and danger. Gold is legendary and rare.
 - Rubik Mono One shouts, Anonymous Pro reads. Both are monospace.
-- Controls are 52 px high with 2 px borders and square corners. No gradients.
-- The feed's column is 960 px wide, the card's and the galleries' 1184 px. A
-  phone is 720 px or less.
+- Controls are 52 px high, the card's main buttons 64 px, with 2 px borders and
+  square corners. No gradients but the hazard tape.
+- The feed's column is 960 px wide, everything else's 1184 px. The phone's
+  layout holds up to 900 px.
 - With reduced motion nothing drips, melts or slams.
 - Escape closes what is on top, then leads back to the feed. Space pauses the
   feed.

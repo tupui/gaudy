@@ -110,7 +110,7 @@ function deploysAt(deployer: string, salt: string) {
 // A G account.
 const accounts = new gaudy.Engine('G');
 const g = hunt(accounts, 'GA');
-let seq = (await chain.account(wallet))!;
+let { seq } = (await chain.account(wallet))!;
 const refused = (act: () => unknown) => {
   try {
     act();
@@ -154,7 +154,7 @@ const factory = StrKey.encodeContract(Buffer.from(crypto.getRandomValues(new Uin
 const byFactory = new gaudy.Engine('C', factory);
 const escrows = memoryEscrows();
 const c = hunt(byFactory, 'CA');
-seq = (await chain.account(wallet))!;
+({ seq } = (await chain.account(wallet))!);
 const sold = await buyContract({ gaudy, chain, engine: byFactory, find: c, wallet, deployer: factory, sign, escrows });
 check(sold.status === 'bought', `C ${c.address} bought for a contract as its deployer`);
 check(await askedFor(c.address, c.price, seq), 'the wallet signed the payment, and nothing more');

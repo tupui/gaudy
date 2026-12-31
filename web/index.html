@@ -7,11 +7,11 @@
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#050604">
 <title>GAUDY</title>
-<meta name="description" content="Dripping acid on chain">
+<meta name="description" content="Stellar addresses with a word in them, found by your browser.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://gaudy.dev/">
 <meta property="og:title" content="GAUDY">
-<meta property="og:description" content="Dripping acid on chain">
+<meta property="og:description" content="Stellar addresses with a word in them, found by your browser.">
 <meta property="og:image" content="https://gaudy.dev/assets/card.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
@@ -31,7 +31,7 @@
 <script type="module" src="./app.js"></script>
 </head>
 <body data-view="feed">
-<p class="net">TESTNET <span>Play money. Nothing here exists on mainnet: never send XLM there to an address bought here.</span></p>
+<p class="net">TESTNET <span>Play money. Never send mainnet XLM to an address bought here: it would be lost.</span></p>
 
 <svg width="0" height="0" class="sr" aria-hidden="true">
   <symbol id="i-x" viewBox="0 0 20 20"><path d="M4 2.6l6 6 6-6L17.4 4l-6 6 6 6-1.4 1.4-6-6-6 6L2.6 16l6-6-6-6z"/></symbol>
@@ -46,9 +46,9 @@
       <button type="button" data-to="feed" aria-current="page">FEED</button>
       <button type="button" data-to="gallery" hidden>GALLERY</button>
       <button type="button" data-to="yours">YOURS</button>
-      <button id="nav-help" class="nav-help" type="button" aria-label="Help">?</button>
+      <button id="nav-help" type="button" aria-label="Help">?</button>
     </nav>
-    <p class="rate"><b id="kps">–</b>/s</p>
+    <p class="rate"><b id="kps">–</b>/s<span class="sr"> addresses tried per second</span></p>
     <div class="acts">
       <button id="pause" class="btn btn-pause" type="button" aria-pressed="false" aria-label="Pause feed" aria-keyshortcuts="Space">
         <svg class="icon" viewBox="0 0 20 20" aria-hidden="true">
@@ -66,7 +66,7 @@
         <button type="button" data-mode="G" aria-pressed="true" aria-label="G accounts" title="Accounts">G</button>
         <button type="button" data-mode="C" aria-pressed="false" aria-label="C contracts" title="Contracts">C</button>
       </div>
-      <input id="word" class="field field-word" spellcheck="false" autocorrect="off" autocapitalize="characters" maxlength="16" placeholder="HUNT A WORD" aria-label="Hunt a word" aria-describedby="hunt-msg">
+      <input id="word" class="field" spellcheck="false" autocorrect="off" autocapitalize="characters" maxlength="16" placeholder="HUNT A WORD" aria-label="Hunt a word" aria-describedby="hunt-msg">
     </div>
     <div id="deployer" class="deployer" hidden>
       <div class="line">
@@ -83,6 +83,7 @@
       <span id="hunting-eta" class="meta"></span>
       <button id="hunt-stop" class="btn-x" type="button" aria-label="Cancel the hunt"><svg aria-hidden="true"><use href="#i-x"/></svg></button>
     </div>
+    <p id="found-say" class="sr" aria-live="polite"></p>
     <div id="found" class="found" hidden>
       <canvas id="found-art" class="found-art" width="240" height="240" role="img" hidden></canvas>
       <p id="found-rare" class="found-rare" hidden></p>
@@ -96,7 +97,7 @@
           <button id="found-next" class="btn-x" type="button" aria-label="Next find"><svg aria-hidden="true"><use href="#i-next"/></svg></button>
         </div>
         <button id="found-grab" class="btn btn-acid" type="button">GRAB</button>
-        <button id="found-x" class="btn-x" type="button" aria-label="Dismiss"><svg aria-hidden="true"><use href="#i-x"/></svg></button>
+        <button id="found-x" class="btn-x" type="button" aria-label="Stop the hunt and drop its finds"><svg aria-hidden="true"><use href="#i-x"/></svg></button>
       </div>
     </div>
   </form>
@@ -107,7 +108,8 @@
   </div>
 </header>
 
-<main id="view-feed" class="feed-wrap view">
+<main id="view-feed" class="feed-wrap view" tabindex="-1">
+  <h1 class="sr">Live feed</h1>
   <p id="feed-down" class="feed-down" hidden></p>
   <ol id="feed" class="feed" aria-label="Live addresses"></ol>
   <div id="feed-empty" class="feed-empty" hidden>
@@ -125,7 +127,7 @@
 
 <main id="view-yours" class="view wide" hidden>
   <div class="yours-head">
-    <h1 class="big">YOURS</h1>
+    <h1 id="yours-title" class="big" tabindex="-1">YOURS</h1>
     <button id="disconnect" class="btn" type="button" hidden>DISCONNECT</button>
   </div>
   <p id="yours-msg" class="msg" aria-live="polite"></p>
@@ -147,7 +149,7 @@
 
   <div id="member" class="member">
     <figure id="nft" class="nft" hidden>
-      <div id="nft-frame" class="nft-frame">
+      <div class="nft-frame">
         <canvas id="nft-art" class="nft-art" width="1000" height="1000" role="img" aria-label="The NFT this sale delivers"></canvas>
         <figcaption id="nft-tag" class="nft-tag"></figcaption>
       </div>
@@ -155,7 +157,7 @@
 
     <div id="about" class="about">
       <p id="stamp" class="stamp" hidden></p>
-      <div class="hero-wrap">
+      <div id="hero-wrap" class="hero-wrap">
         <svg id="drips" class="drips" aria-hidden="true"></svg>
         <h1 id="hero" class="hero"><span id="hero-pre" class="hero-part"></span><span id="hero-word" class="hero-word"></span><span id="hero-post" class="hero-part"></span></h1>
       </div>
@@ -182,16 +184,16 @@
           <p id="lost-why" class="lost-why"></p>
           <p id="lost-detail" class="lost-detail"></p>
           <div class="lost-act">
-            <button id="lost-retry" class="btn btn-acid" type="button" hidden></button>
-            <button id="lost-back" class="btn" type="button">FEED</button>
+            <button id="lost-retry" class="btn btn-acid" type="button" aria-describedby="stamp lost-why lost-detail" hidden></button>
+            <button id="lost-back" class="btn" type="button" aria-describedby="stamp lost-why lost-detail">FEED</button>
           </div>
         </div>
 
         <div id="own" class="own" hidden>
-          <p id="own-note" class="own-note">Send nothing to it before your code is there.</p>
+          <p id="own-note" class="own-note"></p>
           <dl id="yours" class="yours"></dl>
           <div class="own-acts">
-            <button id="copy" class="btn btn-acid btn-big" type="button">COPY ADDRESS</button>
+            <button id="copy" class="btn btn-acid btn-big" type="button" aria-describedby="stamp">COPY ADDRESS</button>
             <a id="send" class="btn btn-big" target="_blank" rel="noopener noreferrer">SEND</a>
             <button id="deploy" class="btn btn-big" type="button">COPY DEPLOY COMMAND</button>
           </div>
@@ -216,44 +218,58 @@
 
     <section id="help-g">
       <h2>G: your account</h2>
-      <p>You bought a Stellar account. The wallet you paid with is its only signer. The account has no secret key or recovery phrase of its own, so you cannot import it, and your wallet app will not list it.</p>
-      <p><b>To receive XLM,</b> give out the address.</p>
-      <p><b>To send,</b> use an app that can sign for one account with another. Most wallets only sign for their own address. <a href="https://stellar-stratum.xyz" target="_blank" rel="noopener noreferrer">Stratum</a> can do it:</p>
+      <p>A G address is a Stellar account. Only the wallet that pays for it can approve its payments. <b>If you lose that wallet, you lose the address.</b></p>
+      <p>The account's own secret key is switched off and deleted. There is nothing to import, and your wallet app will not list the account. GAUDY does, under YOURS.</p>
+      <p><b>To receive XLM,</b> give people this address, not your wallet's.</p>
+      <p><b>To send,</b> use an app where your wallet can approve payments for another account. Most wallets only send from their own address. <a href="https://stellar-stratum.xyz" target="_blank" rel="noopener noreferrer">Stratum</a> can do it:</p>
       <ol>
-        <li>Press SEND. Stratum opens on your address.</li>
+        <li>Under YOURS, open the address and press SEND. Stratum opens on it.</li>
         <li>Press New Transaction and fill in the payment.</li>
-        <li>Choose the address you paid with as the signer, then choose your wallet.</li>
+        <li>As the signer, choose the address of the wallet you paid with. Then choose that wallet's app.</li>
         <li>Sign, then submit. One signature is enough.</li>
       </ol>
-      <p><b>For anything else,</b> such as a trustline to hold another token, build the transaction in any tool with your address as its source. Then import its XDR in Stratum and sign it the same way.</p>
-      <p>The account keeps 1.5 XLM as the network's reserve. You can send the rest.</p>
+      <p><b>For anything else,</b> build the transaction in any Stellar tool, with the address you bought as its source. Holding another token, for example, first needs a transaction called a trustline. Copy the transaction's text (XDR), import it in Stratum and sign it the same way.</p>
+      <p>The network keeps 1.5 XLM locked in the account, and 0.5 XLM more for each trustline. You can send the rest, including what is left of the XLM you added when you bought it.</p>
     </section>
 
     <section id="help-c">
       <h2>C: your contract</h2>
-      <div id="help-c-campaign">
-        <p>You bought a contract address, for developers. A small placeholder contract stands there now. It does one thing: it lets the wallet you paid with replace its code.</p>
+      <div id="help-c-placed">
+        <p>A C address is a contract address, for developers. A small placeholder contract stands there. It does one thing: it lets the wallet that paid replace its code. <b>If you lose that wallet, you lose the address.</b></p>
+        <p>To put your own contract there, press COPY DEPLOY COMMAND under YOURS. You get two commands for the Stellar CLI:</p>
         <ol>
-          <li>Build your contract and upload its code to the network. You get a hash.</li>
-          <li>Call <code>upgrade</code> on your address with that hash, signed by the wallet you paid with. COPY DEPLOY COMMAND gives you both commands.</li>
+          <li>The first uploads your contract's code and prints its hash.</li>
+          <li>The second calls <code>upgrade</code> on your address with that hash. It opens Stellar Lab, where you sign with the wallet you paid with and submit. The CLI then prints an error, because it cannot read the signature back from Lab: ignore it.</li>
         </ol>
         <p>The address then does whatever your code does. Its constructor does not run, so set the contract up with a function only you can call.</p>
       </div>
       <div id="help-c-plain" hidden>
-        <p>You bought the salt of a contract address, for developers. With it, the deployer you typed can put a contract at that address, and nobody else can. COPY DEPLOY COMMAND gives you the command.</p>
+        <p>You buy the salt of a contract address, for developers. With it, the deployer you typed can put a contract at that address, and nobody else can.</p>
+        <p>Press COPY DEPLOY COMMAND on the card. You get two commands for the Stellar CLI:</p>
+        <ol>
+          <li>The first uploads your contract's code and prints its hash.</li>
+          <li>The second deploys it at your address. It opens Stellar Lab, where you sign with the deployer's wallet and submit. The CLI then prints an error, because it cannot read the signature back from Lab: ignore it.</li>
+        </ol>
       </div>
       <p>Send nothing to the address before your code is there: it could not be sent back.</p>
     </section>
 
-    <section id="help-name">
-      <h2>The name</h2>
-      <p>If your card shows a name, your word is registered in the Stellar Registry and points to your address: <code>copium</code> points to <code>GCOPIUM…</code>. Accounts and contracts can both have one. An app has to support the registry to use the name, so keep giving people the full address.</p>
-    </section>
+    <div id="help-campaign">
+      <section>
+        <h2>The NFT</h2>
+        <p>It sits on the address you bought, not in the wallet you paid with, so your wallet app will not show it. It cannot be moved or sold apart from the address. GALLERY and YOURS show it.</p>
+      </section>
+
+      <section>
+        <h2>The name</h2>
+        <p>If your card says NAMED, your word is registered in the Stellar Registry and points to your address: <code>copium</code> points to <code>GCOPIUM…</code>. Accounts and contracts can both have one. An app has to support the registry to use the name, so keep giving people the full address.</p>
+      </section>
+    </div>
 
     <section>
       <h2>Keep it safe</h2>
-      <p><b>If you lose the wallet you paid with, you lose the address.</b> Back that wallet up. GAUDY cannot recover the address or take it back.</p>
-      <p><b>Tiny payments from strangers are a scam.</b> The sender's address imitates your wallet's. Never copy an address from your history.</p>
+      <p><b>Back up the wallet you paid with.</b> GAUDY cannot recover the address or take it back.</p>
+      <p><b>Tiny payments from strangers are a scam.</b> They come from an address that looks like your wallet's, so that you copy it by mistake. Never copy an address from your payment history.</p>
     </section>
   </article>
 </section>

@@ -92,7 +92,7 @@ For an account, this protects against normal use and against scripts that call t
   salt opens again without the network. A fee bump someone else wraps around
   the payment changes nothing: the salt opens with the envelope the wallet
   signed. It is deleted when the buyer closes
-  the salt's card, or on a definitive answer that the payment never lands; an
+  the salt's card, once a campaign's server has delivered, or on a definitive answer that the payment never lands; an
   error never deletes it (`docs/sale.md`).
 
 ## Rules for the code

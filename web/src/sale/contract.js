@@ -14,18 +14,18 @@
 // It takes two steps, as an account's (account.js, `hold` included):
 // `offerContract`, then `payContract` once the wallet may open.
 //
-// Network: one account read and one existence check, then the send and the
+// Network: one ledger read (cached), one account read and one existence check, then the send and the
 // wait for its answer; on a later visit, one read per pending escrow.
 
 import { fromBase64, toBase64 } from '../net/bytes.js';
-import { lost } from './answer.js';
+import { lost, short } from './answer.js';
 
 const windowOf = (record) => ({ from: record.from, until: record.until });
 const hex = (bytes) => [...bytes].map((b) => b.toString(16).padStart(2, '0')).join('');
 
 /**
  * What the wallet will sign: `{status: 'offer', …}`, or `{status:
- * 'taken'|'noaccount'}`. An address already paid for is not offered again:
+ * 'taken'|'noaccount'|'lowfunds'}`. An address already paid for is not offered again:
  * its first payment is waited for, and this is that sale's answer.
  */
 export async function offerContract({ gaudy, chain, engine, find, wallet, escrows, now = () => Date.now(), onStep = () => {} }) {
@@ -39,12 +39,12 @@ export async function offerContract({ gaudy, chain, engine, find, wallet, escrow
     if (result.status === 'bought') await engine.forget(find.handle);
     return result;
   }
-  const [seq, taken] = await Promise.all([chain.account(wallet), chain.exists(find.address)]);
+  const [baseReserve, account, taken] = await Promise.all([chain.baseReserve(), chain.account(wallet), chain.exists(find.address)]);
   if (taken) return { status: 'taken' };
-  if (seq === null) return { status: 'noaccount' };
+  if (!account) return { status: 'noaccount' };
   const from = Math.floor(now() / 1000);
-  const offer = await engine.sellContract(find.handle, find.address, wallet, seq, from, find.price);
-  return { status: 'offer', from, ...offer };
+  const offer = await engine.sellContract(find.handle, find.address, wallet, account.seq, from, find.price);
+  return short(offer, account.spendable(baseReserve)) ?? { status: 'offer', from, ...offer };
 }
 
 /**

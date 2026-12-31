@@ -1,7 +1,7 @@
 {
   "name": "GAUDY",
   "short_name": "GAUDY",
-  "description": "Dripping acid on chain",
+  "description": "Stellar addresses with a word in them, found by your browser.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

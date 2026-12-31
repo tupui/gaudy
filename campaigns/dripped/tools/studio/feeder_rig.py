@@ -31,11 +31,6 @@ def final(x, y):
     return 500 + (x - 500) * FIT, 1000 - (1000 - y) * FIT
 
 
-def unscale(x, y):
-    """The unscaled point that lands at (x, y) in the final frame."""
-    return 500 + (x - 500) / FIT, 1000 - (1000 - y) / FIT
-
-
 # ---------------------------------------------------------------- skins
 
 # Each skin is a member of its own: a colour, a crest of spines and a

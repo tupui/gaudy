@@ -47,7 +47,7 @@ async function openFresh(page: Page, word = fresh(), wallet = buyer) {
   await expect(page.locator('#nft-state span', { hasText: /^(NAME|NO NAME:) / })).toBeVisible({ timeout: 15_000 });
   await page.locator('#act').click();
   await expect(page.locator('#stage-wallet')).toHaveText(`WALLET ${short(wallet.address)}`);
-  await expect(page.locator('#nft-state')).toContainText(`OF ${campaign!.supply} LEFT`, { timeout: 20_000 });
+  await expect(page.locator('#nft-state')).toContainText(`OF ${campaign!.supply.toLocaleString('en-US')} LEFT`, { timeout: 20_000 });
   return word;
 }
 
@@ -61,7 +61,7 @@ async function shownName(page: Page) {
 /** Waits for the server's delivery on the card. */
 async function delivered(page: Page) {
   await expect(page.locator('#stamp')).toHaveText('YOURS', { timeout: 60_000 });
-  await expect(page.locator('#nft-state')).toContainText(/TOKEN #\d+ DELIVERED/, { timeout: 180_000 });
+  await expect(page.locator('#nft-state')).toContainText(/NFT #\d+ DELIVERED/, { timeout: 180_000 });
 }
 
 /** The member the hunt's current find shows, as pixels, once it is painted for that find. */
@@ -90,6 +90,39 @@ test('each find of a hunt shows its own NFT, and the same one when it comes back
   const again = await findsMember(page);
   expect(again.address).toBe(seen[0]!.address);
   expect(again.pixels).toBe(seen[0]!.pixels);
+  // Back out of its card, and out of Help over it: the finds are still there.
+  await page.locator('#found-grab').click();
+  await page.locator('#stage-help').click();
+  await page.goBack();
+  await expect(page.locator('#help')).toBeHidden();
+  await expect(page.locator('#stage')).toBeVisible();
+  await page.goBack();
+  await expect(page.locator('#stage')).toBeHidden();
+  expect((await findsMember(page)).address).toBe(seen[0]!.address);
+});
+
+test('a wallet short of XLM is told what it takes and what it has, and is asked for nothing', async ({ page }) => {
+  await funded;
+  // The chain's answer for the buyer's account, with 2 XLM on it.
+  await page.route(/rpc|soroban/, async (route) => {
+    if (!route.request().postData()?.includes('getLedgerEntries')) return route.continue();
+    const response = await route.fetch();
+    const body = await response.json();
+    for (const entry of body.result?.entries ?? []) {
+      const data = Buffer.from(entry.xdr, 'base64');
+      if (data.readUInt32BE(0) !== 0) continue;
+      data.writeBigInt64BE(20_000_000n, 40);
+      entry.xdr = data.toString('base64');
+    }
+    return route.fulfill({ response, json: body });
+  });
+  await enter(page);
+  await openFresh(page);
+  const signs = buyer.signs;
+  await consent(page);
+  await expect(page.locator('#stamp')).toHaveText('NO FUNDS', { timeout: 20_000 });
+  await expect(page.locator('#lost')).toContainText('Your wallet can spend 1. Nothing moved.');
+  expect(buyer.signs).toBe(signs);
 });
 
 test('shopping around a legendary word turns up a rare piece, and its card says the same odds', async ({ page }) => {
@@ -161,7 +194,7 @@ test('a campaign G sale delivers the NFT its card showed, with the name it said,
     await late.locator(`.mode [data-mode="${kind}"]`).click();
     await late.locator('#word').fill(word);
     await late.locator('#chips .chip').nth(AT.second).click();
-    await expect(late.locator('#hunt-msg')).toHaveText(`${word} is taken: each word sells once during the campaign.`, { timeout: 20_000 });
+    await expect(late.locator('#hunt-msg')).toHaveText(`${word} is taken: each word sells once.`, { timeout: 20_000 });
     await expect(late.locator('#hunting')).toBeHidden();
     await late.waitForTimeout(1000);
     await expect(late.locator('#found')).toBeHidden();
@@ -187,7 +220,7 @@ test('two buyers ready to pay for one word: the first payment buys it, and the o
   await expect(page.locator('#stamp')).toHaveText('YOURS', { timeout: 60_000 });
   await other.locator('#act').click();
   await expect(other.locator('#stamp')).toHaveText('TAKEN', { timeout: 20_000 });
-  await expect(other.locator('#lost-why')).toContainText('This word has its buyer');
+  await expect(other.locator('#lost-why')).toContainText('This word is taken');
   // Their wallet signed, and paid nothing.
   expect(rival.signs).toBe(1);
   await other.waitForTimeout(6_000);
@@ -228,7 +261,12 @@ test('a wallet that will not sign the name buys the address and its NFT without 
   await expect(page.locator('#nft-state')).toContainText('NO NAME: NOT SIGNED', { timeout: 20_000 });
   // Nothing was paid: the sale itself waits for another press.
   expect(buyer.signs).toBe(signs);
-  await expect(page.locator('#act')).toHaveText('BUY NOW');
+  // Asked again on the buyer's own press, and refused again.
+  buyer.refusal = 'The user rejected this request.';
+  await page.locator('#nft-state .again').click();
+  await expect(page.locator('#act')).toHaveText('SIGN THE NAME');
+  await page.locator('#act').click();
+  await expect(page.locator('#act')).toHaveText('BUY NOW', { timeout: 20_000 });
   await page.locator('#act').click();
   await delivered(page);
   await expect(page.locator('#nft-state')).toContainText('NO NAME');
@@ -409,17 +447,26 @@ test('testnet sales stay on testnet: the page on mainnet neither sees nor settle
 });
 
 test('once the last NFT is out, the page opens on the end of the drop, and nothing can be hunted', async ({ page }) => {
-  // The chain answers for the last token with the first one, which is out.
-  const keyOf = (id: number) => Buffer.from(tokenKey(id)).toString('base64');
-  await page.route(/rpc|soroban/, (route) => {
+  // The chain answers for the last token with the first one's entry, under the last one's id.
+  const last = campaign!.supply - 1;
+  const keyOf = (id: number) => Buffer.from(tokenKey(id));
+  await page.route(/rpc|soroban/, async (route) => {
     const body = route.request().postData();
-    return route.continue(body?.includes(keyOf(campaign!.supply - 1)) ? { postData: body.replace(keyOf(campaign!.supply - 1), keyOf(0)) } : {});
+    if (!body?.includes(keyOf(last).toString('base64'))) return route.continue();
+    const response = await route.fetch({ postData: body.replace(keyOf(last).toString('base64'), keyOf(0).toString('base64')) });
+    const json = await response.json();
+    const entry = Buffer.from(json.result.entries[0].xdr, 'base64');
+    // The key inside the entry, past the ledger key's type and contract.
+    keyOf(last).copy(entry, entry.indexOf(keyOf(0).subarray(40)), 40);
+    json.result.entries[0].xdr = entry.toString('base64');
+    return route.fulfill({ response, json });
   });
   await page.goto(TESTNET);
   await expect(page.locator('.splash-line')).toHaveText(campaign!.end, { timeout: 15_000 });
   await expect(page.getByRole('button', { name: 'ENTER' })).toHaveCount(0);
   await page.locator('.splash').getByRole('button', { name: 'GALLERY' }).click();
-  await expect(page.locator('#gallery-list .tile').first()).toBeVisible({ timeout: 20_000 });
+  // All that are out, not the last one alone.
+  await expect(page.locator('#gallery-list .tile').nth(2)).toBeVisible({ timeout: 20_000 });
   await expect(page.locator('#word')).toBeHidden();
   await expect(page.locator('.nav [data-to="feed"]')).toBeHidden();
 });

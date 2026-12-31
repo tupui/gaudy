@@ -122,13 +122,20 @@ export function createDrips(hero, svg) {
     feet.setAttribute('clip-path', 'url(#feet)');
     const crisp = document.createElementNS(NS, 'g');
     crisp.setAttribute('class', 'goo');
-    const band = svg.querySelector('#feet');
-    const rows = new Set();
     goo.append(feet);
 
     const seed = [...address].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
     let r = seed;
     const rand = () => ((r = (r * 1664525 + 1013904223) >>> 0) / 2 ** 32);
+    // The word never wraps: one line, one band of feet.
+    const line = lit[0].getBoundingClientRect().top - wrap.top + baseline;
+    const cut = document.createElementNS(NS, 'rect');
+    cut.setAttribute('x', -m);
+    cut.setAttribute('y', line - em * 0.24);
+    cut.setAttribute('width', wrap.width + 2 * m);
+    cut.setAttribute('height', em * 0.24 + 1);
+    svg.querySelector('#feet').append(cut);
+
     const spots = [];
     for (const ch of lit) {
       const box = ch.getBoundingClientRect();
@@ -141,15 +148,6 @@ export function createDrips(hero, svg) {
       t.textContent = ch.textContent;
       feet.append(t.cloneNode(true));
       crisp.append(t);
-      if (!rows.has(y)) {
-        rows.add(y);
-        const cut = document.createElementNS(NS, 'rect');
-        cut.setAttribute('x', -m);
-        cut.setAttribute('y', y - em * 0.24);
-        cut.setAttribute('width', wrap.width + 2 * m);
-        cut.setAttribute('height', em * 0.24 + 1);
-        band.append(cut);
-      }
       for (const [a, b] of feetOf(ch.textContent, em)) {
         if (b - a >= em * 0.12) spots.push({ x0, y, a, b });
       }
@@ -170,8 +168,7 @@ export function createDrips(hero, svg) {
       [lengths[i], lengths[j]] = [lengths[j], lengths[i]];
     }
     // They end above what is under the word, which stays readable.
-    const under = hero.nextElementSibling?.textContent ? hero.getBoundingClientRect().bottom - wrap.top + parseFloat(getComputedStyle(hero.nextElementSibling).paddingTop) - 2 : wrap.height - 4;
-    const room = under;
+    const room = hero.nextElementSibling?.textContent ? hero.getBoundingClientRect().bottom - wrap.top + parseFloat(getComputedStyle(hero.nextElementSibling).paddingTop) - 2 : wrap.height - 4;
     chosen.forEach((f, i) => {
       const footW = f.b - f.a;
       const foot = Math.min(footW, em * 0.42);

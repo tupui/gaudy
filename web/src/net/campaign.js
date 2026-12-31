@@ -30,7 +30,7 @@ function keep(key, s) {
 const TIMEOUT_MS = 15_000;
 
 /** An answer the server gave, with its code: `sessions`, `session`, `taken`, `release`, `price`… */
-export class ServerSaid extends Error {
+class ServerSaid extends Error {
   constructor(status, code) {
     super(code);
     this.name = 'server';

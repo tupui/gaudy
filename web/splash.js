@@ -58,7 +58,7 @@ export function createSplash({ art, onEnter }) {
   go.className = 'btn btn-acid btn-big splash-go';
   go.textContent = 'ENTER';
 
-  // the one line on the splash, the same as the link preview's
+  // the one line on the splash
   const line = document.createElement('p');
   line.className = 'splash-line';
   line.textContent = 'Dripping acid on chain';

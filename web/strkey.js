@@ -16,14 +16,14 @@ for (let i = 0; i < 256; i++) {
   TABLE[i] = crc;
 }
 
-export function crc16(bytes, end = bytes.length) {
+function crc16(bytes, end = bytes.length) {
   let crc = 0;
   for (let i = 0; i < end; i++) crc = ((crc << 8) & 0xffff) ^ TABLE[((crc >> 8) ^ bytes[i]) & 0xff];
   return crc;
 }
 
 /** Base32 text to bytes; whole bytes only, `null` on a character outside the alphabet. */
-export function decode32(text) {
+function decode32(text) {
   const out = new Uint8Array(Math.floor((text.length * 5) / 8));
   let acc = 0, bits = 0, o = 0;
   for (const ch of text) {
@@ -39,7 +39,7 @@ export function decode32(text) {
   return out;
 }
 
-export function encode32(bytes) {
+function encode32(bytes) {
   let out = '', acc = 0, bits = 0;
   for (const b of bytes) {
     acc = ((acc << 8) | b) & 0x1fff;

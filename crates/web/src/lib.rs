@@ -8,7 +8,7 @@
 //!   built from the engine's own data;
 //! - [`finalize_account`], [`check_signed`], [`release_contract`]: the checks
 //!   at the two ends of a sale;
-//! - [`account_key`], [`contract_key`], [`account_seq`], [`base_reserve`],
+//! - [`account_key`], [`contract_key`], [`account_seq`], [`account_spendable`], [`base_reserve`],
 //!   [`oracle_call`], [`price_data`], [`outcome`]: the XDR the page sends to
 //!   RPC and reads back;
 //! - [`Rate`], [`receipt`]: the numbers of a receipt;
@@ -585,7 +585,16 @@ pub fn contract_key(address: &str) -> Result<Vec<u8>, JsValue> {
 /// The sequence number in an account's ledger entry.
 #[wasm_bindgen(js_name = accountSeq)]
 pub fn account_seq(entry: &[u8]) -> Result<i64, JsValue> {
-    xdr::account_seq(entry).map_err(xdr_error)
+    xdr::account(entry).map(|a| a.seq).map_err(xdr_error)
+}
+
+/// The stroops the account in a ledger entry can pay out, past its reserve
+/// and its open offers.
+#[wasm_bindgen(js_name = accountSpendable)]
+pub fn account_spendable(entry: &[u8], base_reserve: u32) -> Result<u64, JsValue> {
+    xdr::account(entry)
+        .map(|a| a.spendable(base_reserve))
+        .map_err(xdr_error)
 }
 
 /// The base reserve in a ledger header, in stroops.
@@ -748,6 +757,14 @@ pub fn campaign() -> JsValue {
             c.levels
                 .iter()
                 .map(|(name, _)| JsValue::from_str(name))
+                .collect::<Array>()
+                .into(),
+        ),
+        (
+            "levelsFrom",
+            c.levels
+                .iter()
+                .map(|&(_, from)| JsValue::from(from))
                 .collect::<Array>()
                 .into(),
         ),
