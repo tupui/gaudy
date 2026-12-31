@@ -1792,8 +1792,7 @@ function paintOwn(s) {
   const { hit, sale } = s;
   const account = hit.kind === 'G';
   el.own.hidden = false;
-  el.ownNote.hidden = account || !sale;
-  el.ownNote.textContent = `${s.salted && !ofCampaign(sale) ? 'Copy the salt now: closing this card deletes it. ' : ''}Send nothing to the address before your code is there.`;
+  el.ownNote.hidden = !s.salted || ofCampaign(sale);
   el.send.hidden = !account || !sale;
   if (sale) el.send.href = `https://stellar-stratum.xyz/?${new URLSearchParams({ address: hit.address, network: app.site.network })}`;
   el.watch.textContent = account ? 'Watch' : 'Explorer';

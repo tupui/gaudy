@@ -34,9 +34,9 @@ before the next line, so every character stays readable.
   Help on this kind of address. No sentence explains a button.
 - **Yours:** the same card stamped YOURS, right after paying and later. An
   account has COPY ADDRESS and NEW TX, which opens it in Stratum, a contract
-  COPY ADDRESS and COPY DEPLOY COMMAND, with a warning to send nothing there
-  before it has code. Watch, Share, Receipt and Transaction are links. Outside
-  a campaign, a contract's card shows its salt right after the sale.
+  COPY ADDRESS and COPY DEPLOY COMMAND. Watch, Share, Receipt and Transaction
+  are links. Outside a campaign, a contract's card shows its salt right after
+  the sale.
 - **In the gallery:** public facts only, COPY ADDRESS, Watch and Share.
 - **A sale that did not happen:** a stamp over the address, why, and TRY AGAIN
   where that can work (`docs/sale.md`).

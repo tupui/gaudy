@@ -189,7 +189,7 @@
         </div>
 
         <div id="own" class="own" hidden>
-          <p id="own-note" class="own-note"></p>
+          <p id="own-note" class="own-note" hidden>Copy the salt now: closing this card deletes it.</p>
           <dl id="yours" class="yours"></dl>
           <div class="own-acts">
             <button id="copy" class="btn btn-acid btn-big" type="button" aria-describedby="stamp">COPY ADDRESS</button>
@@ -234,23 +234,23 @@
     <section id="help-c">
       <h2>C: your contract</h2>
       <div id="help-c-placed">
-        <p>A C address is a contract address, for developers. A small placeholder contract stands there. It does one thing: it lets the wallet that paid replace its code. <b>If you lose that wallet, you lose the address.</b></p>
+        <p>A C address is a contract address. A small placeholder contract stands there. The wallet that paid can upgrade it to any code: a smart account, a token, an app. <b>If you lose that wallet, you lose the address.</b></p>
         <p>To put your own contract there, press COPY DEPLOY COMMAND under YOURS. You get two commands for the Stellar CLI:</p>
         <ol>
           <li>The first uploads your contract's code and prints its hash.</li>
           <li>The second calls <code>upgrade</code> on your address with that hash. It opens Stellar Lab, where you sign with the wallet you paid with and submit. The CLI then prints an error, because it cannot read the signature back from Lab: ignore it.</li>
         </ol>
-        <p>The address then does whatever your code does. Its constructor does not run, so set the contract up with a function only you can call.</p>
+        <p>The address then does whatever your code does. Its constructor does not run, so set the contract up with a function only you can call. Keep an upgrade function in your code if you want to change it again.</p>
+        <p>The address can receive tokens from the start. The placeholder cannot send them: upgrade to code that can.</p>
       </div>
       <div id="help-c-plain" hidden>
-        <p>You buy the salt of a contract address, for developers. With it, the deployer you typed can put a contract at that address, and nobody else can.</p>
+        <p>You buy the salt of a contract address. With it, the deployer you typed can put a contract at that address, and nobody else can.</p>
         <p>Press COPY DEPLOY COMMAND on the card. You get two commands for the Stellar CLI:</p>
         <ol>
           <li>The first uploads your contract's code and prints its hash.</li>
           <li>The second deploys it at your address. It opens Stellar Lab, where you sign with the deployer's wallet and submit. The CLI then prints an error, because it cannot read the signature back from Lab: ignore it.</li>
         </ol>
       </div>
-      <p>Send nothing to the address before your code is there: it could not be sent back.</p>
     </section>
 
     <div id="help-campaign">
@@ -265,12 +265,6 @@
         <p>If your card says NAMED, your word is registered in the Stellar Registry and points to your address: <code>copium</code> points to <code>GCOPIUM…</code>. Accounts and contracts can both have one. An app has to support the registry to use the name, so keep giving people the full address.</p>
       </section>
     </div>
-
-    <section>
-      <h2>Keep it safe</h2>
-      <p><b>Back up the wallet you paid with.</b> GAUDY cannot recover the address or take it back.</p>
-      <p><b>Tiny payments from strangers are a scam.</b> They come from an address that looks like your wallet's, so that you copy it by mistake. Never copy an address from your payment history.</p>
-    </section>
   </article>
 </section>
 
