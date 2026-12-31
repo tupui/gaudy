@@ -240,6 +240,8 @@ test('a campaign C sale needs no deployer and delivers its NFT, named', async ({
   await consentAndBuy(page);
   await delivered(page);
   await expect(page.locator('#nft-state')).toContainText(`NAMED ${name}`);
+  // The campaign deploys the contract itself: its buyer has no salt to keep.
+  await expect(page.locator('#own')).not.toContainText(/salt/i);
   // No consent is asked of a C buyer: its placeholder gives it.
   expect(buyer.refusal).toBe('');
   // The card gives the commands that put the buyer's code there.
