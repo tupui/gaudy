@@ -5,8 +5,8 @@
  * three drips, and one filter (blur, then a hard alpha threshold) melts the
  * letters' feet and the drips into one outline: each drip leaves its letter
  * with a wide shoulder, thins, and ends in a drop barely wider than the
- * stream. The goo runs behind the bone letters below. Drips hang only from a
- * letter's feet, found by rasterising the glyph once.
+ * stream. The goo runs over the rest of the address below. Drips hang only from
+ * a letter's feet, found by rasterising the glyph once.
  */
 const NS = 'http://www.w3.org/2000/svg';
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
@@ -167,8 +167,8 @@ export function createDrips(hero, svg) {
       const j = Math.floor(rand() * (i + 1));
       [lengths[i], lengths[j]] = [lengths[j], lengths[i]];
     }
-    // They end above what is under the word, which stays readable.
-    const room = hero.nextElementSibling?.textContent ? hero.getBoundingClientRect().bottom - wrap.top + parseFloat(getComputedStyle(hero.nextElementSibling).paddingTop) - 2 : wrap.height - 4;
+    // They run over the rest of the address, to its foot at most: what is under it stays readable.
+    const room = wrap.height;
     chosen.forEach((f, i) => {
       const footW = f.b - f.a;
       const foot = Math.min(footW, em * 0.42);

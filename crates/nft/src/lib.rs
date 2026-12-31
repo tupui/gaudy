@@ -35,9 +35,11 @@ pub struct Campaign {
     pub manifest_hash: [u8; 32],
 }
 
-/// What the page opens on, on every network: the campaign's line (its `soon`
-/// where it does not run yet), its story and its levels' names.
+/// What the page opens on, on every network: the campaign's headline and pitch
+/// (empty where it does not run yet), its line (`soon` there) and its levels' names.
 pub struct Landing {
+    pub title: &'static str,
+    pub pitch: &'static str,
     pub line: &'static str,
     pub levels: &'static [&'static str],
 }

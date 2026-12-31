@@ -68,7 +68,14 @@ export function ibexArt({ painter, ready }) {
 
       ready.then(async ({ campaign }) => {
         if (!campaign) return;
-        if (ctx.line) ctx.line.textContent = campaign.line;
+        ctx.line.textContent = campaign.line;
+        // his headline over the dark, and what he does over the find, in the line's place
+        if (campaign.pitch && !ctx.card) {
+          const title = Object.assign(document.createElement('p'), { className: 'splash-title' });
+          title.append(...campaign.title.split('\n').map((text) => Object.assign(document.createElement('span'), { textContent: text })));
+          root.prepend(title, Object.assign(document.createElement('p'), { className: 'splash-pitch', textContent: campaign.pitch }));
+          ctx.line.hidden = true;
+        }
         const top = campaign.levels.length - 1;
         const still = ctx.reduced || ctx.card;
         const layers = CREWS.map((crew, i) => {

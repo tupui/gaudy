@@ -547,8 +547,9 @@ body:not([data-view='feed']) :is(.rate, .btn-pause, .hunt) { display: none; }
 
 .hero-wrap { position: relative; }
 
-/* The word as wide as its column, the rest of the address small above and
-   under it, each on one line: --n is how many characters a line holds. */
+/* The word as wide as its column, the rest of the address as wide in two rows
+   tight under it, or over it, and the acid runs down over them: --n is how
+   many characters a row holds. */
 .hero { position: relative; z-index: 1; display: grid; margin: 0; font-weight: 400; outline: none; }
 .hero-word {
   display: block;
@@ -559,23 +560,23 @@ body:not([data-view='feed']) :is(.rate, .btn-pause, .hunt) { display: none; }
 .hero-word:empty { display: none; }
 .hero-part {
   display: block;
-  font: 400 min(calc(100cqi / (max(var(--n), 40) * var(--adv-data)) - 0.1px), 22px)/1.3 var(--data);
+  font: 400 min(calc(100cqi / (var(--n) * var(--adv-display)) - 0.05px), 40px)/1.12 var(--display);
   color: var(--ash);
-  white-space: nowrap;
+  word-break: break-all;
 }
 .hero-part:empty { display: none; }
 .hero-part b { color: var(--acid); font-weight: 400; }
 /* room for the drips */
 .hero-word:has(+ .hero-part:empty) { padding-bottom: 32px; }
-.hero-word + .hero-part { padding-top: 40px; }
 .hero-word .w { color: var(--acid); }
 .hero.is-lost .hero-word { color: var(--rot); }
 .hero.is-lost .w { color: var(--ash); }
+.hero.is-lost .hero-part { color: var(--rot); }
 
 .drips {
   position: absolute;
   inset: 0;
-  z-index: 0;
+  z-index: 2;
   overflow: visible;
   pointer-events: none;
 }
@@ -683,6 +684,12 @@ body:not([data-view='feed']) :is(.rate, .btn-pause, .hunt) { display: none; }
 }
 .found.has-art .found-addr { grid-area: addr; font-size: min(calc((100cqi - var(--art) - 16px) / (var(--per) * var(--adv-display)) - 0.02px), 64px); }
 .found.has-art .found-deal { grid-area: deal; }
+/* with the room for it, the portrait as tall as the address in four rows and its deal */
+@media (min-width: 721px) and (min-height: 700px) {
+  .found.has-art { --art: clamp(200px, 22vw, 288px); column-gap: 24px; grid-template-rows: 1fr auto; }
+  .found.has-art .found-addr { --per: 14; font-size: min(calc((100cqi - var(--art) - 24px) / (var(--per) * var(--adv-display)) - 0.02px), 64px); }
+  .found.has-art #found-price { font: 400 32px/1 var(--display); }
+}
 /* the rarest piece it drew, over the portrait's foot */
 .found-rare {
   grid-area: art;
@@ -1122,6 +1129,8 @@ body:not([data-view='feed']) :is(.rate, .btn-pause, .hunt) { display: none; }
   position: fixed;
   inset: 0;
   z-index: 30;
+  /* the dark beside him */
+  --dark: calc(46vw - max(var(--gutter), (100vw - var(--wide)) / 2));
   display: grid;
   grid-template-rows: var(--h) minmax(0, 1fr) auto auto auto;
   gap: 16px;
@@ -1142,7 +1151,6 @@ body:not([data-view='feed']) :is(.rate, .btn-pause, .hunt) { display: none; }
 .splash-go { justify-self: start; width: auto; padding: 0 48px; }
 /* every NFT is out: the gallery's count where the find hung, on the dark
    beside him, and the ways left, as wide as it together */
-.splash.is-over { --dark: calc(46vw - max(var(--gutter), (100vw - var(--wide)) / 2)); }
 .splash.is-over .painter-hit { display: none; }
 .splash-end { display: grid; gap: 16px; width: var(--dark); container-type: inline-size; }
 .splash-count { margin: 0; color: var(--bone); font: 400 min(calc(100cqi / (10 * var(--adv-display)) - 0.5px), 88px)/1.05 var(--display); white-space: nowrap; }
@@ -1219,9 +1227,25 @@ body:not([data-view='feed']) :is(.rate, .btn-pause, .hunt) { display: none; }
 .splash-art.is-campaign {
   --s: min(100vw / 1536, 100vh / 864);
   display: grid;
+  grid-template-rows: minmax(0, 1fr);
+  grid-auto-rows: auto;
   align-content: end;
+  gap: 20px;
 }
-.splash-art.is-campaign .painter-hit { height: auto; width: var(--col); }
+.splash-art.is-campaign .painter-hit { grid-row: 3; height: auto; width: var(--col); }
+/* his headline stands in the dark beside him, and what he does over the find */
+.splash-title, .splash-pitch { position: relative; z-index: 1; margin: 0; color: var(--bone); }
+.splash-title {
+  align-self: center;
+  font: 400 min(calc(var(--dark) / (8 * var(--adv-display)) - 0.5px), 10.5vh, 104px)/1 var(--display);
+  text-transform: uppercase;
+}
+.splash-title span { display: block; }
+.splash-title span:nth-child(2) { color: var(--acid); }
+.splash-pitch { grid-row: 2; width: var(--col); text-wrap: pretty; font: 400 clamp(14px, min(1.4vw, 2.1vh), 17px)/1.45 var(--data); }
+.splash.is-over :is(.splash-title, .splash-pitch) { display: none; }
+@media (max-height: 620px) { .splash-title { display: none; } }
+@media (max-height: 500px) { .splash-pitch { grid-row: auto; align-self: end; } }
 /* his head and his hand stay; from his chin (y 345) down, his coat goes */
 .is-campaign .painter {
   mask-image: linear-gradient(to bottom, #000 calc(100% - var(--s) * 470), transparent calc(100% - var(--s) * 250));
@@ -1356,10 +1380,12 @@ body:not([data-view='feed']) :is(.rate, .btn-pause, .hunt) { display: none; }
    same scene as wide, smaller. A short phone keeps the find for
    the drop */
 @media (max-aspect-ratio: 6/5) {
-  .splash.is-over { --dark: 100%; }
+  .splash { --dark: 100%; }
+  .splash-title { display: none; }
+  .is-campaign .splash-pitch { grid-area: pitch; width: auto; font-size: 14px; }
   .splash:has(.is-campaign) .splash-line { max-width: none; font-size: min(var(--t-m), (100vw - 2 * clamp(16px, 4vw, 48px)) / 17.6); }
   .splash-art.is-painter.is-campaign {
-    grid-template: 'art' minmax(0, 1fr) 'hit' auto / minmax(0, 1fr);
+    grid-template: 'art' minmax(0, 1fr) 'pitch' auto 'hit' auto / minmax(0, 1fr);
     gap: 12px;
   }
   .is-campaign .painter { grid-area: art; mask-image: linear-gradient(to bottom, #000 42%, transparent 68%); }

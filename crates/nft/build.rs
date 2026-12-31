@@ -58,7 +58,7 @@ fn main() {
         return no_campaign(
             &out,
             &format!("No campaign runs: `{active}` has no contracts on {network}."),
-            &landing(&settings, "soon"),
+            &landing(&settings, false),
         );
     }
     println!("cargo:rerun-if-changed={}", dir.join("art").display());
@@ -83,7 +83,7 @@ fn main() {
 
     let mut rs = format!(
         "/// The campaign's landing.\npub static LANDING: Option<&Landing> = {};\n",
-        landing(&settings, "line")
+        landing(&settings, true)
     );
     let opts = |options: &[folder::Opt]| {
         let mut s = String::from("&[");
@@ -216,9 +216,9 @@ fn no_campaign(out: &Path, why: &str, landing: &str) {
     fs::write(out, rs).expect("OUT_DIR is writable");
 }
 
-/// The campaign's landing as source, its line the setting `line`: every
-/// network opens on it, also one the campaign does not run on yet.
-fn landing(settings: &toml::Table, line: &str) -> String {
+/// The campaign's landing as source: every network opens on it, also one the
+/// campaign does not run on yet, which gets the line `soon` alone.
+fn landing(settings: &toml::Table, runs: bool) -> String {
     let text = |key: &str| {
         settings
             .get(key)
@@ -232,5 +232,10 @@ fn landing(settings: &toml::Table, line: &str) -> String {
         .flatten()
         .filter_map(|l| l.get("name").and_then(|n| n.as_str()))
         .collect();
-    format!("Some(&Landing {{ line: {:?}, levels: &{levels:?} }})", text(line))
+    let (title, pitch, line) = if runs {
+        (text("title"), text("pitch"), text("line"))
+    } else {
+        ("", "", text("soon"))
+    };
+    format!("Some(&Landing {{ title: {title:?}, pitch: {pitch:?}, line: {line:?}, levels: &{levels:?} }})")
 }

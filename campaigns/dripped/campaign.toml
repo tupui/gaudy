@@ -3,9 +3,12 @@
 # config/gaudy.toml runs it; crates/nft compiles and checks this folder.
 
 name = "GAUDY"
-# The splash's line, and the closing screen's under the count once the supply is gone.
+# The splash's headline, a row a line, the second lit, and what he does, over the find.
+title = "Dripping\nacid\non chain"
+pitch = "GAUDY drips acid on every Stellar address your machine finds. A short word barely splashes it. Every letter more, he pours more, until it melts."
+# The social card's line, and the closing screen's under the count once the supply is gone.
 line = "1,000 Stellar addresses, each with its NFT."
-# The line on a network where the campaign has no contracts yet.
+# The splash's one line on a network where the campaign has no contracts yet.
 soon = "Stellar addresses. Their NFTs are on testnet for now."
 end = "The drop is over."
 # Behind THE LORE in the gallery, a paragraph per blank line.

@@ -1020,8 +1020,8 @@ function mainSpan({ address, words, word }) {
 
 /**
  * The address on the card: its word as wide as the card, with the letters
- * before it when they are only its first one or two, and the rest small, above
- * and under it.
+ * before it when they are only its first one or two, and the rest set as wide,
+ * two rows under it, or over it for a word at the end.
  */
 function paintHero(hit) {
   const { address } = hit;
@@ -1032,7 +1032,8 @@ function paintHero(hit) {
   const big = [...address.slice(from, to)].map((c, i) => node('span', from + i >= span.start ? 'w' : null, c));
   const small = (target, a, b) => {
     target.replaceChildren(...[...address.slice(a, b)].map((c, i) => (lit[a + i] ? node('b', null, c) : document.createTextNode(c))));
-    target.style.setProperty('--n', b - a);
+    // two even rows, or one of what is left beside a word in the middle
+    target.style.setProperty('--n', b - a > 14 ? Math.ceil((b - a) / 2) : Math.max(b - a, 14));
   };
   small(el.heroPre, 0, from);
   small(el.heroPost, to, LEN);

@@ -26,8 +26,9 @@ the way back, the wallet and "?" instead.
 
 The picture, then the address: its word as wide as the column, in acid, with
 drips. The kind letter, and one more if it comes first, stand with the word; the
-rest is one small line under it, or above it for a word at the end. Drips end
-before the next line, so every character stays readable.
+rest is two rows in the same face, as wide, tight under it, or above it for a
+word at the end. The acid runs down over them and ends at their foot; COPY
+ADDRESS gives every character.
 
 - **To buy:** what it is, one line on the NFT (level, crew, how many are left,
   name), the price, the consent, one button, and How it works, which opens

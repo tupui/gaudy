@@ -164,6 +164,7 @@ export function createSplash({ art, onEnter }) {
       over = ways[0][1];
       el.classList.add('is-over');
       line.textContent = text;
+      line.hidden = false;
       const count = document.createElement('p');
       count.className = 'splash-count';
       const none = document.createElement('b');

@@ -17,7 +17,11 @@ include!("rule.rs");
 #[serde(deny_unknown_fields)]
 struct CampaignToml {
     name: String,
-    #[allow(dead_code)] // build.rs reads these two for the landing
+    #[allow(dead_code)] // build.rs reads these four for the landing
+    title: String,
+    #[allow(dead_code)]
+    pitch: String,
+    #[allow(dead_code)]
     line: String,
     #[allow(dead_code)]
     soon: String,
