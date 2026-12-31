@@ -1,4 +1,4 @@
-.PHONY: dev demo test lint bench web wasm worker-wasm wasm-bench wasm-check bench-web probe smoke ledger-check e2e contracts nft-smoke campaign-dev campaign-smoke campaign-e2e
+.PHONY: dev demo test lint bench web wasm worker-wasm wasm-bench wasm-check bench-web probe smoke ledger-check e2e contracts nft-smoke campaign-dev campaign-smoke campaign-e2e design
 
 # GAUDY_NETWORK picks the network of the command line: testnet unless .env says mainnet. The page has both networks'
 # modules, always.
@@ -177,3 +177,9 @@ e2e: wasm web
 # testnet sale that the page never shows on mainnet.
 campaign-e2e: wasm web
 	cd web/e2e && bun install && bunx playwright test campaign.spec.ts network.spec.ts --project chromium
+
+# Pictures of every screen for the design canvas (AGENTS.md, Design), into
+# web/e2e/design-out/: the site as it deploys, on testnet.
+design: wasm web
+	cd web/e2e && bun install && bunx playwright test -c design.config.ts
+	cd web/e2e/design-out/shots && for f in *.png; do cwebp -quiet -q 90 $$f -o $${f%.png}.webp; done

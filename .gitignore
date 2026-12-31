@@ -14,6 +14,7 @@ web/out
 web/e2e/node_modules
 web/e2e/test-results
 web/e2e/playwright-report
+web/e2e/design-out
 .DS_Store
 .ruff_cache
 campaigns/*/tools/studio/sheets

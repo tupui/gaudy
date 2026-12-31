@@ -1,7 +1,8 @@
 # Design
 
 What the page looks like and why. The values live in `web/theme.css`; this says
-what they are for.
+what they are for. Every screen is drawn on the design canvas, and AGENTS.md
+(Design) says how the canvas and the code stay in sync.
 
 ## Screens
 

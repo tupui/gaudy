@@ -43,8 +43,43 @@ GAUDY sells vanity Stellar addresses as a live drop. The site is static: the vis
   - `pwa.ts`, `reload.js`, `manifest.webmanifest`: the PWA. The build writes `sw.js` last; `startReload({ busy })` reloads into a new release unless it would lose something: a card, a hunt or its finds, a paused feed, the gallery, YOURS or Help, a wallet being connected.
   - `active.ts`: the running campaign's folder, for the page's and the campaign's scripts.
   - `build.ts`: the deployable site in `web/out/`, every asset content-hashed and its URLs rewritten, with `_headers` (the CSP) from the config. `licences.ts`: `legal/licences.html`, the licence texts of the crates in the module, the npm packages in the bundles and the fonts, which the build writes from what it ships. `gate.js`: the splash gate, run before the first paint (no inline script), and the page's network: mainnet, or testnet with `?network=testnet`. `dev.ts`: the page on localhost, on testnet unless `?network=mainnet`.
-  - `bench/`: the speed bench (`docs/browser.md`), and `make wasm-check`'s two checks of the built module: `random.js`, its randomness, and `check.js`, its kernels. `e2e/`: the end-to-end tests.
+  - `bench/`: the speed bench (`docs/browser.md`), and `make wasm-check`'s two checks of the built module: `random.js`, its randomness, and `check.js`, its kernels. `e2e/`: the end-to-end tests, and in `e2e/design/` what draws the design canvas.
   - `legal/`: Impressum, Privacy, Terms, linked from the one footer line; Licences, written by the build, linked from the Terms.
+
+## Design
+
+The design is one Claude Design canvas, [Gaudy design](https://claude.ai/artifact/G7jNQ4gTUmJ9PD6ppa6f1G), private to its owner until shared from its Share menu. Read it with the Artifact tools: `project/canvas.json` for the boards, `project/<board>.dc.html` for one. Its first board maps the flows, beside the colours and type; then one row per flow, each board the running page's own screen. `docs/design.md` says why the page looks as it does, `web/theme.css` holds the values.
+
+A board is the spec for what its screen shows and says. The addresses, words, prices, counts and speed on it are examples: the pictures are taken on testnet, without its strip.
+
+- A UI change redraws its boards and republishes the canvas with the commit. A new screen or state gets a line in `web/e2e/design/screens.ts`, a step in `capture.ts` and a row below; a new way through the page, an arrow in `map.ts`.
+- A board edit, or a comment on one, is a brief: change the code, then redraw the board.
+- Where a board and the code disagree, say which one is stale and fix it.
+- The canvas holds what the page is, no variants and no history, on 40 boards at most: with 41, the overview left one blank. An idea is drawn on a canvas of its own until it is built.
+- The map names the commit it was drawn from. To find drift: `git diff --stat <that commit>..HEAD -- web/index.html web/app.js web/theme.css web/splash.js web/art-ibex.js campaigns/dripped/campaign.toml`.
+- Without the Artifact tools, name the boards that need the change in your summary.
+
+To redraw (all of it lands in `web/e2e/design-out/`, not committed):
+
+1. `make design`: every screen, through a G and a C sale on testnet and the deployed campaign server. For some only: `cd web/e2e && bunx playwright test -c design.config.ts -g "<test>"`, on a built site; the tests after the G sale need it.
+2. Look at the pictures in `design-out/shots/`, and upload the `.webp` of those that changed to the canvas. Write each one's url under its board's name in `design-out/uploads.json`.
+3. Read `project/canvas.json` from the canvas right then, since the owner moves and edits boards by hand, and the boards you replace. Then `cd web/e2e && bun design/boards.ts <that file> <commit>` writes the boards and the index into `design-out/project/`. A board already on the canvas keeps its place, and one without a new picture stays as it is.
+4. Publish `design-out/project/` to the canvas.
+
+| Row | Boards | Code (under `web/`) |
+|---|---|---|
+| Map | `Main` | `e2e/design/map.ts` |
+| Look, beside the map | `Look` | `theme.css`, `:root` |
+| Arrive | `Splash`, `SplashEnd`, `SplashPhone` | `splash.js`, `art-ibex.js`, `src/campaign/melt.js`, its texts in `campaigns/dripped/campaign.toml` |
+| Find an address | `Feed`, `FeedPaused`, `HuntPlaces`, `HuntRunning`, `HuntFound`, `HuntTaken`, `FeedPhone`, `HuntPlacesPhone`, `HuntFoundPhone` | `app.js`: `row`, `setPaused`, `onWord`, `paintChips`, `paintHunting`, `paintFound`, `stopIfTaken` |
+| Buy a G account | `Card`, `CardWallet`, `CardName`, `CardReady`, `CardSending`, `Bought`, `CardPhone`, `BoughtPhone` | `app.js`: `openCard`, `PHASES`, `paintNft`, `tokenLines`, `win`; `drips.js`, `src/campaign/token.js`, `src/sale/account.js` |
+| Buy a C contract | `CardContract`, `BoughtContract` | the same, `paintDeploy`, `src/sale/contract.js` |
+| A sale that stops | `Refused`, `NoFunds`, `NoSignal`, `Stops` | `app.js`: `LOSSES`, `lose`; `src/sale/answer.js`, `docs/sale.md` |
+| Come back to what you own | `YoursNoWallet`, `YoursEmpty`, `Yours`, `YoursCard`, `YoursPhone`, `ReceiptPhone` | `app.js`: `openYours`, `openSold`, `paintOwn`, `fillReceipt`; `src/sale/purchases.js`, `src/sale/receipt.js` |
+| Look around the gallery | `Gallery`, `GalleryFilter`, `GalleryCard`, `GalleryPhone` | `app.js`: `openGallery`, `paintGallery`; `src/net/tokens.js` |
+| Get help | `Help`, `HelpPhone` | `index.html`, `#help` |
+
+Not drawn: the legal pages, the social card, the printed receipt (the phone's, on one page), the TESTNET strip, a phone held sideways, the phone's stopped sales, a build without the campaign (the deployer field, a contract's salt), the splash on a network without the campaign's contracts (`soon`), a card whose server refuses or whose word gets no name, a contract paid in a tab closed since, a sold row of the feed, a stopped grinder, and the gallery and YOURS while the network does not answer.
 
 ## The sale, and what it does not stop
 
@@ -94,6 +129,7 @@ make e2e         # the built site end to end on testnet without the campaign; it
 make campaign-e2e  # the site as it deploys, in a browser with ?network=testnet on the deployed campaign server, and a testnet sale the page never shows on mainnet
 bun scripts/campaign-deploy.ts testnet  # a fresh NFT contract for a new campaign, written into campaign.toml (campaigns/dripped/RUNBOOK.md)
 bun scripts/campaign-deploy.ts testnet upgrade  # the campaign's own contract to this build's code and art, in place
+make design      # pictures of every screen for the design canvas (Design, above)
 make ledger-check  # gaudy ledger sync on testnet's sales
 make probe       # every RPC, Horizon and Kraken endpoint, CORS and each method, before a deploy
 make bench       # native kernel throughput
