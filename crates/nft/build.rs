@@ -147,11 +147,12 @@ fn main() {
     let _ = writeln!(
         rs,
         "/// The running campaign, `{active}`, on {network}.\npub static CAMPAIGN: Option<&Campaign> = Some(&Campaign {{\n    \
-         name: {:?},\n    end: {:?},\n    supply: {},\n    levels: &[{}],\n    \
+         name: {:?},\n    end: {:?},\n    story: {:?},\n    supply: {},\n    levels: &[{}],\n    \
          registry_name: {:?},\n    prefix: {:?},\n    nft: {:?},\n    registry: {:?},\n    server: {:?},\n    gateway: {:?},\n    crews: [{}],\n    manifest: {:?},\n    \
          manifest_hash: {:?},\n}});",
         campaign.name,
         campaign.end,
+        campaign.story,
         campaign.supply,
         levels.join(", "),
         campaign.registry_name,

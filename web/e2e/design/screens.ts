@@ -22,7 +22,6 @@ export const ROWS: { id: string; title: string; boards: Board[] }[] = [
     title: 'Find an address',
     boards: [
       { name: 'Feed', title: 'FEED' },
-      { name: 'FeedPaused', title: 'FEED, paused' },
       { name: 'HuntPlaces', title: 'Hunt: where the word goes' },
       { name: 'HuntRunning', title: 'Hunt: running' },
       { name: 'HuntFound', title: 'Hunt: found' },
@@ -80,6 +79,7 @@ export const ROWS: { id: string; title: string; boards: Board[] }[] = [
     title: 'Look around the gallery',
     boards: [
       { name: 'Gallery', title: 'GALLERY' },
+      { name: 'Lore', title: 'The lore' },
       { name: 'GalleryFilter', title: 'GALLERY, one crew' },
       { name: 'GalleryCard', title: 'One NFT of the gallery' },
       phone('GalleryPhone', 'GALLERY'),

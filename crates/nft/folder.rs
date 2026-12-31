@@ -22,6 +22,7 @@ struct CampaignToml {
     #[allow(dead_code)]
     soon: String,
     end: String,
+    story: String,
     supply: u32,
     /// The campaign's server (worker/): an https URL, or http on localhost.
     server: String,
@@ -113,6 +114,7 @@ struct NeedsToml {
 pub struct Folder {
     pub name: String,
     pub end: String,
+    pub story: String,
     pub supply: u32,
     /// `(name, from letters)`, from 0 and rising.
     pub levels: Vec<(String, u32)>,
@@ -595,6 +597,7 @@ pub fn read(root: &Path, active: &str, network: &str, deny: &[String]) -> Result
     Ok(Folder {
         name: campaign.name,
         end: campaign.end,
+        story: campaign.story.trim().into(),
         supply: campaign.supply,
         levels,
         registry_name: campaign.names.registry,

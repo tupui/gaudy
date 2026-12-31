@@ -152,10 +152,6 @@ test('find an address, and what cannot be bought', async ({ page, context }) => 
   await enter(page);
   await page.waitForTimeout(12_000);
   await shot(page, 'Feed');
-  await page.locator('#pause').click();
-  await page.waitForTimeout(8_000);
-  await shot(page, 'FeedPaused');
-  await page.locator('#pause').click();
   await page.locator('#word').fill('DRIPPING');
   await shot(page, 'HuntPlaces');
   await page.locator('#chips .chip').first().click();
@@ -261,6 +257,9 @@ test('look around the gallery, and get help', async ({ page }) => {
   await page.locator('.nav [data-to="gallery"]').click();
   await expect(page.locator('#gallery-list .tile').nth(2)).toBeVisible({ timeout: 20_000 });
   await shot(page, 'Gallery');
+  await page.locator('#gallery-lore').click();
+  await shot(page, 'Lore');
+  await page.locator('#lore-back').click();
   await page.locator('#gallery-crews .crew').first().click();
   await shot(page, 'GalleryFilter');
   await page.locator('#gallery-list .tile', { hasText: sold.G }).click();

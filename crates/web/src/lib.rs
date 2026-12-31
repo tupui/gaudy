@@ -747,6 +747,7 @@ pub fn campaign() -> JsValue {
     object(&[
         ("name", c.name.into()),
         ("end", c.end.into()),
+        ("story", c.story.into()),
         ("supply", c.supply.into()),
         (
             "levels",

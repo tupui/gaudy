@@ -60,6 +60,7 @@ const el = {
   lost: $('lost'), lostWhy: $('lost-why'), lostDetail: $('lost-detail'), lostRetry: $('lost-retry'), lostBack: $('lost-back'),
   own: $('own'), ownNote: $('own-note'), copy: $('copy'), send: $('send'), deploy: $('deploy'),
   watch: $('watch'), share: $('share'), print: $('print'), tx: $('tx'), yours: $('yours'),
+  lore: $('lore'), loreBack: $('lore-back'), loreArt: $('lore-art'), loreTitle: $('lore-title'), galleryLore: $('gallery-lore'),
   help: $('help'), helpBack: $('help-back'), helpPlain: $('help-c-plain'), helpPlaced: $('help-c-placed'), helpCampaign: $('help-campaign'),
   receipt: $('receipt'), receiptBack: $('receipt-back'), receiptOut: $('receipt-out'),
   paper: $('paper'), rcSeller: $('rc-seller'), rcLines: $('rc-lines'),
@@ -540,10 +541,11 @@ function paintMissed() {
 /** Whether something lies over the feed that Escape and the browser's Back lead out of. */
 const inside = () => !splash.up && (covered() || state.view !== 'feed');
 
-/** Out of the topmost thing: the receipt, Help, the card, then the view. */
+/** Out of the topmost thing: the receipt, Help, the lore, the card, then the view. */
 function goBack() {
   if (!el.receipt.hidden) closeReceipt();
   else if (!el.help.hidden) closeHelp();
+  else if (!el.lore.hidden) closeLore();
   else if (!el.stage.hidden) closeStage();
   else openView(app.over ? 'gallery' : 'feed');
 }
@@ -1085,7 +1087,7 @@ function openStage(hit, from) {
 }
 
 /** Whether a card or Help lies over the page. */
-const covered = () => !el.stage.hidden || !el.help.hidden;
+const covered = () => !el.stage.hidden || !el.help.hidden || !el.lore.hidden;
 
 /** The page under a card or Help takes no focus and no clicks, nor the card under Help. */
 function cover() {
@@ -2052,6 +2054,27 @@ function paintGallery(tokens) {
   fillTiles(el.galleryList, tiles);
 }
 
+function openLore() {
+  if (!el.loreArt.firstChild) {
+    const { story, crews, levels } = app.campaign;
+    const picture = (cls, src) => Object.assign(node('img', cls), { src, alt: '' });
+    el.loreArt.append(node('div'));
+    el.loreArt.firstChild.append(picture('lore-painter', './assets/painter.webp'),
+      ...crews.map((crew) => picture(`is-${crew.id}`, `./campaign/splash/${crew.id}-${levels.length - 1}.webp`)));
+    el.loreTitle.after(...story.split('\n\n').map((text) => node('p', null, text)));
+  }
+  el.lore.hidden = false;
+  cover();
+  el.lore.scrollTop = 0;
+  el.loreBack.focus({ preventScroll: true });
+}
+
+function closeLore() {
+  el.lore.hidden = true;
+  cover();
+  el.galleryLore.focus({ preventScroll: true });
+}
+
 function goHunt() {
   const mode = state.crew;
   openView('feed');
@@ -2238,6 +2261,8 @@ function wire() {
   el.navHelp.addEventListener('click', () => openHelp(el.navHelp));
   for (const b of [el.stageHelp, el.how]) b.addEventListener('click', () => openHelp(b, state.stage?.hit.kind));
   el.helpBack.addEventListener('click', closeHelp);
+  el.galleryLore.addEventListener('click', openLore);
+  el.loreBack.addEventListener('click', closeLore);
   el.yoursConnect.addEventListener('click', connectWallet);
   // Not on the second press of a double-click, whose first one put it there.
   el.disconnect.addEventListener('click', (e) => { if (e.detail < 2) disconnectWallet(); });

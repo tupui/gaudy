@@ -796,6 +796,8 @@ body:not([data-view='feed']) :is(.rate, .btn-pause, .hunt) { display: none; }
 .wide .msg { font-size: 17px; }
 #yours-connect { justify-self: start; }
 
+.gallery-top { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 16px; }
+
 /* the two crews, each a switch */
 .crews { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
 .crews:empty, .levels:empty, .tiles:empty { display: none; }
@@ -863,6 +865,21 @@ body:not([data-view='feed']) :is(.rate, .btn-pause, .hunt) { display: none; }
 .tile-word { overflow: hidden; font: 400 clamp(14px, 1.6vw, 18px)/1.2 var(--display); text-overflow: ellipsis; }
 .tile-about { color: var(--ash); font: 400 15px/1.3 var(--data); }
 .tile-about b { color: var(--patch-legendary); font-weight: 400; }
+
+/* ── the lore: the splash's three, and the text on the dark beside them ── */
+
+/* as wide as leaves the whole picture on screen under BACK */
+.lore { position: relative; width: 100%; max-width: min(1200px, (100svh - 132px) * 1536 / 864); margin: 0 auto; }
+.lore-art { overflow: hidden; }
+/* the painter's picture, 1536 by 864, and the members where the splash has them */
+.lore-art div { position: relative; aspect-ratio: 1536 / 864; }
+.lore-art img { position: absolute; display: block; aspect-ratio: 1; }
+.lore-art .lore-painter { inset: 0; width: 100%; aspect-ratio: auto; mix-blend-mode: lighten; mask-image: linear-gradient(to bottom, #000 45.6%, transparent 71%); }
+.lore-art .is-ibex { right: 0; bottom: 0; height: 49.8%; mask-image: linear-gradient(to bottom, #000 80%, transparent); }
+.lore-art .is-anglerfish { right: 25.7%; bottom: -3.5%; height: 53.2%; mask-image: linear-gradient(to bottom, #000 62%, transparent 94%); }
+.lore-text { position: absolute; left: 0; top: 50%; width: 40%; transform: translateY(-50%); font: 400 clamp(15px, 1.4vw, 18px)/1.5 var(--data); }
+.lore-text p { margin: 20px 0 0; }
+.lore-text .big { font-size: clamp(30px, 4vw, 52px); }
 
 /* ── help: a page to read ─────────────────────────────────────────────── */
 
@@ -1028,6 +1045,11 @@ body:not([data-view='feed']) :is(.rate, .btn-pause, .hunt) { display: none; }
   .crews { gap: 8px; }
   .crew { min-height: 0; padding: 92px 12px 12px; }
   .crew img { top: 8px; right: 12px; bottom: auto; height: 80px; }
+  /* he fills the right 896 px of his picture: the text goes under him */
+  .lore { max-width: none; }
+  .lore-art { max-width: calc((100svh - 100px) * 896 / 864); margin: 0 auto; }
+  .lore-art div { width: calc(100% * 1536 / 896); margin-left: calc(-100% * 640 / 896); }
+  .lore-text { position: static; width: auto; max-width: 68ch; padding: 16px 0 40px; transform: none; font-size: 17px; }
   .levels { flex-wrap: nowrap; margin-inline: calc(-1 * var(--gutter)); padding-inline: var(--gutter); overflow-x: auto; scrollbar-width: none; }
   .level { flex: none; }
   .crew span { max-width: none; }

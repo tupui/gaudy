@@ -119,7 +119,10 @@
 </main>
 
 <main id="view-gallery" class="view wide" hidden>
-  <h1 id="gallery-count" class="big" aria-live="polite">GALLERY</h1>
+  <div class="gallery-top">
+    <h1 id="gallery-count" class="big" aria-live="polite">GALLERY</h1>
+    <button id="gallery-lore" class="btn" type="button">THE LORE</button>
+  </div>
   <p id="gallery-msg" class="msg" aria-live="polite"></p>
   <div id="gallery-crews" class="crews" role="group" aria-label="Crew"></div>
   <div id="gallery-levels" class="levels" role="group" aria-label="Level"></div>
@@ -206,6 +209,18 @@
       </div>
     </div>
   </div>
+</section>
+
+<section id="lore" class="stage help" hidden role="dialog" aria-modal="true" aria-labelledby="lore-title">
+  <div class="stage-top">
+    <button id="lore-back" class="btn" type="button">BACK</button>
+  </div>
+  <article class="lore">
+    <div id="lore-art" class="lore-art" role="img" aria-label="GAUDY the painter, melted into acid-green goo, over Nix the anglerfish and Sepp the ibex, covered in it"></div>
+    <div class="lore-text">
+      <h1 id="lore-title" class="big">THE LORE</h1>
+    </div>
+  </article>
 </section>
 
 <section id="help" class="stage help" hidden role="dialog" aria-modal="true" aria-labelledby="help-title">

@@ -12,6 +12,8 @@ pub struct Campaign {
     pub name: &'static str,
     /// The closing screen's message.
     pub end: &'static str,
+    /// The painter's and the crews' story, a paragraph per blank line.
+    pub story: &'static str,
     pub supply: u32,
     /// `(name, from letters)`, from 0 and rising.
     pub levels: &'static [(&'static str, u32)],
