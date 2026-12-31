@@ -7,6 +7,8 @@
 
 use thiserror::Error;
 
+use crate::layout::Kind;
+
 #[derive(Clone, Copy, Debug, Error, PartialEq, Eq)]
 pub enum XdrError {
     #[error("truncated XDR")]
@@ -33,9 +35,12 @@ const MAX_SIGNERS: u32 = 20;
 const LEDGER_ENTRY_ACCOUNT: u32 = 0;
 const LEDGER_ENTRY_CONTRACT_DATA: u32 = 6;
 const SC_ADDRESS_CONTRACT: u32 = 1;
+const SCV_BOOL: u32 = 0;
 const SCV_VOID: u32 = 1;
+const SCV_U32: u32 = 3;
 const SCV_U64: u32 = 5;
 const SCV_I128: u32 = 10;
+const SCV_BYTES: u32 = 13;
 const SCV_STRING: u32 = 14;
 const SCV_SYMBOL: u32 = 15;
 const SCV_VEC: u32 = 16;
@@ -517,6 +522,94 @@ fn map_key(r: &mut Reader, name: &[u8]) -> Result<(), XdrError> {
     }
 }
 
+/// `LedgerKey::ContractData` of the campaign's token `id` in the NFT contract
+/// `nft`: the persistent entry keyed `TokenKey::Token(id)`.
+pub fn token_key(nft: &[u8; 32], id: u32) -> Vec<u8> {
+    let mut w = Writer::with_capacity(76);
+    w.u32(LEDGER_ENTRY_CONTRACT_DATA).u32(SC_ADDRESS_CONTRACT).fixed(nft);
+    w.u32(SCV_VEC).u32(1).u32(2).u32(SCV_SYMBOL).var(b"Token");
+    w.u32(SCV_U32).u32(id).u32(DURABILITY_PERSISTENT);
+    w.into_bytes()
+}
+
+/// A token as the NFT contract stores it (`contracts/nft`, `Token`), without
+/// what the page has no use for.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Token {
+    pub id: u32,
+    pub owner: (Kind, [u8; 32]),
+    pub word: String,
+    pub level: u32,
+    pub tier: u32,
+    pub seed: [u8; 32],
+    pub named: bool,
+}
+
+/// The token in the `LedgerEntryData` that `getLedgerEntries` returns for a
+/// [`token_key`]. A contract struct is a map sorted by key, so exactly its
+/// fields in that order are accepted.
+pub fn token(ledger_entry_data: &[u8]) -> Result<Token, XdrError> {
+    let mut r = Reader::new(ledger_entry_data);
+    r.tag(LEDGER_ENTRY_CONTRACT_DATA, "not a contract's entry")?;
+    r.void_ext("contract data extension")?;
+    r.tag(SC_ADDRESS_CONTRACT, "not a contract's entry")?;
+    r.array::<32>()?;
+    r.tag(SCV_VEC, "not a token's key")?;
+    if !r.bool()? || r.u32()? != 2 {
+        return Err(XdrError::Unexpected("not a token's key"));
+    }
+    map_key(&mut r, b"Token")?;
+    r.tag(SCV_U32, "a token's id is a u32")?;
+    let id = r.u32()?;
+    r.tag(DURABILITY_PERSISTENT, "a token's entry is persistent")?;
+    r.tag(SCV_MAP, "a token is a map")?;
+    if !r.bool()? || r.u32()? != 9 {
+        return Err(XdrError::Unexpected("a token has nine fields"));
+    }
+    let number = |r: &mut Reader, name: &[u8]| {
+        map_key(r, name)?;
+        r.tag(SCV_U32, "a u32 field")?;
+        r.u32()
+    };
+    let hash = |r: &mut Reader, name: &[u8]| -> Result<[u8; 32], XdrError> {
+        map_key(r, name)?;
+        r.tag(SCV_BYTES, "a bytes field")?;
+        r.var(32)?.try_into().map_err(|_| XdrError::Unexpected("32 bytes"))
+    };
+    map_key(&mut r, b"cid")?;
+    r.tag(SCV_STRING, "cid is a string")?;
+    r.var(100)?;
+    number(&mut r, b"crew")?;
+    let level = number(&mut r, b"level")?;
+    map_key(&mut r, b"named")?;
+    r.tag(SCV_BOOL, "named is a bool")?;
+    let named = r.bool()?;
+    hash(&mut r, b"nonce")?;
+    map_key(&mut r, b"owner")?;
+    r.tag(SCV_ADDRESS, "owner is an address")?;
+    let owner = match r.u32()? {
+        SC_ADDRESS_ACCOUNT => (Kind::Account, r.public_key()?),
+        SC_ADDRESS_CONTRACT => (Kind::Contract, r.array()?),
+        _ => return Err(XdrError::Unexpected("an owner is an account or a contract")),
+    };
+    let seed = hash(&mut r, b"seed")?;
+    let tier = number(&mut r, b"tier")?;
+    map_key(&mut r, b"word")?;
+    r.tag(SCV_STRING, "word is a string")?;
+    let word = std::str::from_utf8(r.var(56)?).map_err(|_| XdrError::Unexpected("a word is text"))?;
+    let word = word.to_owned();
+    r.finish()?;
+    Ok(Token {
+        id,
+        owner,
+        word,
+        level,
+        tier,
+        seed,
+        named,
+    })
+}
+
 /// What happened to a sale transaction.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Outcome {
@@ -686,6 +779,70 @@ mod tests {
             live_until_ledger_seq: 1,
         });
         assert!(account_seq(&bytes(&ttl)).is_err());
+    }
+
+    #[test]
+    fn reads_the_campaigns_tokens() {
+        use stellar_xdr::{
+            ContractDataDurability, ContractDataEntry, ContractId, LedgerKey, LedgerKeyContractData, ScAddress,
+            ScBytes, ScMap, ScMapEntry, ScString, ScSymbol, ScVal,
+        };
+        let symbol = |s: &str| ScVal::Symbol(ScSymbol(s.try_into().unwrap()));
+        let string = |s: &str| ScVal::String(ScString(s.try_into().unwrap()));
+        let hash = |b: u8| ScVal::Bytes(ScBytes(vec![b; 32].try_into().unwrap()));
+        let contract = ScAddress::Contract(ContractId(Hash([7; 32])));
+        let key = ScVal::Vec(Some(vec![symbol("Token"), ScVal::U32(300)].try_into().unwrap()));
+        let ledger_key = LedgerKey::ContractData(LedgerKeyContractData {
+            contract: contract.clone(),
+            key: key.clone(),
+            durability: ContractDataDurability::Persistent,
+        });
+        assert_eq!(token_key(&[7; 32], 300), bytes(&ledger_key));
+        let owners = [
+            (ScAddress::Account(account_id(3)), (Kind::Account, [3; 32])),
+            (
+                ScAddress::Contract(ContractId(Hash([4; 32]))),
+                (Kind::Contract, [4; 32]),
+            ),
+        ];
+        for (address, owner) in owners {
+            let fields = [
+                (
+                    "cid",
+                    string("bafkreigfdp6y4oobmgf2c7l4vqyaz2iisl6utfmc4aqyiwupub4bm2rj44"),
+                ),
+                ("crew", ScVal::U32(0)),
+                ("level", ScVal::U32(2)),
+                ("named", ScVal::Bool(true)),
+                ("nonce", hash(5)),
+                ("owner", ScVal::Address(address)),
+                ("seed", hash(6)),
+                ("tier", ScVal::U32(1)),
+                ("word", string("COPIUM")),
+            ];
+            let map: Vec<ScMapEntry> = fields
+                .into_iter()
+                .map(|(k, val)| ScMapEntry { key: symbol(k), val })
+                .collect();
+            let xdr = bytes(&LedgerEntryData::ContractData(ContractDataEntry {
+                ext: ExtensionPoint::V0,
+                contract: contract.clone(),
+                key: key.clone(),
+                durability: ContractDataDurability::Persistent,
+                val: ScVal::Map(Some(ScMap(map.try_into().unwrap()))),
+            }));
+            let read = Token {
+                id: 300,
+                owner,
+                word: "COPIUM".into(),
+                level: 2,
+                tier: 1,
+                seed: [6; 32],
+                named: true,
+            };
+            assert_eq!(token(&xdr), Ok(read));
+            refuses_cut_and_padded(token, &xdr);
+        }
     }
 
     #[test]

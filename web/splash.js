@@ -23,13 +23,14 @@ const LEGAL = [
 
 /**
  * `up` until the curtain is gone; `hit` is the one it presents, which the
- * page keeps for it. `onEnter(hit, grabbed)` runs once the curtain is gone.
+ * page keeps for it. `onEnter(hit, grabbed, to)` runs once the curtain is
+ * gone, `to` one of `end`'s ways, if it has ended.
  */
 export function createSplash({ art, onEnter }) {
   const root = document.documentElement;
   const mode = root.dataset.splash;
   // The gate did not run: the drop, without a splash.
-  if (mode !== 'on' && mode !== 'card') return { up: false, card: false, hit: null, offer() {} };
+  if (mode !== 'on' && mode !== 'card') return { up: false, card: false, hit: null, offer() {}, end() {} };
   const card = mode === 'card';
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -86,7 +87,10 @@ export function createSplash({ art, onEnter }) {
   // ── the one way out ─────────────────────────────────────────────────────
   let leaving = false;
 
-  function enter(grabbed = false) {
+  /** Where leaving leads once every NFT is out. */
+  let over = null;
+
+  function enter(grabbed = false, to = over) {
     if (leaving) return;
     leaving = true;
     art.stop();
@@ -100,7 +104,7 @@ export function createSplash({ art, onEnter }) {
       delete root.dataset.splash;
       const { hit } = api;
       api.hit = null;
-      onEnter(hit, grabbed);
+      onEnter(hit, grabbed && !over, to);
     };
     if (reduced) return done();
     // only the curtain's own transition, not a child's fade bubbling up
@@ -152,6 +156,25 @@ export function createSplash({ art, onEnter }) {
       if (leaving || api.hit) return;
       api.hit = hit;
       art.show(hit);
+    },
+    /** The drop is over: `text` for its line, and in ENTER's place a button for each of `ways`, `[label, to]`, the first one the way out. */
+    end(text, ways) {
+      if (leaving || over) return;
+      over = ways[0][1];
+      el.classList.add('is-over');
+      line.textContent = text;
+      const buttons = document.createElement('div');
+      buttons.className = 'splash-ways';
+      buttons.append(...ways.map(([label, to], i) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = `btn btn-big${i ? '' : ' btn-acid'} splash-go`;
+        b.textContent = label;
+        b.addEventListener('click', () => enter(false, to));
+        return b;
+      }));
+      go.replaceWith(buttons);
+      buttons.firstChild.focus({ preventScroll: true });
     },
   };
   return api;

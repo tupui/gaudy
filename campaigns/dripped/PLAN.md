@@ -18,7 +18,7 @@ Built and run on testnet (2026-12-18):
 - **The splash**: GAUDY the painter, his coat faded out, and under him one member of each crew, Sepp the ibex and Nix the anglerfish, taking his acid in turn, with the campaign's lore and the live find. Seen in a browser at a desktop's size and two phones'. Once it shows its find the grinders rest until ENTER (`web/e2e/network.spec.ts`).
 - **A word sells once**: after a sale, another visitor's open card of the word says TAKEN and asks their wallet for nothing, and a hunt for it, on either kind, stops before it grinds (`campaign.spec.ts`).
 
-Not built: a closing screen (sold out says the end message on the card); YOURS and BOUGHT reading the token from the chain (YOURS links its picture on the gateway). Mainnet opened on 2026-12-19 with the contract `campaign.toml` names. Its first three tokens: a `G` and a `C` the owner bought from a real wallet to test it, and the campaign's first customer's, `XCAT`, on 2026-12-22, all delivered with their NFTs and names. On 2026-12-24 an upgrade in place (`RUNBOOK.md`) brought it the odds, the names and the rules described here. The legal parts are research, not legal advice.
+Mainnet opened on 2026-12-19 with the contract `campaign.toml` names. Its first three tokens: a `G` and a `C` the owner bought from a real wallet to test it, and the campaign's first customer's, `XCAT`, on 2026-12-22, all delivered with their NFTs and names. On 2026-12-24 an upgrade in place (`RUNBOOK.md`) brought it the odds, the names and the rules described here. The legal parts are research, not legal advice.
 
 ## What is here
 
@@ -79,7 +79,11 @@ The splash shows:
 
 `web/dev.ts` and `web/build.ts` mark the page with the campaign (`<html data-campaign>`), so the splash chooses before the module loads. The members, the line and the lore appear once the module has loaded. A phone shows the lore's first paragraph, and a short one drops the find. Once the splash has its find, the grinders rest, and ENTER sets them going on the same engines, so the find can still be grabbed.
 
-**The card** shows the address and its NFT as one: the portrait as tall as the address, its level on its corner, and under the address the crew, the word, the luck and "NFT INCLUDED, n OF 1,000 LEFT". On a phone, the portrait sits beside the address and the facts under both. If the check at the consent changes the answer, the card shows the new state. The page never charges a price, or mints an NFT, it has not shown.
+**The gallery and YOURS** read the tokens from the NFT contract's own entries (`web/src/net/tokens.js`, the module's `tokenKey` and `readToken`): 200 a request, so five requests for all 1,000, kept in the browser, and only the new ones after that, at most once a minute. Each picture is drawn in the page from the token's seed and today's art, not fetched from IPFS. A read that fails says so and never shows a zero.
+
+**The end.** The splash reads one entry, the last token's. Once it exists, the splash says `campaign.toml`'s `end`, with GALLERY and YOURS in ENTER's place, and nothing grinds. Without an answer, the splash is the usual one.
+
+**The card** shows the address and its NFT as one: the picture, labelled NFT INCLUDED, beside the address, and one line with its level, its crew, how many are left and its name. Once sold, the label is its number, and its traits show. On a phone, the picture is on top. If the check at the consent changes the answer, the card shows the new state. The page never charges a price, or mints an NFT, it has not shown.
 
 **The hunt** shows each find's NFT beside it, drawn in the page from the session's seed and that address: no call per find.
 

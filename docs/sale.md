@@ -141,7 +141,8 @@ payment is sent. Once the payment lands, the record also keeps the network's
 result, so the salt opens again from the record alone. The record is deleted
 when the buyer closes the card that shows the salt, once it was up for a
 second, or on a definitive answer that the payment never lands. Nothing else
-removes it.
+removes it. A card opened from YOURS shows no salt it was not given, and
+deletes none.
 
 A tab closed during a contract sale is settled on the next visit: the page
 asks the network once about every pending escrow, and shows each salt that is
@@ -152,9 +153,10 @@ browser does.
 
 ## Receipts
 
-RECEIPT prints the sale: the seller, the item, the price with its VAT, and
-the consent to immediate delivery. It is on the YOURS card, and on every row
-of BOUGHT, which lists the wallet's sales of the last year, read from Horizon.
+Receipt prints the sale: the seller, the item, the price with its VAT, and
+the consent to immediate delivery. It is on the card of an address the wallet
+bought, right after the sale and later from YOURS, which lists the wallet's
+sales of the last year, read from Horizon.
 The page saves no file of its own. A phone may ignore a print that waited for
 the network, and an installed app any print, so a phone shows the receipt
 instead. One button there shares its text, or prints it in a browser that

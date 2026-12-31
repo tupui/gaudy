@@ -1,7 +1,8 @@
 /**
  * The drop. The visitor's machine grinds in Web Workers (src/grind): the feed
  * rains addresses, a hunt keeps finding one word, and either goes huge to be
- * bought, and comes back yours. The module (pkg/gaudy.js) prices, builds and
+ * bought, and comes back yours. YOURS lists what a wallet bought, GALLERY the
+ * campaign's NFTs, and the same card opens each. The module (pkg/gaudy.js) prices, builds and
  * checks every sale; src/net reads the chain and src/sale runs the two sales.
  * Every visual decision lives in theme.css; this file sets classes and text.
  * The wallet kit (dist/wallet.js) loads on the first CONNECT.
@@ -23,6 +24,7 @@ import { createLiveRate } from './src/net/rate.js';
 import { createTaken } from './src/net/registry.js';
 import { createRpc } from './src/net/rpc.js';
 import { createStellar } from './src/net/stellar.js';
+import { createTokens } from './src/net/tokens.js';
 import { offerAccount, payAccount } from './src/sale/account.js';
 import { offerContract, payContract, settlePending } from './src/sale/contract.js';
 import { createDeliveries, createEscrows } from './src/sale/escrows.js';
@@ -45,21 +47,25 @@ const el = {
   frozen: $('frozen'), missed: $('missed'), missedN: $('missed-n'),
   feedDown: $('feed-down'), feed: $('feed'),
   empty: $('feed-empty'), emptyBig: $('empty-big'),
-  stage: $('stage'), back: $('stage-back'), stageWallet: $('stage-wallet'),
-  hero: $('hero'), stamp: $('stamp'),
-  member: $('member'), nft: $('nft'), nftArt: $('nft-art'), nftLevel: $('nft-level'),
-  nftFacts: $('nft-facts'), nftWhat: $('nft-what'), nftTraits: $('nft-traits'), nftState: $('nft-state'),
+  nav: [...document.querySelectorAll('.nav [data-to]')], navHelp: $('nav-help'),
+  views: { feed: $('view-feed'), gallery: $('view-gallery'), yours: $('view-yours') },
+  galleryCount: $('gallery-count'), galleryMsg: $('gallery-msg'), galleryCrews: $('gallery-crews'), galleryLevels: $('gallery-levels'), galleryList: $('gallery-list'),
+  yoursMsg: $('yours-msg'), yoursConnect: $('yours-connect'), yoursList: $('yours-list'), disconnect: $('disconnect'),
+  stage: $('stage'), back: $('stage-back'), stageWallet: $('stage-wallet'), stageHelp: $('stage-help'),
+  hero: $('hero'), heroPre: $('hero-pre'), heroWord: $('hero-word'), heroPost: $('hero-post'), stamp: $('stamp'), what: $('what'),
+  member: $('member'), nft: $('nft'), nftArt: $('nft-art'), nftTag: $('nft-tag'),
+  about: $('about'), nftFacts: $('nft-facts'), nftWhat: $('nft-what'), nftTraits: $('nft-traits'), nftState: $('nft-state'),
   deal: $('deal'), price: $('price'), funding: $('funding'), act: $('act'), status: $('status'),
   consent: $('consent'), consentBox: $('consent-box'),
   lost: $('lost'), lostWhy: $('lost-why'), lostDetail: $('lost-detail'), lostRetry: $('lost-retry'), lostBack: $('lost-back'),
-  yours: $('yours'), yoursAct: $('yours-act'), print: $('print'),
-  shelf: $('shelf'), shelfList: $('shelf-list'), shelfBack: $('shelf-back'), shelfMsg: $('shelf-msg'),
-  shelfWallet: $('shelf-wallet'), disconnect: $('disconnect'),
+  own: $('own'), ownNote: $('own-note'), copy: $('copy'), send: $('send'), deploy: $('deploy'),
+  watch: $('watch'), share: $('share'), print: $('print'), tx: $('tx'), yours: $('yours'),
+  help: $('help'), helpBack: $('help-back'), helpPlain: $('help-c-plain'), helpCampaign: $('help-c-campaign'),
   receipt: $('receipt'), receiptBack: $('receipt-back'), receiptOut: $('receipt-out'),
   paper: $('paper'), rcSeller: $('rc-seller'), rcLines: $('rc-lines'),
 };
 
-const drips = createDrips(el.hero, $('drips'));
+const drips = createDrips(el.heroWord, $('drips'));
 
 const MAX_ROWS = 48;
 /** Finds after which a hunt ends: it has shown enough to pick from. */
@@ -75,10 +81,17 @@ const narrow = matchMedia('(max-width: 720px)');
 const app = {
   site: null, rpc: null, chain: null, horizon: null, escrows: null, deliveries: null, rate: null, grinder: null,
   // While a campaign runs: its settings, its server, and whether a word is taken.
-  campaign: null, server: null, taken: null,
+  campaign: null, server: null, taken: null, tokens: null,
+  /** Its last NFT is out: nothing to hunt or buy. */
+  over: false,
 };
 
 const state = {
+  /** What shows under the card: the feed, the gallery or YOURS. */
+  view: 'feed',
+  /** The gallery's filters. */
+  crew: null,
+  level: null,
   mode: 'G',
   /** The second character of a from-the-top placement: any of A–D, the buyer's pick. */
   second: 'A',
@@ -117,11 +130,11 @@ const state = {
   finds: [],
   shown: 0,
   stage: null,
-  /** This session's sales: they show in BOUGHT before Horizon has them. */
+  /** This session's sales: they show in YOURS before Horizon has them. */
   sales: [],
   /** Salts of sales closed tabs left, waiting for their card. */
   recovered: [],
-  /** The receipt asked for last, and the button that asked; none once its card or BOUGHT closes. */
+  /** The receipt asked for last, and the button that asked; none once its card closes. */
   receipt: null,
 };
 
@@ -189,10 +202,10 @@ function needRate() {
 
 const FUNDING_TITLE = 'Into your new account, on top of the price';
 
-/** The XLM a G buyer puts into the new account: "+2.5 XLM FUNDING". */
+/** The XLM a G buyer puts into the new account: "+2.5 XLM, STAYS YOURS". */
 function paintFunding(target, stroops) {
   target.hidden = !stroops;
-  target.textContent = stroops ? `+${xlm(stroops)} XLM FUNDING` : '';
+  target.textContent = stroops ? `+${xlm(stroops)} XLM, STAYS YOURS` : '';
   target.title = stroops ? FUNDING_TITLE : '';
 }
 
@@ -386,12 +399,12 @@ function closeWindow() {
 /** Since when the grinders rest, or null while they grind. */
 let restedAt = null;
 /**
- * The grinders rest while the splash shows its find, and while the page is
- * hidden: nobody looks, and they take the whole machine. Their finds stay for
+ * The grinders rest while the splash shows its find, while the page is
+ * hidden, and in the gallery and YOURS unless a hunt runs: nobody looks, and they take the whole machine. Their finds stay for
  * sale, and a hunt goes on from where it was.
  */
 function rest() {
-  const on = state.resting || document.hidden;
+  const on = state.resting || document.hidden || (state.view !== 'feed' && !state.hunt);
   if (!app.grinder || on === (restedAt !== null)) return;
   app.grinder.rest(on);
   const now = performance.now();
@@ -433,7 +446,7 @@ function clearFeed() {
 
 /** (Re)starts the grinders for the mode: G, or C for the deployer. `boot` opens it first. */
 function openFeed() {
-  if (!app.grinder) return;
+  if (!app.grinder || app.over) return;
   clearFeed();
   setDown(null);
   if (state.mode === 'C' && !state.deployer) {
@@ -516,16 +529,17 @@ function paintMissed() {
 
 // Space pauses the feed, unless a control has the focus: then Space is its own.
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && !(el.stage.hidden && el.shelf.hidden)) {
+  if (e.key === 'Escape' && !splash.up && (covered() || state.view !== 'feed')) {
     e.preventDefault();
     // A held key would close the next salt's card too, and its record with it.
     if (e.repeat) return;
     if (!el.receipt.hidden) closeReceipt();
-    else if (el.stage.hidden) closeShelf();
-    else closeStage();
+    else if (!el.help.hidden) closeHelp();
+    else if (!el.stage.hidden) closeStage();
+    else openView(app.over ? 'gallery' : 'feed');
     return;
   }
-  if (e.key !== ' ' || !el.stage.hidden || !el.shelf.hidden) return;
+  if (e.key !== ' ' || covered() || state.view !== 'feed') return;
   if (e.target.closest?.('a, button, input, textarea, select, [contenteditable="true"]')) return;
   e.preventDefault();
   if (!e.repeat) setPaused(!state.paused);
@@ -892,11 +906,13 @@ async function connectWallet() {
   }
   el.connect.disabled = false;
   paintWallet();
+  if (state.view === 'yours') openYours();
 }
 
 async function disconnectWallet() {
   state.wallet = null;
   paintWallet();
+  if (state.view === 'yours') openYours();
   try {
     await (await kit()).disconnect();
   } catch {
@@ -906,12 +922,11 @@ async function disconnectWallet() {
 
 function paintWallet() {
   el.connect.textContent = state.wallet ? short(state.wallet) : 'CONNECT';
-  el.connect.setAttribute('aria-label', state.wallet ? `${short(state.wallet)}: bought with this wallet` : 'Connect a wallet');
-  el.connect.title = state.wallet ? 'Bought' : '';
+  el.connect.setAttribute('aria-label', state.wallet ? `${short(state.wallet)}: what this wallet bought` : 'Connect a wallet');
+  el.connect.title = state.wallet ? 'Yours' : '';
   el.connect.classList.toggle('is-on', !!state.wallet);
   el.useWallet.hidden = !state.wallet || state.mode !== 'C';
   el.stageWallet.textContent = state.wallet ? `WALLET ${short(state.wallet)}` : '';
-  el.shelfWallet.textContent = el.stageWallet.textContent;
   if (state.stage) paintAct();
 }
 
@@ -940,13 +955,73 @@ function paintPrice(hit) {
   paintFunding(el.funding, hit.kind === 'G' ? state.funding : null);
 }
 
-function openStage(hit, from) {
-  state.stage = { hit, phase: 'ready', from };
-  el.hero.replaceChildren();
+/**
+ * The part of an address the card sets large: the span that prices it, or for
+ * one read from the chain the first place its word stands. None for an address
+ * without a word.
+ */
+function mainSpan({ address, words, word }) {
+  if (words?.length) {
+    const rank = (w) => [w.word === word ? 1 : 0, TIERS[w.tier] ?? 0, w.len];
+    const over = (a, b) => { const k = a.findIndex((v, i) => v !== b[i]); return k >= 0 && a[k] > b[k]; };
+    return words.reduce((best, w) => (over(rank(w), rank(best)) ? w : best));
+  }
+  const start = word ? address.indexOf(word) : -1;
+  return start < 0 ? null : { start, len: word.length };
+}
+
+/**
+ * The address on the card: its word as wide as the card, with the letters
+ * before it when they are only its first one or two, and the rest small, above
+ * and under it.
+ */
+function paintHero(hit) {
+  const { address } = hit;
+  const span = mainSpan(hit) ?? { start: 0, len: 0 };
+  const lit = litMask(hit.words ?? []);
+  const from = span.start <= 2 ? 0 : span.start;
+  const to = span.start + span.len;
+  const big = [...address.slice(from, to)].map((c, i) => node('span', from + i >= span.start ? 'w' : null, c));
+  const small = (target, a, b) => {
+    target.replaceChildren(...[...address.slice(a, b)].map((c, i) => (lit[a + i] ? node('b', null, c) : document.createTextNode(c))));
+    target.style.setProperty('--n', b - a);
+  };
+  small(el.heroPre, 0, from);
+  small(el.heroPost, to, LEN);
+  el.heroWord.replaceChildren(...big);
+  el.heroWord.style.setProperty('--n', Math.max(big.length, 5));
   el.hero.className = 'hero';
-  el.hero.setAttribute('aria-label', hit.address);
-  const lit = litMask(hit.words);
-  for (let i = 0; i < LEN; i++) el.hero.append(node('span', lit[i] ? 'w' : null, hit.address[i]));
+  el.hero.setAttribute('aria-label', address);
+}
+
+/** The card, on `hit`, with nothing of the last one left on it. */
+function openCard(hit, from, phase) {
+  state.stage = { hit, phase, from };
+  el.stage.dataset.kind = hit.kind;
+  paintHero(hit);
+  el.what.textContent = hit.kind === 'G' ? 'A Stellar account your wallet controls.' : 'A Stellar contract your wallet controls.';
+  el.back.textContent = state.view.toUpperCase();
+  el.lost.hidden = true;
+  el.own.hidden = true;
+  el.deal.hidden = true;
+  el.yours.replaceChildren();
+  el.stamp.hidden = true;
+  el.stage.hidden = false;
+  el.stage.scrollTop = 0;
+  cover();
+  say('');
+  paintWallet();
+  requestAnimationFrame(() => { if (state.stage?.hit === hit) drips.draw(hit.address); });
+}
+
+function openStage(hit, from) {
+  // Which of its words prices it: a campaign's NFT wears that one.
+  try {
+    hit.word ??= gaudy.claim(hit.address, hit.typed).word;
+  } catch {
+    // The priciest of its spans, then.
+  }
+  openCard(hit, from, 'ready');
   paintPrice(hit);
   needRate();
   // The funding a G buyer adds comes from the ledger's base reserve: read on
@@ -961,34 +1036,27 @@ function openStage(hit, from) {
   el.consentBox.checked = false;
   el.consent.classList.remove('is-flash');
   el.deal.hidden = false;
-  el.lost.hidden = true;
-  el.yours.hidden = true;
-  el.yours.replaceChildren();
-  el.yoursAct.hidden = true;
-  el.stamp.hidden = true;
-  el.stage.hidden = false;
-  el.stage.scrollTop = 0;
-  el.body.classList.add('is-staged');
-  setBehind(true);
-  say('');
   paintAct();
-  paintWallet();
   // Focused now: a frame later it would take the focus back from a buyer who
   // has already pressed something.
   el.act.focus({ preventScroll: true });
-  requestAnimationFrame(() => { if (state.stage?.hit === hit) drips.draw(hit.address); });
 }
 
-/** The page under the stage takes no focus and no clicks while the stage is up. */
-function setBehind(inert) {
-  for (const n of document.querySelectorAll('.chrome, .feed-wrap, .legal')) n.inert = inert;
+/** Whether a card or Help lies over the page. */
+const covered = () => !el.stage.hidden || !el.help.hidden;
+
+/** The page under a card or Help takes no focus and no clicks, nor the card under Help. */
+function cover() {
+  el.body.classList.toggle('is-staged', covered());
+  for (const n of document.querySelectorAll('.chrome, .view, .legal')) n.inert = covered();
+  el.stage.inert = !el.help.hidden;
 }
 
 /** A salt's card closed sooner was not read, whatever closed it: the salt shows again on the next visit. */
 const READ_MS = 1000;
 
 /** Phases the stage can close in: none from the wallet's signature to the chain's answer, which always shows. */
-const CLOSABLE = new Set(['ready', 'connecting', 'check', 'lost', 'won']);
+const CLOSABLE = new Set(['ready', 'connecting', 'check', 'lost', 'won', 'shown']);
 
 function closeStage() {
   const s = state.stage;
@@ -996,17 +1064,18 @@ function closeStage() {
   state.stage = null;
   el.stage.hidden = true;
   drips.clear();
-  el.body.classList.remove('is-staged');
-  setBehind(false);
   dropReceipt();
-  if (s.phase === 'won' && s.sale.kind === 'C' && performance.now() - s.wonAt >= READ_MS) forgetSalt(s.sale).catch(() => {});
+  cover();
+  // Only a card that showed the salt lets it go.
+  if (s.salted && performance.now() - s.wonAt >= READ_MS) forgetSalt(s.sale).catch(() => {});
   // Consented to, but never sent: the server has nothing to deliver.
   if (s.hit.claimed && !s.hit.sent) app.deliveries.delete(s.hit.address).catch(() => {});
   const kept = keepFind(s);
   drop(s.hit);
+  if (state.view === 'yours' && s.phase === 'won') openYours();
   if (kept) el.foundGrab.focus();
   else if (s.from?.isConnected && !s.from.disabled) s.from.focus({ preventScroll: true });
-  else el.feed.querySelector('.hit:not(:disabled)')?.focus({ preventScroll: true });
+  else el.views[state.view].querySelector('.hit:not(:disabled), .tile:not(:disabled)')?.focus({ preventScroll: true });
   if (!showRecovered()) reloadIfPending();
 }
 
@@ -1016,7 +1085,7 @@ function closeStage() {
  * which would lose its key. True if it stays.
  */
 function keepFind({ hit, phase, retry }) {
-  const again = phase === 'lost' ? retry : phase !== 'won' && el.consentBox.checked;
+  const again = phase === 'lost' ? retry : !['won', 'shown'].includes(phase) && el.consentBox.checked;
   if (!again || !hit.find) return false;
   if (!state.finds.includes(hit)) state.finds.push(hit);
   state.shown = state.finds.indexOf(hit);
@@ -1216,6 +1285,9 @@ function lose(kind, detail) {
 }
 
 function slam(word, cls) {
+  // Won with a picture, it goes on the picture; else over or beside the address.
+  if (cls === 'is-yours' && !el.nft.hidden) el.nftArt.after(el.stamp);
+  else el.about.prepend(el.stamp);
   el.stamp.hidden = true;
   el.stamp.className = `stamp ${cls}`;
   el.stamp.textContent = word;
@@ -1261,9 +1333,7 @@ function paintMember(canvas, hit, { claim, drawn }) {
 function openToken(s) {
   s.token = null;
   const on = !!app.campaign && !!s.hit.find;
-  el.member.classList.toggle('is-nft', on);
-  el.nft.hidden = !on;
-  el.nftFacts.hidden = !on;
+  showNft(on);
   if (!on) return;
   const t = (s.token = {
     /** What the token records of the address, from the module. */
@@ -1283,8 +1353,6 @@ function openToken(s) {
     delivery: null,
     dropped: false,
   });
-  el.nftLevel.textContent = '';
-  el.nftArt.getContext('2d').clearRect(0, 0, el.nftArt.width, el.nftArt.height);
   paintNft(s);
   // Whether its word is taken, from the chain itself, before any wallet: the
   // server checks it again at the claim.
@@ -1302,6 +1370,15 @@ function openToken(s) {
     paintNft(s);
   });
   if (state.wallet) lookAtToken(s);
+}
+
+/** The card with its NFT's picture and facts, or without. */
+function showNft(on) {
+  el.member.classList.toggle('is-nft', on);
+  el.nft.hidden = !on;
+  el.nftFacts.hidden = !on;
+  el.nftFacts.classList.toggle('is-line', state.stage.phase === 'ready');
+  el.nftArt.getContext('2d').clearRect(0, 0, el.nftArt.width, el.nftArt.height);
 }
 
 /** The card's word is another's: it does not sell. A sale already sent goes on. */
@@ -1475,6 +1552,8 @@ async function deliver(s, result) {
     paintNft(s);
     if (t.delivery.state === 'done') {
       app.deliveries.delete(s.hit.address).catch(() => {});
+      app.tokens.forget();
+      if (state.stage === s) paintDeploy(s);
       if (s.hit.kind === 'C') app.escrows.delete(result.hash).catch(() => {});
       return;
     }
@@ -1502,7 +1581,7 @@ function tokenLines(s) {
   if (t.refused === 'over') return [[app.campaign.end.toUpperCase(), true]];
   if (t.refused) return [[`THE SERVER REFUSED: ${t.refused}`, true]];
   if (!a) return [[state.wallet ? 'CHECKING WHAT IS LEFT…' : 'CONNECT TO CHECK WHAT IS LEFT', false], ...nameLine(t)];
-  const lines = [[`NFT INCLUDED · ${a.left} OF ${c.supply} LEFT`, false]];
+  const lines = [[`${a.left} OF ${c.supply} LEFT`, false]];
   if (t.noName) lines.push(['NO NAME: NOT SIGNED', true]);
   else if (a.named) lines.push([`NAME ${a.name}${a.consent ? ' · YOUR WALLET SIGNS IT' : ''}`, false]);
   else lines.push([`NO NAME: ${a.name} CANNOT BE A NAME`, true]);
@@ -1534,19 +1613,25 @@ function luck(drawn) {
 /** A rare piece's odds, among the draws of its level and its word's tier. */
 const oneIn = (odds) => `1 in ${odds}`;
 
-function paintNft(s) {
-  const t = s?.token;
-  if (!t || state.stage !== s) return;
-  const crew = app.campaign.crews.find((k) => k.kind === s.hit.kind);
-  const level = app.campaign.levels[t.claim.level];
-  el.nftLevel.textContent = level;
-  el.nftWhat.textContent = `${crew.name}, wearing ${t.claim.word}`;
-  const drawn = t.drawn ? luck(t.drawn) : [];
+/** The member's level, crew and traits, on the card and for a screen reader. */
+function paintFacts(kind, { level: n, word }, draw) {
+  const crew = app.campaign.crews.find((k) => k.kind === kind);
+  const level = app.campaign.levels[n];
+  el.nftWhat.textContent = `${level} · ${crew.name}`;
+  const drawn = draw ? luck(draw) : [];
   el.nftTraits.replaceChildren(
     ...drawn.flatMap(({ text, odds }, i) => [i ? ', ' : '', odds ? node('b', null, `${text} (${oneIn(odds)})`) : text]),
   );
   const traits = el.nftTraits.textContent;
-  el.nftArt.setAttribute('aria-label', `${crew.name}, ${level}, its patch reads ${t.claim.word}${traits ? `: ${traits}` : ''}`);
+  el.nftArt.setAttribute('aria-label', `${crew.name}, ${level}, its patch reads ${word}${traits ? `: ${traits}` : ''}`);
+}
+
+function paintNft(s) {
+  const t = s?.token;
+  if (!t || state.stage !== s) return;
+  const { delivery } = t;
+  el.nftTag.textContent = delivery?.state === 'done' && delivery.token !== null ? `NFT #${delivery.token}` : 'NFT INCLUDED';
+  paintFacts(s.hit.kind, t.claim, t.drawn);
   if (t.drawn && t.painted !== t.drawn) {
     t.painted = t.drawn;
     paintMember(el.nftArt, s.hit, { claim: t.claim, drawn: t.drawn }).catch(() => {});
@@ -1599,14 +1684,60 @@ function line(term, value, { href, copy, wide } = {}) {
   el.yours.append(d);
 }
 
+/** Copies `text`; its button says so for a moment. */
 async function copyText(text, button) {
+  const label = (button.dataset.label ??= button.textContent);
   try {
     await navigator.clipboard.writeText(text);
     button.textContent = 'COPIED';
   } catch {
-    button.textContent = 'SELECT IT';
+    button.textContent = 'NOT COPIED';
   }
-  setTimeout(() => { button.textContent = 'COPY'; }, 1400);
+  setTimeout(() => { button.textContent = label; }, 1400);
+}
+
+/** The commands that put the buyer's code at their contract, once something can. */
+function deployCommand({ kind, address, wallet, deployer, salt }, token, delivered) {
+  if (kind !== 'C') return null;
+  const at = `--network ${app.site.network}`;
+  if (token || (delivered && ofCampaign({ address, deployer }))) {
+    return [
+      `stellar contract upload ${at} --source <you> --wasm <your.wasm>`,
+      `stellar contract invoke ${at} --source ${wallet} --sign-with-lab --id ${address} -- upgrade --wasm_hash <hash>`,
+    ].join('\n');
+  }
+  // The CLI deploys from an account; a contract deployer uses its own code.
+  if (!salt || ofCampaign({ address, deployer }) || kindOf(deployer ?? '') !== 'G') return null;
+  return `stellar contract deploy ${at} --source ${deployer} --salt ${salt} --wasm <your.wasm>`;
+}
+
+function paintDeploy(s) {
+  s.command = s.sale ? deployCommand(s.sale, s.nft, s.token?.delivery?.state === 'done') : null;
+  el.deploy.hidden = !s.command;
+}
+
+/** What can be done with the address on the card. `sale`: the wallet's own purchase of it; without one, anyone's. */
+function paintOwn(s) {
+  const { hit, sale } = s;
+  const account = hit.kind === 'G';
+  el.own.hidden = false;
+  el.ownNote.hidden = account || !sale;
+  el.send.hidden = !account || !sale;
+  if (sale) el.send.href = `https://stellar-stratum.xyz/?${new URLSearchParams({ address: hit.address, network: app.site.network })}`;
+  el.watch.href = account ? skychart(hit) : explorer(`contract/${hit.address}`);
+  el.print.hidden = !sale;
+  el.tx.hidden = !sale;
+  if (sale) el.tx.href = explorer(`tx/${sale.hash}`);
+  paintDeploy(s);
+}
+
+/** Its public facts only: the address, and where the chain shows it. */
+async function share(button) {
+  const { hit } = state.stage;
+  const url = explorer(`${hit.kind === 'G' ? 'account' : 'contract'}/${hit.address}`);
+  if (!navigator.share) return copyText(`${hit.address}\n${url}`, button);
+  // Closing the share sheet rejects too.
+  return navigator.share({ title: hit.word ?? 'GAUDY', text: hit.address, url }).catch(() => {});
 }
 
 /** The sale landed: the address is yours. */
@@ -1616,23 +1747,8 @@ function win(result) {
   s.wonAt = performance.now();
   const hit = s.hit;
   slam('YOURS', 'is-yours');
+  el.nftFacts.classList.remove('is-line');
   el.deal.hidden = true;
-  el.yours.replaceChildren();
-  line('TX', short(result.hash), { href: explorer(`tx/${result.hash}`), copy: result.hash });
-  if (hit.kind === 'C') {
-    line('CONTRACT', hit.address, { copy: hit.address });
-    line('SALT', result.salt, { copy: result.salt });
-    // The CLI deploys from an account; a contract deployer uses its own code.
-    if (kindOf(result.deployer) === 'G') {
-      const cli = `stellar contract deploy --source ${result.deployer} --network ${app.site.network} --salt ${result.salt} --wasm <your.wasm>`;
-      line('CLI', cli, { copy: cli, wide: true });
-    }
-  } else {
-    line('ACCOUNT', hit.address, { href: explorer(`account/${hit.address}`), copy: hit.address });
-    line('SIGNER', result.wallet);
-    line('WATCH IT', 'skychart.dev', { href: skychart(hit) });
-  }
-  el.yours.hidden = false;
   s.sale = {
     hash: result.hash,
     time: new Date(result.time * 1000).toISOString(),
@@ -1644,61 +1760,238 @@ function win(result) {
     deployer: result.deployer ?? null,
     funding: result.funding ?? null,
   };
-  el.yoursAct.hidden = false;
+  paintOwn(s);
+  if (result.salt) {
+    s.salted = true;
+    line('SALT', result.salt, { copy: result.salt });
+  }
   state.sales.unshift(s.sale);
   app.horizon.forget(result.wallet);
   markSold(hit.address, true);
-  el.yours.querySelector('a, button')?.focus({ preventScroll: true });
+  el.copy.focus({ preventScroll: true });
 }
 
-// ── purchases ──────────────────────────────────────────────────────────────
-
-async function openShelf() {
-  const { wallet } = state;
-  el.shelf.hidden = false;
-  el.body.classList.add('is-staged');
-  setBehind(true);
-  el.shelfList.replaceChildren();
-  el.shelfMsg.textContent = 'Reading the chain…';
-  el.shelfBack.focus({ preventScroll: true });
-  let sales = null;
-  try {
-    sales = await purchases({ horizon: app.horizon, payTo: app.site.payTo, wallet });
-  } catch {
-    // Said below, if BOUGHT still shows this wallet.
+/** An address already sold on the card: `token`, its NFT, if it has one, and `sale`, if it is the wallet's own. */
+function openSold({ token, sale }, from) {
+  const { address } = sale ?? token;
+  const hit = { kind: address[0], address, word: token?.word ?? wordOf(address), words: [] };
+  const span = mainSpan(hit);
+  if (span) hit.words = [{ word: hit.word, ...span }];
+  openCard(hit, from, 'shown');
+  const s = state.stage;
+  s.sale = sale;
+  s.nft = token;
+  showNft(!!token);
+  if (token) {
+    const draw = drawOf(token);
+    el.nftTag.textContent = `NFT #${token.id}`;
+    paintFacts(hit.kind, token, draw);
+    el.nftState.replaceChildren(...(token.named ? [node('span', null, `NAMED ${token.word.toLowerCase()}`)] : []));
+    paintSold(el.nftArt, token, draw);
   }
-  if (el.shelf.hidden || state.wallet !== wallet) return;
-  if (!sales) {
-    el.shelfMsg.textContent = 'The network did not answer.';
+  if (sale) slam('YOURS', 'is-yours');
+  else el.what.textContent = hit.kind === 'G' ? 'A Stellar account.' : 'A Stellar contract.';
+  paintOwn(s);
+  el.copy.focus({ preventScroll: true });
+}
+
+/** The word of an address without an NFT, as the module prices it; none if it finds none. */
+function wordOf(address) {
+  try {
+    return gaudy.claim(address).word;
+  } catch {
+    return null;
+  }
+}
+
+/** A sold NFT's traits, from the seed the chain keeps, and its picture. */
+const drawOf = (token) => gaudy.drawToken(hexBytes(token.seed), token.address[0], token.level, token.tier);
+
+function paintSold(canvas, token, draw = drawOf(token)) {
+  const crew = app.campaign.crews.find((k) => k.kind === token.address[0]);
+  return paintToken(canvas, draw, { word: token.word, tier: token.tier, at: crew.patch }).catch(() => {});
+}
+
+// ── the views: the feed, the gallery, YOURS ───────────────────────────────
+
+/** The last NFT is out: the splash closes the drop, and only the gallery and YOURS stay. A card already open says so itself. */
+function closeDrop() {
+  app.over = true;
+  app.grinder?.stop();
+  el.nav.find((b) => b.dataset.to === 'feed').hidden = true;
+  if (splash.up) splash.end(app.campaign.end, [['GALLERY', 'gallery'], ['YOURS', 'yours']]);
+  else if (!covered() && state.view === 'feed') openView('gallery');
+}
+
+const LOADS = { feed() {}, gallery: openGallery, yours: openYours };
+
+function openView(view) {
+  state.view = view;
+  for (const b of el.nav) {
+    if (b.dataset.to === view) b.setAttribute('aria-current', 'page');
+    else b.removeAttribute('aria-current');
+  }
+  for (const [name, main] of Object.entries(el.views)) main.hidden = name !== view;
+  el.body.dataset.view = view;
+  scrollTo(0, 0);
+  rest();
+  LOADS[view]();
+  if (!showRecovered()) reloadIfPending();
+}
+
+const TILE_PX = 480;
+
+/** Draws a tile's picture as it comes on screen, and lets it go once it is far off: a thousand canvases are a gigabyte. */
+const seen = new IntersectionObserver((entries) => {
+  for (const { target, isIntersecting } of entries) {
+    if (isIntersecting === !!target.width) continue;
+    target.width = target.height = isIntersecting ? TILE_PX : 0;
+    if (isIntersecting) paintSold(target, target.token);
+  }
+}, { rootMargin: '400px' });
+
+/** One tile: its picture, or its kind for an address without an NFT, then its word and a line. */
+function tile({ token, kind, word, about, onOpen }) {
+  const li = node('li');
+  const b = node('button', 'tile');
+  b.type = 'button';
+  let art;
+  if (token) {
+    art = node('canvas', 'tile-art');
+    art.token = token;
+    art.width = art.height = 0;
+    art.setAttribute('aria-hidden', 'true');
+    seen.observe(art);
+  } else art = node('span', 'tile-art tile-kind', kind);
+  b.append(art, node('span', 'tile-word', word), about);
+  b.addEventListener('click', () => onOpen(b));
+  li.append(b);
+  return li;
+}
+
+function fillTiles(list, tiles) {
+  for (const art of list.querySelectorAll('canvas')) seen.unobserve(art);
+  list.replaceChildren(...tiles);
+}
+
+async function openYours() {
+  const { wallet } = state;
+  el.disconnect.hidden = !wallet;
+  el.yoursConnect.hidden = !!wallet;
+  fillTiles(el.yoursList, []);
+  if (!wallet) {
+    el.yoursMsg.textContent = 'Connect the wallet you paid with.';
     return;
   }
-  // A sale of this session Horizon does not list yet still shows, on top.
-  const mine = state.sales.filter((s) => s.wallet === wallet && !sales.some((h) => h.hash === s.hash));
-  sales = [...mine, ...sales];
-  el.shelfMsg.textContent = sales.length ? '' : 'NOTHING YET';
-  // Opened again while it loaded, the rows are the same: they replace each other.
-  el.shelfList.replaceChildren(...sales.map((sale) => {
-    const li = node('li', 'shelf-row');
-    li.append(
-      node('span', 'shelf-kind', sale.kind),
-      node('code', 'shelf-addr', sale.address),
-      node('span', null, sale.time.slice(0, 10)),
-      node('span', 'shelf-price', `${xlm(sale.price)} XLM`),
-    );
-    const b = node('button', 'btn', 'RECEIPT');
-    b.type = 'button';
-    b.addEventListener('click', () => openReceipt(sale, b));
-    li.append(b);
-    return li;
+  el.yoursMsg.textContent = 'Reading the chain…';
+  const [sales, tokens] = await Promise.all([
+    purchases({ horizon: app.horizon, payTo: app.site.payTo, wallet }).catch(() => null),
+    app.tokens ? app.tokens.all().catch(() => null) : [],
+  ]);
+  if (state.view !== 'yours' || state.wallet !== wallet) return;
+  if (!sales) {
+    el.yoursMsg.textContent = 'The network did not answer.';
+    return;
+  }
+  // A sale of this session Horizon does not list yet still shows, on top; the page knows more of its own.
+  const own = state.sales.filter((s) => s.wallet === wallet);
+  const all = [...own, ...sales.filter((h) => !own.some((s) => s.hash === h.hash))];
+  const nfts = new Map((tokens ?? app.tokens.kept()).map((t) => [t.address, t]));
+  el.yoursMsg.textContent = !all.length ? 'Nothing bought with this wallet in the last year.' : tokens ? '' : 'The network did not answer for the NFTs.';
+  fillTiles(el.yoursList, all.map((sale) => {
+    const token = nfts.get(sale.address);
+    return tile({
+      token,
+      kind: sale.kind,
+      word: token?.word ?? wordOf(sale.address) ?? short(sale.address),
+      about: node('span', 'tile-about', sale.time.slice(0, 10)),
+      onOpen: (b) => openSold({ token, sale }, b),
+    });
   }));
 }
 
-function closeShelf() {
-  el.shelf.hidden = true;
-  dropReceipt();
-  el.body.classList.remove('is-staged');
-  setBehind(false);
-  el.connect.focus({ preventScroll: true });
+async function openGallery() {
+  el.galleryMsg.textContent = 'Reading the chain…';
+  const tokens = await app.tokens.all().catch(() => null);
+  if (state.view !== 'gallery') return;
+  el.galleryMsg.textContent = tokens ? '' : 'The network did not answer.';
+  if (tokens) paintGallery(tokens);
+}
+
+/** What a level's word takes, for the empty tile. */
+const NEEDS = ['4 letters or fewer', '5 letters', '6 letters', '7 letters', '8 letters or more'];
+
+function paintGallery(tokens) {
+  const { supply, crews, levels } = app.campaign;
+  const left = supply - tokens.length;
+  const again = () => paintGallery(tokens);
+  el.galleryCount.replaceChildren(`${nf.format(tokens.length)} OUT.`, node('br'), node('b', null, `${nf.format(left)} LEFT.`));
+
+  const toggle = (cls, on, onPick, ...content) => {
+    const b = node('button', cls);
+    b.type = 'button';
+    b.setAttribute('aria-pressed', String(on));
+    b.append(...content);
+    b.addEventListener('click', () => { onPick(); again(); });
+    return b;
+  };
+  el.galleryCrews.replaceChildren(...crews.map((crew) => {
+    const n = tokens.filter((t) => t.address[0] === crew.kind).length;
+    const what = crew.kind === 'G' ? 'account' : 'contract';
+    const on = state.crew === crew.kind;
+    const img = node('img');
+    Object.assign(img, { src: `./campaign/splash/${crew.id}-${levels.length - 1}.webp`, alt: '' });
+    return toggle('crew', on, () => { state.crew = on ? null : crew.kind; }, img,
+      node('span', 'crew-name', crew.name), node('span', 'crew-lore', LORE[crew.kind]), node('span', 'crew-n', `${nf.format(n)} ${crew.kind} ${what}${n === 1 ? '' : 's'}`));
+  }));
+  const inCrew = tokens.filter((t) => !state.crew || t.address[0] === state.crew);
+  el.galleryLevels.replaceChildren(...[null, ...levels.keys()].map((level) => {
+    const n = level === null ? inCrew.length : inCrew.filter((t) => t.level === level).length;
+    return toggle('level', state.level === level, () => { state.level = level; }, level === null ? 'ALL' : levels[level].toUpperCase(), node('small', null, nf.format(n)));
+  }));
+
+  const shown = inCrew.filter((t) => state.level === null || t.level === state.level).reverse();
+  const tiles = shown.map((token) => {
+    const about = node('span', 'tile-about', `#${token.id} · ${levels[token.level]}`);
+    if (token.tier === 'legendary') about.append(' · ', node('b', null, 'legendary'));
+    return tile({ token, word: token.word, about, onOpen: (b) => openSold({ token }, b) });
+  });
+  if (left > 0) {
+    const need = state.level === null ? `${nf.format(supply)} ever, one per word` : NEEDS[state.level];
+    const next = tile({ kind: `#${tokens.length}`, word: 'HUNT A WORD', about: node('span', 'tile-about', need), onOpen: goHunt });
+    next.firstChild.classList.add('is-next');
+    tiles.unshift(next);
+  }
+  fillTiles(el.galleryList, tiles);
+}
+
+const LORE = { G: 'Sepp the ibex lives on ledges where the air runs thin.', C: 'Nix the anglerfish lives in a dark the sun never reaches.' };
+
+function goHunt() {
+  const mode = state.crew;
+  openView('feed');
+  if (mode) setMode(mode);
+  el.word.focus();
+}
+
+// ── help ──────────────────────────────────────────────────────────────────
+
+/** Help over the page, on the part for `kind`; closing it leaves everything under it as it was. */
+function openHelp(from, kind) {
+  el.helpCampaign.hidden = !app.campaign;
+  el.helpPlain.hidden = !!app.campaign;
+  state.helpFrom = from;
+  el.help.hidden = false;
+  cover();
+  el.help.scrollTop = 0;
+  if (kind) $(`help-${kind.toLowerCase()}`).scrollIntoView();
+  el.helpBack.focus({ preventScroll: true });
+}
+
+function closeHelp() {
+  el.help.hidden = true;
+  cover();
+  state.helpFrom?.focus({ preventScroll: true });
   if (!showRecovered()) reloadIfPending();
 }
 
@@ -1768,7 +2061,7 @@ async function openReceipt(sale, button) {
   let r;
   let came;
   button.disabled = true;
-  button.textContent = 'LOADING';
+  button.textContent = 'Loading…';
   try {
     r = await receiptFor({ gaudy, rpc: app.rpc, sale });
   } catch {
@@ -1776,15 +2069,14 @@ async function openReceipt(sale, button) {
   } finally {
     came = await asks;
     button.disabled = false;
-    button.textContent = 'RECEIPT';
+    button.textContent = 'Receipt';
   }
-  // Its card or BOUGHT has closed, or another receipt was asked for.
+  // Its card has closed, or another receipt was asked for.
   if (state.receipt !== asked) return;
   fillReceipt(r, sale, came);
   el.body.classList.add('has-receipt');
   if (!handheld()) return window.print();
   el.stage.inert = true;
-  el.shelf.inert = true;
   el.receipt.hidden = false;
   el.receipt.scrollTop = 0;
   el.receiptBack.focus({ preventScroll: true });
@@ -1805,12 +2097,11 @@ function closeReceipt() {
   button.focus({ preventScroll: true });
 }
 
-/** With its card or BOUGHT, not once printed: a phone may say so before it lays out the page. */
+/** With its card, not once printed: a phone may say so before it lays out the page. */
 function dropReceipt() {
   state.receipt = null;
   el.receipt.hidden = true;
   el.stage.inert = false;
-  el.shelf.inert = false;
   el.body.classList.remove('has-receipt');
 }
 
@@ -1846,9 +2137,16 @@ function wire() {
   el.foundX.addEventListener('click', dismissFound);
   el.deployerInput.addEventListener('input', onDeployer);
   el.useWallet.addEventListener('click', () => { el.deployerInput.value = state.wallet ?? ''; onDeployer(); });
-  el.connect.addEventListener('click', () => (state.wallet ? openShelf() : connectWallet()));
-  el.shelfBack.addEventListener('click', closeShelf);
-  el.disconnect.addEventListener('click', () => { disconnectWallet(); closeShelf(); });
+  el.connect.addEventListener('click', () => (state.wallet ? openView('yours') : connectWallet()));
+  for (const b of el.nav) b.addEventListener('click', () => openView(b.dataset.to));
+  el.navHelp.addEventListener('click', () => openHelp(el.navHelp));
+  el.stageHelp.addEventListener('click', () => openHelp(el.stageHelp, state.stage?.hit.kind));
+  el.helpBack.addEventListener('click', closeHelp);
+  el.yoursConnect.addEventListener('click', connectWallet);
+  el.disconnect.addEventListener('click', disconnectWallet);
+  el.copy.addEventListener('click', () => state.stage && copyText(state.stage.hit.address, el.copy));
+  el.deploy.addEventListener('click', () => state.stage?.command && copyText(state.stage.command, el.deploy));
+  el.share.addEventListener('click', () => state.stage && share(el.share));
   el.consentBox.addEventListener('change', onConsent);
   el.act.addEventListener('click', onAct);
   // A double click's second click may land on the next salt's card.
@@ -1866,6 +2164,8 @@ function wire() {
     el.lost.hidden = true;
     el.deal.hidden = false;
     s.phase = 'ready';
+    // The buyer asks again: a read that failed a moment ago is not held against them.
+    app.chain.retry();
     onConsent();
   });
 }
@@ -1941,16 +2241,18 @@ async function forgetSalt(sale) {
 
 /** Opens the next recovered salt, if any, once nothing covers its card: closing it deletes its record. */
 function showRecovered() {
-  if (splash.up || state.stage || !el.shelf.hidden || !state.recovered.length) return false;
+  if (splash.up || covered() || !state.recovered.length) return false;
   const sale = state.recovered.shift();
-  openStage({ id: sale.hash, kind: 'C', address: sale.address, words: [], price: sale.price }, null);
+  const word = wordOf(sale.address);
+  openCard({ kind: 'C', address: sale.address, words: [], word, price: sale.price }, null, 'ready');
+  showNft(false);
   win(sale);
   return true;
 }
 
 /** Whether a reload now would lose something. */
 function busy() {
-  return !!state.stage || !!state.hunt || !!state.finds.length || state.paused || !el.shelf.hidden || el.connect.disabled;
+  return !!state.stage || !!state.hunt || !!state.finds.length || state.paused || (state.view !== 'feed' && !app.over) || !el.help.hidden || el.connect.disabled;
 }
 
 async function boot() {
@@ -1972,10 +2274,14 @@ async function boot() {
     if (app.campaign) {
       app.server = createCampaign({ gaudy, server: app.campaign.server });
       app.taken = createTaken({ gaudy, rpc: app.rpc, cache });
+      app.tokens = createTokens({ gaudy, rpc: app.rpc, cache });
       state.deployer = app.campaign.nft;
+      el.nav.find((b) => b.dataset.to === 'gallery').hidden = false;
     }
     // Before the grinders: a browser that cannot grind still gives its salts back.
     recover().catch(() => {});
+    // One small read; without an answer the drop is as open as it was.
+    app.tokens?.over().then((over) => over && closeDrop()).catch(() => {});
     app.grinder = await createGrinder({
       wasmUrl,
       glueUrl: new URL('./pkg/gaudy.js', import.meta.url).href,
@@ -2017,9 +2323,13 @@ const splash = createSplash({
   art: document.documentElement.dataset.campaign
     ? ibexArt({ painter: painterArt({ src: './assets/painter.webp' }), ready })
     : painterArt({ src: './assets/painter.webp' }),
-  onEnter(hit, grabbed) {
+  onEnter(hit, grabbed, to) {
     state.resting = false;
     rest();
+    if (to) {
+      drop(hit);
+      return openView(to);
+    }
     if (grabbed) return openStage(hit, null);
     drop(hit);
     showRecovered();

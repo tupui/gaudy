@@ -18,7 +18,9 @@
 //!   which runs this same module;
 //! - [`token_call`], [`registry_call`], [`consent_preimage`]: whether a word
 //!   has its token, who holds its name, and what a wallet signs to give the
-//!   address its own.
+//!   address its own;
+//! - [`token_key`], [`read_token`]: the campaign's tokens as the chain keeps
+//!   them, for the gallery.
 //!
 //! The `render` feature, the server's build, adds the networks the campaign
 //! runs on and a token's files. The `bench` feature adds the exports of `bench`, for the speed bench and
@@ -829,10 +831,48 @@ pub fn registry_call(kind_letter: &str, name: &str) -> Result<Vec<u8>, JsValue> 
 /// carries `word`: void, none does.
 #[wasm_bindgen(js_name = tokenCall)]
 pub fn token_call(word: &str) -> Result<Vec<u8>, JsValue> {
+    Ok(xdr::text_call(
+        &site::NETWORK.pay_to,
+        &nft_contract()?,
+        "token_of_word",
+        word,
+    ))
+}
+
+/// The campaign's NFT contract.
+fn nft_contract() -> Result<[u8; 32], JsValue> {
     let campaign = nft::CAMPAIGN.ok_or_else(|| fail("config", "no campaign runs"))?;
-    let (_, nft) =
-        layout::decode(campaign.nft).ok_or_else(|| fail("config", "the NFT contract is not a contract id"))?;
-    Ok(xdr::text_call(&site::NETWORK.pay_to, &nft, "token_of_word", word))
+    match layout::decode(campaign.nft) {
+        Some((Kind::Contract, id)) => Ok(id),
+        _ => Err(fail("config", "the NFT contract is not a contract id")),
+    }
+}
+
+/// The ledger key of the campaign's token `id`, for `getLedgerEntries`:
+/// present once it is minted. Ids run from 0 in the order of the sales.
+#[wasm_bindgen(js_name = tokenKey)]
+pub fn token_key(id: u32) -> Result<Vec<u8>, JsValue> {
+    Ok(xdr::token_key(&nft_contract()?, id))
+}
+
+/// The token in the ledger entry of a [`token_key`]: `{id, address, word,
+/// level, tier, seed, named}`, the seed as hex.
+#[wasm_bindgen(js_name = readToken)]
+pub fn read_token(entry: &[u8]) -> Result<Object, JsValue> {
+    let t = xdr::token(entry).map_err(xdr_error)?;
+    let tier_name = [Tier::Plain, Tier::Cool, Tier::Legendary]
+        .get(t.tier as usize)
+        .ok_or_else(|| input(format!("no tier {}", t.tier)))?;
+    let (kind, key) = t.owner;
+    Ok(object(&[
+        ("id", t.id.into()),
+        ("address", layout::encode_string(kind, &key).into()),
+        ("word", t.word.as_str().into()),
+        ("level", t.level.into()),
+        ("tier", tier(*tier_name).into()),
+        ("seed", hex(&t.seed).into()),
+        ("named", t.named.into()),
+    ]))
 }
 
 /// What the wallet signs to consent to the name `name` of the `G` address

@@ -102,9 +102,10 @@ shasum -a 256 onchain.wasm contracts/target/wasm32v1-none/release/gaudy_nft.wasm
 
 ### What is unfinished, and what to trust
 
-- **Not built:** the closing screen once the 1,000 are gone (a card then says
-  the campaign is over), and the page's lists of bought addresses reading the
-  token from the chain.
+- **The gallery** shows every NFT that is out, read from the contract on
+  chain and drawn in the page. YOURS shows a wallet's own.
+- **The end:** once the 1,000 are gone, the page opens on a closing screen, and
+  only the gallery and YOURS stay.
 - **A word sells once** during the campaign, with its NFT and its name. When
   either is taken, the page does not hunt the word and its card does not sell.
 - **Names can be squatted.** They go to the registry's open `unverified` part,

@@ -92,6 +92,11 @@ export function createStellar({ gaudy, rpc, horizon, cache = createCache(), now 
       );
     },
 
+    /** The buyer asks again: a read that failed is made anew, not held back for its minute. */
+    retry() {
+      cache.forget('baseReserve');
+    },
+
     /** The account's sequence number as a BigInt, or `null` if it doesn't exist. */
     async account(address) {
       const [entry] = await entries([gaudy.accountKey(address)]);

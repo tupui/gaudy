@@ -5,10 +5,10 @@
 
 import { expect, test, type Page, type Route } from '@playwright/test';
 
-import { campaign as campaignOf } from '../pkg/gaudy.js';
+import { campaign as campaignOf, tokenKey } from '../pkg/gaudy.js';
 import { AT, TESTNET, Wallet, consent, consentAndBuy, enter, horizon, huntAndGrab, line, short, stubKit } from './helpers';
 
-const campaign = campaignOf() as { supply: number; server: string } | null;
+const campaign = campaignOf() as { supply: number; server: string; end: string } | null;
 test.skip(!campaign, 'no campaign runs in this build');
 test.describe.configure({ mode: 'serial', timeout: 240_000 });
 
@@ -132,6 +132,18 @@ test('a campaign G sale delivers the NFT its card showed, with the name it said,
   await page.locator('#print').click();
   await expect(line(page, '#rc-lines', 'NFT')).toContainText(/#\d+/, { timeout: 30_000 });
   await expect(line(page, '#rc-lines', 'Name')).toContainText(name!);
+  // YOURS and the gallery read it from the chain, and draw the same one.
+  await page.locator('#stage-back').click();
+  for (const view of ['yours', 'gallery']) {
+    await page.locator(`.nav [data-to="${view}"]`).click();
+    await page.locator(`#${view}-list .tile`, { hasText: word }).click({ timeout: 20_000 });
+    await expect(page.locator('#nft-tag')).toHaveText(/^NFT #\d+$/);
+    await expect(page.locator('#nft-traits')).toHaveText(traits!);
+    await expect(page.locator('#nft-state')).toHaveText(`NAMED ${name}`);
+    // The receipt is its buyer's alone.
+    await expect(page.locator('#print')).toBeVisible({ visible: view === 'yours' });
+    await page.locator('#stage-back').click();
+  }
   // Theirs no longer sells: the wallet is not asked for anything.
   const { signs, authSigns } = buyer;
   await consent(other);
@@ -197,6 +209,12 @@ test('a campaign C sale needs no deployer and delivers its NFT, named', async ({
   await expect(page.locator('#nft-state')).toContainText(`NAMED ${name}`);
   // No consent is asked of a C buyer: its placeholder gives it.
   expect(buyer.refusal).toBe('');
+  // The card gives the commands that put the buyer's code there.
+  const address = (await page.locator('#hero').getAttribute('aria-label'))!;
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.locator('#deploy').click();
+  await expect(page.locator('#deploy')).toHaveText('COPIED');
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toContain(`--source ${buyer.address} --sign-with-lab --id ${address} -- upgrade --wasm_hash`);
 });
 
 test('a wallet that will not sign the name buys the address and its NFT without it', async ({ page }) => {
@@ -362,7 +380,8 @@ test('testnet sales stay on testnet: the page on mainnet neither sees nor settle
   // The page on mainnet, in the same browser: nothing of testnet's is read, looked up or shown.
   const main = await context.newPage();
   const calls: string[] = [];
-  main.on('request', (r) => calls.push(r.url()));
+  const reads: string[] = [];
+  main.on('request', (r) => (r.postData()?.includes('jsonrpc') ? reads.push(r.postData()!) : calls.push(r.url())));
   await main.goto('/');
   await expect(main.locator('html')).toHaveAttribute('data-network', 'mainnet');
   await expect(main.locator('.net')).toBeHidden();
@@ -372,6 +391,9 @@ test('testnet sales stay on testnet: the page on mainnet neither sees nor settle
   await main.waitForTimeout(5_000);
   const origin = new URL(main.url()).origin;
   const server = new URL(campaign!.server).origin;
+  // One read of the chain, whether the last NFT is out: a key nobody can tell a visitor by.
+  expect(reads).toHaveLength(1);
+  expect(JSON.parse(reads[0]!)).toMatchObject({ method: 'getLedgerEntries', params: { keys: [expect.any(String)] } });
   const outside = calls.filter((url) => /^https?:/.test(url) && new URL(url).origin !== origin);
   expect(outside.filter((url) => new URL(url).origin !== server || new URL(url).searchParams.get('network') !== 'mainnet')).toEqual([]);
   expect(outside.filter((url) => url.includes(address))).toEqual([]);
@@ -384,4 +406,20 @@ test('testnet sales stay on testnet: the page on mainnet neither sees nor settle
   await expect
     .poll(async () => (await (await fetch(`${server}/sale/${address}?network=testnet`)).json()).state ?? null, { timeout: 180_000, intervals: [3_000] })
     .toBe('done');
+});
+
+test('once the last NFT is out, the page opens on the end of the drop, and nothing can be hunted', async ({ page }) => {
+  // The chain answers for the last token with the first one, which is out.
+  const keyOf = (id: number) => Buffer.from(tokenKey(id)).toString('base64');
+  await page.route(/rpc|soroban/, (route) => {
+    const body = route.request().postData();
+    return route.continue(body?.includes(keyOf(campaign!.supply - 1)) ? { postData: body.replace(keyOf(campaign!.supply - 1), keyOf(0)) } : {});
+  });
+  await page.goto(TESTNET);
+  await expect(page.locator('.splash-line')).toHaveText(campaign!.end, { timeout: 15_000 });
+  await expect(page.getByRole('button', { name: 'ENTER' })).toHaveCount(0);
+  await page.locator('.splash').getByRole('button', { name: 'GALLERY' }).click();
+  await expect(page.locator('#gallery-list .tile').first()).toBeVisible({ timeout: 20_000 });
+  await expect(page.locator('#word')).toBeHidden();
+  await expect(page.locator('.nav [data-to="feed"]')).toBeHidden();
 });

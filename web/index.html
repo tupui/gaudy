@@ -30,7 +30,7 @@
 <link rel="stylesheet" href="./theme.css">
 <script type="module" src="./app.js"></script>
 </head>
-<body>
+<body data-view="feed">
 <p class="net">TESTNET <span>Play money. Nothing here exists on mainnet: never send XLM there to an address bought here.</span></p>
 
 <svg width="0" height="0" class="sr" aria-hidden="true">
@@ -42,6 +42,12 @@
 <header class="chrome">
   <div class="bar">
     <a class="mark" href="./"><img src="./assets/gaudy.svg" alt="GAUDY" width="116" height="40"></a>
+    <nav class="nav" aria-label="Views">
+      <button type="button" data-to="feed" aria-current="page">FEED</button>
+      <button type="button" data-to="gallery" hidden>GALLERY</button>
+      <button type="button" data-to="yours">YOURS</button>
+      <button id="nav-help" class="nav-help" type="button" aria-label="Help">?</button>
+    </nav>
     <p class="rate"><b id="kps">–</b>/s</p>
     <div class="acts">
       <button id="pause" class="btn btn-pause" type="button" aria-pressed="false" aria-label="Pause feed" aria-keyshortcuts="Space">
@@ -101,7 +107,7 @@
   </div>
 </header>
 
-<main class="feed-wrap">
+<main id="view-feed" class="feed-wrap view">
   <p id="feed-down" class="feed-down" hidden></p>
   <ol id="feed" class="feed" aria-label="Live addresses"></ol>
   <div id="feed-empty" class="feed-empty" hidden>
@@ -109,70 +115,150 @@
   </div>
 </main>
 
+<main id="view-gallery" class="view wide" hidden>
+  <h1 id="gallery-count" class="big" aria-live="polite">GALLERY</h1>
+  <p id="gallery-msg" class="msg" aria-live="polite"></p>
+  <div id="gallery-crews" class="crews" role="group" aria-label="Crew"></div>
+  <div id="gallery-levels" class="levels" role="group" aria-label="Level"></div>
+  <ol id="gallery-list" class="tiles"></ol>
+</main>
+
+<main id="view-yours" class="view wide" hidden>
+  <div class="yours-head">
+    <h1 class="big">YOURS</h1>
+    <button id="disconnect" class="btn" type="button" hidden>DISCONNECT</button>
+  </div>
+  <p id="yours-msg" class="msg" aria-live="polite"></p>
+  <button id="yours-connect" class="btn btn-acid" type="button" hidden>CONNECT</button>
+  <ol id="yours-list" class="tiles"></ol>
+</main>
+
 <footer class="legal">
   <a href="./legal/impressum.html" target="_blank" rel="noopener">Impressum</a><span aria-hidden="true">·</span><a href="./legal/privacy.html" target="_blank" rel="noopener">Privacy</a><span aria-hidden="true">·</span><a href="./legal/terms.html" target="_blank" rel="noopener">Terms</a>
 </footer>
 
+<!-- One card: an address to buy, one of yours, or one of the gallery's. -->
 <section id="stage" class="stage" hidden role="dialog" aria-modal="true" aria-labelledby="hero">
   <div class="stage-top">
     <button id="stage-back" class="btn" type="button">FEED</button>
     <span id="stage-wallet" class="stage-wallet"></span>
+    <button id="stage-help" class="btn btn-help" type="button" aria-label="Help">?</button>
   </div>
 
   <div id="member" class="member">
     <figure id="nft" class="nft" hidden>
-      <canvas id="nft-art" class="nft-art" width="600" height="600" role="img" aria-label="The NFT this sale delivers"></canvas>
-      <figcaption id="nft-level" class="nft-level"></figcaption>
+      <div id="nft-frame" class="nft-frame">
+        <canvas id="nft-art" class="nft-art" width="1000" height="1000" role="img" aria-label="The NFT this sale delivers"></canvas>
+        <figcaption id="nft-tag" class="nft-tag"></figcaption>
+      </div>
     </figure>
-    <div class="hero-wrap">
-      <svg id="drips" class="drips" aria-hidden="true"></svg>
-      <h1 id="hero" class="hero"></h1>
+
+    <div id="about" class="about">
       <p id="stamp" class="stamp" hidden></p>
-    </div>
-    <div id="nft-facts" class="nft-facts" hidden>
-      <p id="nft-what" class="nft-what"></p>
-      <p id="nft-traits" class="nft-traits"></p>
-      <p id="nft-state" class="nft-state" aria-live="polite"></p>
-    </div>
-  </div>
+      <div class="hero-wrap">
+        <svg id="drips" class="drips" aria-hidden="true"></svg>
+        <h1 id="hero" class="hero"><span id="hero-pre" class="hero-part"></span><span id="hero-word" class="hero-word"></span><span id="hero-post" class="hero-part"></span></h1>
+      </div>
 
-  <div id="deal" class="deal">
-    <div class="price">
-      <p id="price" class="amounts"></p>
-      <p id="funding" class="funding" hidden></p>
-    </div>
-    <label id="consent" class="consent"><input id="consent-box" type="checkbox"><span>I agree to immediate delivery and acknowledge that I lose my right of withdrawal once the transaction confirms.</span></label>
-    <button id="act" class="btn btn-acid btn-big" type="button">BUY NOW</button>
-    <p id="status" class="deal-status" aria-live="polite"></p>
-  </div>
+      <div class="terms">
+        <p id="what" class="what"></p>
+        <div id="nft-facts" class="nft-facts" hidden>
+          <p id="nft-what" class="nft-what"></p>
+          <p id="nft-traits" class="nft-traits"></p>
+          <p id="nft-state" class="nft-state" aria-live="polite"></p>
+        </div>
 
-  <div id="lost" class="lost" hidden>
-    <p id="lost-why" class="lost-why"></p>
-    <p id="lost-detail" class="lost-detail"></p>
-    <div class="lost-act">
-      <button id="lost-retry" class="btn btn-acid" type="button" hidden></button>
-      <button id="lost-back" class="btn" type="button">FEED</button>
-    </div>
-  </div>
+        <div id="deal" class="deal">
+          <div class="price">
+            <p id="price" class="amounts"></p>
+            <p id="funding" class="funding" hidden></p>
+          </div>
+          <label id="consent" class="consent"><input id="consent-box" type="checkbox"><span>I agree to immediate delivery and acknowledge that I lose my right of withdrawal once the transaction confirms.</span></label>
+          <button id="act" class="btn btn-acid btn-big" type="button">BUY NOW</button>
+          <p id="status" class="deal-status" aria-live="polite"></p>
+        </div>
 
-  <dl id="yours" class="yours" hidden></dl>
-  <div id="yours-act" class="yours-act" hidden>
-    <button id="print" class="btn" type="button">RECEIPT</button>
+        <div id="lost" class="lost" hidden>
+          <p id="lost-why" class="lost-why"></p>
+          <p id="lost-detail" class="lost-detail"></p>
+          <div class="lost-act">
+            <button id="lost-retry" class="btn btn-acid" type="button" hidden></button>
+            <button id="lost-back" class="btn" type="button">FEED</button>
+          </div>
+        </div>
+
+        <div id="own" class="own" hidden>
+          <p id="own-note" class="own-note">Send nothing to it before your code is there.</p>
+          <dl id="yours" class="yours"></dl>
+          <div class="own-acts">
+            <button id="copy" class="btn btn-acid btn-big" type="button">COPY ADDRESS</button>
+            <a id="send" class="btn btn-big" target="_blank" rel="noopener noreferrer">SEND</a>
+            <button id="deploy" class="btn btn-big" type="button">COPY DEPLOY COMMAND</button>
+          </div>
+          <p class="own-links">
+            <a id="watch" target="_blank" rel="noopener noreferrer">Watch</a>
+            <button id="share" type="button">Share</button>
+            <button id="print" type="button">Receipt</button>
+            <a id="tx" target="_blank" rel="noopener noreferrer">Transaction</a>
+          </p>
+        </div>
+      </div>
+    </div>
   </div>
 </section>
 
-<section id="shelf" class="stage shelf" hidden role="dialog" aria-modal="true" aria-labelledby="shelf-title">
+<section id="help" class="stage help" hidden role="dialog" aria-modal="true" aria-labelledby="help-title">
   <div class="stage-top">
-    <button id="shelf-back" class="btn" type="button">FEED</button>
-    <span id="shelf-wallet" class="stage-wallet"></span>
-    <button id="disconnect" class="btn" type="button">DISCONNECT</button>
+    <button id="help-back" class="btn" type="button">BACK</button>
   </div>
-  <h2 id="shelf-title" class="shelf-title">BOUGHT</h2>
-  <p id="shelf-msg" class="msg" aria-live="polite"></p>
-  <ol id="shelf-list" class="shelf-list"></ol>
+  <article class="help-text">
+    <h1 id="help-title" class="big">HELP</h1>
+
+    <section id="help-g">
+      <h2>G: your account</h2>
+      <p>You bought a Stellar account. The wallet you paid with is its only signer. The account has no secret key or recovery phrase of its own, so you cannot import it, and your wallet app will not list it.</p>
+      <p><b>To receive XLM,</b> give out the address.</p>
+      <p><b>To send,</b> use an app that can sign for one account with another. Most wallets only sign for their own address. <a href="https://stellar-stratum.xyz" target="_blank" rel="noopener noreferrer">Stratum</a> can do it:</p>
+      <ol>
+        <li>Press SEND. Stratum opens on your address.</li>
+        <li>Press New Transaction and fill in the payment.</li>
+        <li>Choose the address you paid with as the signer, then choose your wallet.</li>
+        <li>Sign, then submit. One signature is enough.</li>
+      </ol>
+      <p><b>For anything else,</b> such as a trustline to hold another token, build the transaction in any tool with your address as its source. Then import its XDR in Stratum and sign it the same way.</p>
+      <p>The account keeps 1.5 XLM as the network's reserve. You can send the rest.</p>
+    </section>
+
+    <section id="help-c">
+      <h2>C: your contract</h2>
+      <div id="help-c-campaign">
+        <p>You bought a contract address, for developers. A small placeholder contract stands there now. It does one thing: it lets the wallet you paid with replace its code.</p>
+        <ol>
+          <li>Build your contract and upload its code to the network. You get a hash.</li>
+          <li>Call <code>upgrade</code> on your address with that hash, signed by the wallet you paid with. COPY DEPLOY COMMAND gives you both commands.</li>
+        </ol>
+        <p>The address then does whatever your code does. Its constructor does not run, so set the contract up with a function only you can call.</p>
+      </div>
+      <div id="help-c-plain" hidden>
+        <p>You bought the salt of a contract address, for developers. With it, the deployer you typed can put a contract at that address, and nobody else can. COPY DEPLOY COMMAND gives you the command.</p>
+      </div>
+      <p>Send nothing to the address before your code is there: it could not be sent back.</p>
+    </section>
+
+    <section id="help-name">
+      <h2>The name</h2>
+      <p>If your card shows a name, your word is registered in the Stellar Registry and points to your address: <code>copium</code> points to <code>GCOPIUM…</code>. Accounts and contracts can both have one. An app has to support the registry to use the name, so keep giving people the full address.</p>
+    </section>
+
+    <section>
+      <h2>Keep it safe</h2>
+      <p><b>If you lose the wallet you paid with, you lose the address.</b> Back that wallet up. GAUDY cannot recover the address or take it back.</p>
+      <p><b>Tiny payments from strangers are a scam.</b> The sender's address imitates your wallet's. Never copy an address from your history.</p>
+    </section>
+  </article>
 </section>
 
-<!-- RECEIPT fills it and prints it, and print hides the rest. Only a phone shows it, over the card or BOUGHT. -->
+<!-- RECEIPT fills it and prints it, and print hides the rest. Only a phone shows it, over the card. -->
 <section id="receipt" class="stage receipt" hidden role="dialog" aria-modal="true" aria-labelledby="rc-title">
   <div class="stage-top">
     <button id="receipt-back" class="btn" type="button">BACK</button>

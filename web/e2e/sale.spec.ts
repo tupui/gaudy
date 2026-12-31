@@ -1,6 +1,6 @@
 // A buyer on testnet with one friendbot wallet: a G account and a C salt, each
 // found by its start and then by its end, bought through the page, the last
-// two on a small phone, then all four on the BOUGHT shelf, and a receipt, on a
+// two on a small phone, then all four in YOURS, and a receipt, on a
 // phone and off one. No GPU here: Playwright's headless
 // shell has none, so the CPU workers find everything (gpu.spec.ts has one).
 // The tests run in order: each sale moves the wallet's sequence number.
@@ -60,14 +60,14 @@ test('buy a G account', async ({ page }) => {
 
   await expectOwned(address, buyer);
 
-  // PAY_TO was paid the price shown, in the transaction YOURS links to.
-  const tx = (await page.locator('#yours a[href*="/tx/"]').getAttribute('href'))!.split('/tx/')[1];
+  // PAY_TO was paid the price shown, in the transaction the card links to.
+  const tx = (await page.locator('#tx').getAttribute('href'))!.split('/tx/')[1];
   const ops = await horizon(`/transactions/${tx}/operations`);
   const paid = ops._embedded.records.filter((op: any) => op.type === 'payment' && op.to === site.payTo);
   expect(paid.map((op: any) => stroops(op.amount))).toEqual([price]);
 
-  // YOURS opens the account on Skychart with its words, all of it after the #.
-  const watch = new URL((await page.locator('#yours a[href*="skychart"]').getAttribute('href'))!);
+  // The card opens the account on Skychart with its words, all of it after the #.
+  const watch = new URL((await page.locator('#watch').getAttribute('href'))!);
   expect(watch.origin + watch.pathname + watch.search).toBe('https://skychart.dev/');
   const link = new URLSearchParams(watch.hash.slice(1));
   expect(link.getAll('add')).toEqual([address]);
@@ -118,7 +118,9 @@ test.describe('on a small phone', () => {
     await funded;
     await consentAndBuy(page);
     await expect(page.locator('#stamp')).toHaveText('YOURS', { timeout: 30_000 });
-    await expectFits(page, '#stage');
+    // What was paid for is in view: only the links under the buttons may need a scroll.
+    await expect(line(page, '#yours', 'SALT')).toBeInViewport({ ratio: 1 });
+    await expect(page.locator('#copy')).toBeInViewport({ ratio: 1 });
     const salt = (await line(page, '#yours', 'SALT').textContent())!;
     expect(contractId(buyer.address, salt)).toBe(address);
 
@@ -127,7 +129,7 @@ test.describe('on a small phone', () => {
     await page.locator('#print').click();
     await expect(page.locator('#receipt')).toBeVisible({ timeout: 15_000 });
     await expect(line(page, '#rc-lines', 'Salt')).toHaveText(salt);
-    await page.getByRole('button', { name: 'SHARE' }).click();
+    await page.locator('#receipt-out').click();
     const shared = await page.evaluate(() => (window as any).e2eShared);
     expect(shared).toContain(address);
     expect(shared).toContain(salt);
@@ -162,7 +164,7 @@ test('buy a C address', async ({ page }) => {
   await expect(page.locator('#stamp')).toHaveText('YOURS', { timeout: 30_000 });
 
   // The salt shown deploys at the bought address (stellar-sdk, not our code).
-  await expect(line(page, '#yours', 'CONTRACT')).toHaveText(address);
+  await expect(page.locator('#hero')).toHaveAttribute('aria-label', address);
   const salt = (await line(page, '#yours', 'SALT').textContent())!;
   expect(contractId(buyer.address, salt)).toBe(address);
 
@@ -185,8 +187,8 @@ test('buy a C address', async ({ page }) => {
   bought.c = address;
 });
 
-test('BOUGHT lists the sales and RECEIPT prints in EUR', async ({ page }) => {
-  // The shelf reads Horizon, which lags the RPC the sales went through:
+test('YOURS lists the sales, and the receipt of one prints in EUR', async ({ page }) => {
+  // YOURS reads Horizon, which lags the RPC the sales went through:
   // wait until Horizon holds the four payments to PAY_TO.
   await expect
     .poll(
@@ -199,19 +201,25 @@ test('BOUGHT lists the sales and RECEIPT prints in EUR', async ({ page }) => {
     .toBe(4);
 
   await enter(page);
-  // Connected, the wallet chip opens BOUGHT.
+  // Connected, the wallet chip opens YOURS.
   await page.locator('#connect').click();
   await expect(page.locator('#connect')).toHaveText(short(buyer.address));
   await page.locator('#connect').click();
 
-  const rows = page.locator('#shelf-list .shelf-row');
-  await expect(rows).toHaveCount(4);
-  const g = rows.filter({ hasText: bought.g });
-  await expect(g.locator('.shelf-kind')).toHaveText('G');
-  await expect(rows.filter({ hasText: bought.c }).locator('.shelf-kind')).toHaveText('C');
+  // One tile a sale, without a picture outside a campaign; a tap opens its card.
+  const tiles = page.locator('#yours-list .tile');
+  await expect(tiles).toHaveCount(4);
+  const open = async (kind: string, address: string) => {
+    await tiles.filter({ has: page.locator('.tile-kind', { hasText: kind }) }).filter({ hasText: 'DEGEN' }).click();
+    await expect(page.locator('#stamp')).toHaveText('YOURS');
+    await expect(page.locator('#hero')).toHaveAttribute('aria-label', address);
+  };
+  await open('C', bought.c);
+  await page.locator('#stage-back').click();
+  await open('G', bought.g);
 
-  // RECEIPT fills the receipt for its row, priced in EUR, and prints it.
-  await g.getByRole('button', { name: 'RECEIPT' }).click();
+  // Its receipt is priced in EUR, and prints.
+  await page.locator('#print').click();
   await expect.poll(() => page.evaluate(() => (window as any).e2ePrints)).toBe(1);
   await expect(line(page, '#rc-lines', 'Account')).toHaveText(bought.g);
   await expect(line(page, '#rc-lines', 'Price')).toHaveText(/ XLM.*\d\.\d{2} EUR$/);

@@ -169,7 +169,9 @@ export function createDrips(hero, svg) {
       const j = Math.floor(rand() * (i + 1));
       [lengths[i], lengths[j]] = [lengths[j], lengths[i]];
     }
-    const room = wrap.height + em * 0.24;
+    // They end above what is under the word, which stays readable.
+    const under = hero.nextElementSibling?.textContent ? hero.getBoundingClientRect().bottom - wrap.top + parseFloat(getComputedStyle(hero.nextElementSibling).paddingTop) - 2 : wrap.height - 4;
+    const room = under;
     chosen.forEach((f, i) => {
       const footW = f.b - f.a;
       const foot = Math.min(footW, em * 0.42);

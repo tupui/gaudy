@@ -80,9 +80,11 @@ test('every RPC down: an error stamp and nothing signed', async ({ page, context
   await stubKit(context, wallet);
   const rpc = new Set(site.rpc.map((url: string) => new URL(url).origin));
   let refused = 0;
+  let down = true;
   await context.route(
     (url) => rpc.has(url.origin),
     (route) => {
+      if (!down) return route.continue();
       refused++;
       return route.abort();
     },
@@ -101,6 +103,11 @@ test('every RPC down: an error stamp and nothing signed', async ({ page, context
   await expect(page.locator('#stamp')).toHaveText('NO SIGNAL', { timeout: 30_000 });
   await expect(page.locator('#stamp')).toHaveClass(/is-loss/);
   expect(refused).toBeGreaterThan(0);
+
+  // Back a moment later, TRY AGAIN asks it at once: this wallet has no account.
+  down = false;
+  await page.locator('#lost-retry').click();
+  await expect(page.locator('#stamp')).toHaveText('NO FUNDS', { timeout: 30_000 });
   expect(wallet.signs).toBe(0);
 });
 
