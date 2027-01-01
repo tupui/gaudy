@@ -3,13 +3,15 @@
 //!
 //! The card shows it and the campaign's server mints it, both from here and
 //! both through [`Target::appraise`], so the token is what the card showed.
-//! It reads the span that sets the price. A listed word wins over a hunt it
-//! ties with, so `GDEGEN` claims DEGEN.
+//! It reads the span that sets the price. A listed word inside a hunt's gives
+//! its tier, never its name: `GDEGEN` in the feed claims DEGEN, and typed it
+//! claims GDEGEN. One that shows elsewhere and costs more is the claim's word.
 //!
-//! A hunt's word is what the buyer typed, as the address spells it. That is
-//! the typed word without the kind letter and wildcard in front (`G?MOON` is
-//! MOON) and without wildcards at its ends. The pattern alone cannot say: a
-//! hunt for MOON behind a picked A and one for AMOON are both `GAMOON`.
+//! A hunt's word is every letter the buyer typed, as the address spells them,
+//! the kind letter too (`GANDALF`). Only wildcards at its ends are left out,
+//! with the kind letter in front of one (`G?MOON` is MOON). The pattern alone
+//! cannot say: a hunt for MOON behind a picked A and one for AMOON are both
+//! `GAMOON`.
 
 use thiserror::Error;
 
@@ -69,6 +71,18 @@ pub fn claim(target: &Target, address: &[u8; LEN], hunt: Option<Hunt>) -> Result
         .appraise(address, hunted.as_ref().map(|(p, _)| p))
         .ok_or(ClaimError::Nothing)?;
     if let Some(span) = appraisal.top {
+        // The buyer typed this word and the letters around it: all of them are the word.
+        if let Some((pattern, (from, to))) = &hunted
+            && (*from..=*to).contains(&span.start)
+            && span.start + span.len <= *to
+        {
+            return Ok(Claim {
+                word: String::from_utf8_lossy(&address[*from..*to]).into_owned(),
+                letters: letters(pattern.bits()).max(letters(span.bits)),
+                tier: span.tier,
+                price: appraisal.price,
+            });
+        }
         return Ok(Claim {
             word: span.word,
             letters: letters(span.bits),
@@ -119,8 +133,8 @@ fn placed(target: &Target, kind: Kind, hunt: Hunt) -> Result<(Pattern, (usize, u
     };
     let (mut from, mut to) = (at + fixed.len() - typed, at + fixed.len());
     let char_at = |i: usize| fixed[i - at];
-    // The kind letter is never the word (nor a wildcard behind it, skipped below).
-    if from == 0 {
+    // `G?MOON`: the kind letter only says where MOON goes.
+    if from == 0 && fixed.get(1) == Some(&ANY) {
         from = 1;
     }
     while from < to && char_at(from) == ANY {
@@ -155,7 +169,12 @@ mod tests {
         let degen = Ok(("DEGEN".to_string(), 5, Tier::Legendary));
         assert_eq!(word(1, "DEGEN", None), degen);
         assert_eq!(word(1, "DEGEN", hunt("degen", "GDEGEN", "")), degen);
-        assert_eq!(word(1, "DEGEN", hunt("GDEGEN", "GDEGEN", "")), degen);
+        // Typed with more letters, they all count, at the listed word's tier.
+        let more = |word: &str, letters| Ok((word.to_string(), letters, Tier::Legendary));
+        assert_eq!(word(1, "DEGEN", hunt("GDEGEN", "GDEGEN", "")), more("GDEGEN", 5));
+        let ends_xdegen = crate::quote::sample(Kind::Account, &Pattern::new(Kind::Account, "", "XDEGEN").unwrap());
+        let at_end = claim(&target, &ends_xdegen, hunt("xdegen", "", "XDEGEN")).map(|c| (c.word, c.letters, c.tier));
+        assert_eq!(at_end, more("XDEGEN", 6));
         // MOON behind a picked A is MOON, AMOON typed is AMOON: same work.
         let moon = |typed, prefix| word(1, "AMOON", hunt(typed, prefix, ""));
         assert_eq!(moon("moon", "GAMOON"), Ok(("MOON".into(), 5, Tier::Plain)));
@@ -165,8 +184,18 @@ mod tests {
         let galaxy_word = |h| claim(&galaxy, &address_with(Kind::Account, 0, "GALAXY"), h).map(|c| c.word);
         assert_eq!(galaxy_word(None), Ok("GALAXY".to_string()));
         assert_eq!(galaxy_word(hunt("galaxy", "GALAXY", "")), Ok("GALAXY".to_string()));
-        // The kind letter is never the word: typed with it, AMOON is still AMOON, or one word would earn two tokens.
-        assert_eq!(moon("gamoon", "GAMOON"), Ok(("AMOON".into(), 5, Tier::Plain)));
+        // The address's own first letter, once typed, is in the word, at the same work and price.
+        for (kind, typed, rest) in [
+            (Kind::Account, "gandalf", "ANDALF"),
+            (Kind::Contract, "candalf", "ANDALF"),
+        ] {
+            let typed_all = typed.to_ascii_uppercase();
+            let read = |typed| claim(&target, &address_with(kind, 1, rest), hunt(typed, &typed_all, "")).unwrap();
+            let (whole, without) = (read(typed), read("andalf"));
+            assert_eq!((whole.word, without.word.as_str()), (typed_all.clone(), rest));
+            assert_eq!((whole.letters, whole.price), (6, 16 * crate::amount::XLM));
+            assert_eq!((whole.letters, whole.price), (without.letters, without.price));
+        }
         assert_eq!(moon("moon", "G?MOON"), Ok(("MOON".into(), 4, Tier::Plain)));
         assert_eq!(moon("G?MOON", "G?MOON"), Ok(("MOON".into(), 4, Tier::Plain)));
         assert_eq!(moon("m?on", "G?M?ON"), Ok(("MOON".into(), 3, Tier::Plain)));

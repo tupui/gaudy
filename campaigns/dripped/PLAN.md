@@ -205,8 +205,8 @@ The draw (`crates/nft`) takes only what the token stores: the crew, the level, t
 9. **Rendering in the Worker.** The layers are lossless WebP; the server composites them with an integer blend and draws the patch with tiny-skia and the font's outlines: about 25 ms natively, 140 to 260 ms of CPU in the desk's alarm, where a Durable Object has 30 s. `gaudy campaign --address … --picture p.png` renders the same token on the operator's machine. Anyone with the art can rebuild a token's picture and check its CID.
 
 **The claim**, `vanity::claim`, is what the token records: one word the address spells, the work and the word's tier.
-- **The word** comes from the span that sets the price. A listed word wins over a hunt it ties with, so `GDEGEN…` claims DEGEN.
-- **A hunt's word** is what the buyer typed, as the address spells it. That is the typed word without the kind letter and wildcard in front (`G?MOON` is MOON) and without wildcards at its ends. The pattern alone cannot say it: MOON hunted behind a picked A and AMOON hunted are both `GAMOON`. So the claim carries the typed word with its placement, and the server checks that `quote` would place it so.
+- **The word** comes from the span that sets the price. In the feed, `GDEGEN…` claims DEGEN. A listed word inside a hunt's gives its tier, never its name.
+- **A hunt's word** is what the buyer typed, as the address spells it. Every letter counts, the kind letter too: GANDALF typed is GANDALF, and GDEGEN typed is GDEGEN at DEGEN's tier. Only wildcards at its ends are left out, with the kind letter in front of one (`G?MOON` is MOON). The pattern alone cannot say it: MOON hunted behind a picked A and AMOON hunted are both `GAMOON`. So the claim carries the typed word with its placement, and the server checks that `quote` would place it so.
 - **The level** comes from the claim's letters. A hunt counts its whole pattern: MOON behind a picked A is 5 letters (Splashed), at the hunt's price. The same address found by the feed is 4 (Clean).
 
 **Accepted limit:** a patched page can claim another reading of the address with the same price. At the cap, that can lift a level.
