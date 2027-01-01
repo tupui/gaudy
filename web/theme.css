@@ -104,6 +104,8 @@ body::after {
 
 body.is-staged { overflow: hidden; }
 
+/* the view takes the focus once the splash is gone: nothing to press, nothing to outline */
+main:focus { outline: none; }
 a { color: inherit; }
 button, input { font: inherit; color: inherit; border-radius: 0; }
 :focus-visible { outline: var(--b) solid var(--acid); outline-offset: 3px; }
@@ -969,6 +971,7 @@ body:not([data-view='feed']) :is(.rate, .btn-pause, .hunt) { display: none; }
 
 .legal {
   display: flex;
+  align-items: center;
   gap: 12px;
   padding: 0 var(--edge) 32px;
   color: var(--rot);
@@ -976,36 +979,26 @@ body:not([data-view='feed']) :is(.rate, .btn-pause, .hunt) { display: none; }
 .legal a { padding-block: 12px; color: var(--ash); text-decoration: none; }
 .legal a:hover { color: var(--bone); text-decoration: underline; text-underline-offset: 3px; }
 
-/* ── narrow: two rows, only the bar sticks ────────────────────────────── */
+/* ── narrow: only the bar sticks ───────────────────────────────────────── */
 
 @media (max-width: 900px) {
-  :root { --t-m: 18px; }
+  /* --bar: its height, which the tape of a paused feed sticks under */
+  :root { --t-m: 18px; --bar: 72px; }
 
   .chrome { display: contents; }
-  /* the mark over the rate, PAUSE and CONNECT at full size beside them */
   .bar {
     position: sticky;
     top: 0;
     z-index: 10;
-    grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-areas: 'mark acts' 'rate acts' 'nav nav';
-    gap: 4px 8px;
+    gap: 8px 24px;
     padding-block: 12px;
     background: var(--void);
   }
-  /* stacked, the letters' top meets the buttons' top and the rate's foot
-     their foot; the drips hang into the space between */
-  .mark { grid-area: mark; align-self: start; }
-  .bar { --mark-h: 28px; }
-  .mark img { transform: none; }
-  .nav { grid-area: nav; justify-content: space-between; margin-bottom: -8px; }
-  .rate { grid-area: rate; align-self: start; text-align: left; font-size: var(--t-s); }
+  .nav { gap: 20px; }
   .rate b { font-size: var(--t-s); }
-  .acts { grid-area: acts; }
-  .acts .btn-pause { width: var(--h); padding: 0; }
-  /* what the mark and the two squares leave of the row */
-  .acts :is(#connect, #disconnect) { width: clamp(118px, 100vw - 242px, 136px); padding: 0; }
-  .frozen { position: sticky; top: 116px; z-index: 9; padding-block: 6px; }
+  .acts .btn { height: 48px; }
+  .acts :is(.btn-pause, .btn-help) { width: 48px; padding: 0; }
+  .frozen { position: sticky; top: var(--bar); z-index: 9; padding-block: 6px; }
   .frozen-word { padding: 0 10px; font-size: 20px; }
   .frozen-count { gap: 8px; padding: 0 10px; font-size: 10px; }
   .frozen-count b { font-size: 20px; }
@@ -1070,11 +1063,23 @@ body:not([data-view='feed']) :is(.rate, .btn-pause, .hunt) { display: none; }
   .yours .v { font-size: var(--t-s); line-height: 1.3; }
 }
 
-@media (max-width: 379px) { .acts .btn { font-size: 12px; } }
-/* no room for both squares beside the mark: Help ends the row of the views */
+/* a phone's bar takes two rows: the mark, the wallet and Help, then the
+   views and what only the feed has */
+@media (max-width: 739px) {
+  :root { --bar: 116px; }
+  .bar { display: flex; flex-wrap: wrap; gap: 4px 8px; padding-bottom: 8px; }
+  .acts { display: contents; }
+  .mark { margin-right: auto; }
+  .nav { order: 1; flex: 1 0 calc(100% - 128px); }
+  .rate { order: 2; }
+  .acts .btn-pause { order: 3; height: 44px; border: 0; }
+  .acts :is(#connect, #disconnect) { width: clamp(104px, 100vw - 224px, 136px); padding: 0; }
+}
+/* beside a whole GAUDY, a wallet's address in smaller letters; the rate gives way to the views */
 @media (max-width: 359px) {
-  .nav { padding-right: 60px; }
-  .acts .btn-help { position: absolute; right: var(--gutter); bottom: 4px; width: 44px; height: 44px; }
+  .acts .btn { font-size: 11px; }
+  .nav { gap: 14px; }
+  .rate { display: none; }
 }
 
 /* a phone held sideways: nothing sticks, and the card keeps its two columns */
@@ -1411,10 +1416,11 @@ body:not([data-view='feed']) :is(.rate, .btn-pause, .hunt) { display: none; }
 @media (max-aspect-ratio: 6/5) and (max-height: 720px) {
   .is-campaign .painter-hit { display: none; }
 }
-@media (max-width: 720px) {
-  .splash { padding-block: 12px; gap: 12px; }
-  .splash-mark img { height: 28px; }
-}
+/* the narrow bar's first row */
+@media (max-width: 900px) { .splash { grid-template-rows: 48px minmax(0, 1fr) auto auto auto; padding-top: 12px; } }
+@media (max-width: 720px) { .splash { gap: 12px; padding-bottom: 12px; } }
+/* the narrowest: his head starts under the mark, not through its Y */
+@media (max-width: 389px) and (max-aspect-ratio: 6/5) { .splash-art.is-painter { padding-top: 28px; } }
 /* on a phone held upright, as wide as the find; held sideways, it would cover him */
 @media (max-width: 720px) and (max-aspect-ratio: 6/5) {
   .splash-go { width: 100%; }
