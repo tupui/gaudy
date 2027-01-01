@@ -123,6 +123,21 @@ test('a wallet short of XLM is told what it takes and what it has, and is asked 
   expect(buyer.signs).toBe(signs);
 });
 
+test('a phone shows a find whole, its GRAB included, without scrolling, while the hunt goes on', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 553 });
+  await enter(page);
+  await page.locator('#word').fill('WIFEY');
+  await page.locator('#chips .chip').first().click();
+  await expect(page.locator('#found-traits li').first()).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator('#pager')).toBeVisible({ timeout: 30_000 });
+  for (const [width, height] of [[375, 553], [360, 560], [393, 793], [320, 568]] as const) {
+    await page.setViewportSize({ width, height });
+    await expect(page.locator('#hunting')).toBeVisible();
+    await expect(page.locator('#found')).toBeInViewport({ ratio: 1 });
+    expect(await page.evaluate(() => scrollY)).toBe(0);
+  }
+});
+
 test('shopping around a legendary word turns up a rare piece, and its card says the same odds', async ({ page }) => {
   await enter(page);
   await page.locator('.mode [data-mode="C"]').click();

@@ -822,7 +822,7 @@ function onFind(hit) {
   if (state.finds.length > 1) return;
   el.foundSay.textContent = `Found ${wordsOf(hit).join(' ')}, ${xlm(hit.price)} XLM.`;
   if (narrow.matches) {
-    el.found.scrollIntoView({ block: 'start', behavior: reduced.matches ? 'auto' : 'smooth' });
+    el.found.scrollIntoView({ block: 'nearest', behavior: reduced.matches ? 'auto' : 'smooth' });
   }
 }
 
