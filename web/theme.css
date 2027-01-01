@@ -543,6 +543,9 @@ body:not([data-view='feed']) :is(.rate, .btn-pause, .hunt) { display: none; }
   background: var(--void);
 }
 
+/* Safari on a phone shows the page under its floating bar, below any cover */
+:is(.chrome, .view, .legal)[inert] { visibility: hidden; }
+
 #stage { padding: 16px var(--edge) 32px; }
 
 .stage-top { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
