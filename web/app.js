@@ -60,7 +60,7 @@ const el = {
   lost: $('lost'), lostWhy: $('lost-why'), lostDetail: $('lost-detail'), lostRetry: $('lost-retry'), lostBack: $('lost-back'),
   own: $('own'), ownNote: $('own-note'), copy: $('copy'), send: $('send'), deploy: $('deploy'),
   watch: $('watch'), share: $('share'), print: $('print'), tx: $('tx'), yours: $('yours'),
-  lore: $('lore'), loreBack: $('lore-back'), loreArt: $('lore-art'), loreTitle: $('lore-title'), galleryLore: $('gallery-lore'),
+  lore: $('lore'), loreBack: $('lore-back'), loreArt: $('lore-art'), loreTitle: $('lore-title'), loreAt: $('lore-at'), descent: $('descent'), loreHunt: $('lore-hunt'), galleryLore: $('gallery-lore'),
   help: $('help'), helpBack: $('help-back'), helpPlain: $('help-c-plain'), helpPlaced: $('help-c-placed'), helpCampaign: $('help-campaign'),
   receipt: $('receipt'), receiptBack: $('receipt-back'), receiptOut: $('receipt-out'),
   paper: $('paper'), rcSeller: $('rc-seller'), rcLines: $('rc-lines'),
@@ -2058,18 +2058,136 @@ function paintGallery(tokens, own) {
   fillTiles(el.galleryList, tiles);
 }
 
+const TIER_NAMES = Object.keys(TIERS);
+/** The level a member of the lore is drawn at where its piece asks for no more: Dripping. */
+const LORE_LEVEL = 2;
+
+/** A draw of `kind` from fresh luck, with `piece` in `slot` if they are given. */
+function drawWith(kind, level, tier, slot, piece) {
+  for (let i = 0; i < 20_000; i++) {
+    const drawn = gaudy.drawToken(crypto.getRandomValues(new Uint8Array(32)), kind, level, tier);
+    if (!piece || drawn.traits.some(([s, p]) => s === slot && p === piece)) return drawn;
+  }
+  throw new Error(`no ${piece} in ${slot}`);
+}
+
+/** A member of the lore in a frame: drawn once on screen, and another one at each press. */
+function loreMember(stop, label) {
+  const frame = node('button', 'lore-member');
+  const canvas = node('canvas');
+  canvas.width = canvas.height = 600;
+  frame.type = 'button';
+  frame.setAttribute('aria-label', `${label}: another one`);
+  frame.append(canvas);
+  frame.stop = stop;
+  frame.paint = () => {
+    const { kind, slot, piece } = stop;
+    const tier = TIER_NAMES[stop.tier];
+    const drawn = drawWith(kind, stop.level, tier, slot, piece);
+    paintToken(canvas, drawn, { word: 'GAUDY', tier, at: crewOf(kind).patch }).catch(() => {});
+    return drawn;
+  };
+  frame.addEventListener('click', frame.paint);
+  return frame;
+}
+
+const metres = (at) => `${at > 0 ? '+' : at < 0 ? '−' : ''}${nf.format(Math.abs(at))} m`;
+
+/** One stop on the way down: a piece worn by a member, or a crew's own member. */
+function loreStop(stop) {
+  const li = node('li', 'stop');
+  li.dataset.at = stop.at;
+  const text = node('div', 'stop-text');
+  text.append(node('p', 'stop-at', metres(stop.at)), node('h2', null, stop.name));
+  if (stop.piece) {
+    const member = loreMember({ ...stop, level: Math.max(stop.level, LORE_LEVEL) }, stop.name);
+    const takes = [stop.tier === TIERS.legendary && 'a legendary word', stop.level > 0 && `${app.campaign.levelsFrom[stop.level]} letters or more`].filter(Boolean);
+    const odds = node('p', 'stop-odds');
+    member.onSeen = () => {
+      odds.textContent = [...takes, `1 in ${member.paint().odds[stop.slot]}`].join(', ');
+      odds.classList.toggle('is-rare', takes.length > 0);
+    };
+    li.append(member, text);
+    text.append(odds);
+  } else {
+    const img = Object.assign(node('img', 'stop-crew'), { src: `./campaign/splash/${crewOf(stop.kind).id}-0.webp`, alt: '', loading: 'lazy' });
+    li.append(img, text);
+  }
+  text.append(node('p', null, stop.text));
+  return li;
+}
+
+/** Sea level: the painter, and one member of each crew at the level the reader picks. */
+function loreMelt(story) {
+  const { levels, levelsFrom, crews } = app.campaign;
+  const li = node('li', 'stop is-melt');
+  li.dataset.at = 0;
+  const pair = crews.map(({ kind, name }) => loreMember({ kind, level: 0, tier: 0 }, name));
+  const members = node('div', 'melt-pair');
+  members.append(...pair);
+  const row = node('div', 'levels');
+  const pick = (level) => {
+    for (const [i, b] of [...row.children].entries()) b.setAttribute('aria-pressed', String(i === level));
+    for (const member of pair) {
+      member.stop.level = level;
+      member.paint();
+    }
+  };
+  row.append(...levels.map((name, level) => {
+    const b = node('button', 'level', name.toUpperCase());
+    b.type = 'button';
+    b.append(node('small', null, level ? `${levelsFrom[level]}${level === levels.length - 1 ? '+' : ''}` : `<${levelsFrom[1]}`));
+    b.addEventListener('click', () => pick(level));
+    return b;
+  }));
+  pair[0].onSeen = () => pick(0);
+  const text = node('div', 'stop-text');
+  text.append(node('p', 'stop-at', metres(0)), node('h2', null, 'GAUDY'), node('p', null, story));
+  li.append(text, row, members);
+  return li;
+}
+
+/** Draws each member of the lore as it comes on screen. */
+const loreSeen = new IntersectionObserver((entries) => {
+  for (const { isIntersecting, target } of entries) {
+    if (!isIntersecting) continue;
+    loreSeen.unobserve(target);
+    target.onSeen();
+  }
+}, { rootMargin: '400px' });
+
+/** The altimeter: between two stops, as far as the screen's middle is between them. */
+function paintAltitude() {
+  const middle = innerHeight / 2;
+  const at = [...el.descent.children].map((li) => {
+    const { top, height } = li.getBoundingClientRect();
+    return [top + height / 2, Number(li.dataset.at)];
+  });
+  const i = at.findIndex(([y]) => y > middle);
+  const [[y0, a0], [y1, a1]] = i < 0 ? [at.at(-1), at.at(-1)] : [at[Math.max(0, i - 1)], at[i]];
+  el.loreAt.textContent = metres(Math.round(y1 === y0 ? a0 : a0 + ((a1 - a0) * (middle - y0)) / (y1 - y0)));
+}
+
 function openLore() {
   if (!el.loreArt.firstChild) {
-    const { story, crews, levels } = app.campaign;
+    const { story, crews, levels, descent } = app.campaign;
     const picture = (cls, src) => Object.assign(node('img', cls), { src, alt: '' });
     el.loreArt.append(node('div'));
     el.loreArt.firstChild.append(picture('lore-painter', './assets/painter.webp'),
       ...crews.map((crew) => picture(`is-${crew.id}`, `./campaign/splash/${crew.id}-${levels.length - 1}.webp`)));
-    el.loreTitle.after(...story.split('\n\n').map((text) => node('p', null, text)));
+    const [opening, ...poured] = story.split('\n\n');
+    el.loreTitle.after(node('p', null, opening));
+    el.descent.append(
+      ...descent.filter((s) => s.at > 0).map(loreStop),
+      loreMelt(poured.join(' ')),
+      ...descent.filter((s) => s.at < 0).map(loreStop),
+    );
   }
   el.lore.hidden = false;
   cover();
   el.lore.scrollTop = 0;
+  for (const member of el.descent.querySelectorAll('.lore-member')) if (member.onSeen) loreSeen.observe(member);
+  paintAltitude();
   el.loreBack.focus({ preventScroll: true });
 }
 
@@ -2267,6 +2385,11 @@ function wire() {
   el.helpBack.addEventListener('click', closeHelp);
   el.galleryLore.addEventListener('click', openLore);
   el.loreBack.addEventListener('click', closeLore);
+  el.lore.addEventListener('scroll', paintAltitude, { passive: true });
+  el.loreHunt.addEventListener('click', () => {
+    closeLore();
+    goHunt();
+  });
   el.yoursConnect.addEventListener('click', connectWallet);
   // Not on the second press of a double-click, whose first one put it there.
   el.disconnect.addEventListener('click', (e) => { if (e.detail < 2) disconnectWallet(); });

@@ -114,7 +114,7 @@ Everything of one campaign lives in `campaigns/<name>/`. The code knows no campa
 
 ```
 campaigns/dripped/
-  campaign.toml    name, title, pitch, line, story, lore, supply, contract ids, registry, crew per kind, levels, end message
+  campaign.toml    name, title, pitch, line, story, lore, the lore's stops (`descent`), supply, contract ids, registry, crew per kind, levels, end message
   PLAN.md          this brief
   RUNBOOK.md       how to run it
   splash/          the splash's art

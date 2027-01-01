@@ -750,11 +750,28 @@ pub fn campaign() -> JsValue {
             ]))
         })
         .collect();
+    let descent: Array = c
+        .descent
+        .iter()
+        .map(|s| {
+            JsValue::from(object(&[
+                ("at", s.at.into()),
+                ("kind", s.kind.into()),
+                ("name", s.name.into()),
+                ("text", s.text.into()),
+                ("slot", s.slot.into()),
+                ("piece", s.piece.into()),
+                ("level", s.level.into()),
+                ("tier", s.tier.into()),
+            ]))
+        })
+        .collect();
     object(&[
         ("name", c.name.into()),
         ("end", c.end.into()),
         ("story", c.story.into()),
         ("supply", c.supply.into()),
+        ("descent", descent.into()),
         (
             "levels",
             c.levels

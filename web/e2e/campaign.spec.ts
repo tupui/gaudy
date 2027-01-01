@@ -144,6 +144,23 @@ test('shopping around a legendary word turns up a rare piece, and its card says 
   await expect(page.locator('#nft-traits li')).toHaveText(said);
 });
 
+test('the lore goes down from the mountain to the sea floor, meets its pieces on the way, and leads to the hunt', async ({ page }) => {
+  await enter(page);
+  await page.locator('.nav [data-to="gallery"]').click();
+  await page.locator('#gallery-lore').click();
+  for (const stop of await page.locator('#descent .stop').all()) {
+    await stop.evaluate((n) => n.scrollIntoView({ block: 'center' }));
+    // A piece is drawn on a member, and says how rare it is.
+    for (const odds of await stop.locator('.stop-odds').all()) await expect(odds).toHaveText(/1 in \d+$/);
+    for (const canvas of await stop.locator('canvas').all()) {
+      await expect.poll(() => canvas.evaluate((c: HTMLCanvasElement) => c.getContext('2d')!.getImageData(300, 300, 1, 1).data[3])).toBe(255);
+    }
+  }
+  await expect(page.locator('#lore-at')).toHaveText(/^−/);
+  await page.locator('#lore-hunt').click();
+  await expect(page.locator('#word')).toBeFocused();
+});
+
 test('a campaign G sale delivers the NFT its card showed, with the name it said, and its word sells once', async ({ page, context }) => {
   await enter(page);
   const word = await openFresh(page);

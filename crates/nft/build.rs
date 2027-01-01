@@ -143,11 +143,21 @@ fn main() {
             )
         })
         .collect();
+    let descent: Vec<String> = campaign
+        .descent
+        .iter()
+        .map(|s| {
+            format!(
+                "Stop {{ at: {}, kind: {:?}, name: {:?}, text: {:?}, slot: {:?}, piece: {:?}, level: {}, tier: {} }}",
+                s.at, s.kind, s.name, s.text, s.slot, s.piece, s.level, s.tier
+            )
+        })
+        .collect();
     let levels: Vec<String> = campaign.levels.iter().map(|(n, f)| format!("({n:?}, {f})")).collect();
     let _ = writeln!(
         rs,
         "/// The running campaign, `{active}`, on {network}.\npub static CAMPAIGN: Option<&Campaign> = Some(&Campaign {{\n    \
-         name: {:?},\n    end: {:?},\n    story: {:?},\n    supply: {},\n    levels: &[{}],\n    \
+         name: {:?},\n    end: {:?},\n    story: {:?},\n    supply: {},\n    levels: &[{}],\n    descent: &[{}],\n    \
          registry_name: {:?},\n    prefix: {:?},\n    nft: {:?},\n    registry: {:?},\n    server: {:?},\n    gateway: {:?},\n    crews: [{}],\n    manifest: {:?},\n    \
          manifest_hash: {:?},\n}});",
         campaign.name,
@@ -155,6 +165,7 @@ fn main() {
         campaign.story,
         campaign.supply,
         levels.join(", "),
+        descent.join(", "),
         campaign.registry_name,
         campaign.prefix,
         campaign.nft,

@@ -46,6 +46,9 @@
   --bone:   #EEF3E2;
   --acid:   #C6FF1A;
   --hazard: #FF5A1F;
+  /* the lore's air at the top, and its water */
+  --peak:   #2C3A3A;
+  --sea:    #0B2A3A;
   /* control borders: 3:1 against the void, where --rot only draws dividers */
   --line:   #536345;
 
@@ -882,6 +885,31 @@ body:not([data-view='feed']) :is(.rate, .btn-pause, .hunt) { display: none; }
 .lore-text p { margin: 20px 0 0; }
 .lore-text .big { font-size: clamp(30px, 4vw, 52px); }
 
+/* the way down: from the mountain's grey to the sea's blue, and no light at the bottom */
+#lore { background: linear-gradient(to bottom, var(--void) 0, var(--void) 100svh, transparent 130svh) local, linear-gradient(to bottom, var(--peak), var(--void) 48%, var(--sea) 56%, var(--void) 92%) local, var(--void); }
+#lore .stage-top { background: none; pointer-events: none; }
+#lore .stage-top > * { background: var(--void); pointer-events: auto; }
+.lore-at { margin: 0; padding: 8px; color: var(--acid); font: 400 clamp(18px, 2.4vw, 28px)/1 var(--display); font-variant-numeric: tabular-nums; }
+.descent { display: grid; gap: clamp(72px, 16svh, 160px); width: 100%; max-width: 1040px; margin: 8svh auto 0; padding: 0; list-style: none; }
+.stop { display: grid; grid-template-columns: minmax(0, 420px) minmax(0, 1fr); gap: 24px 48px; align-items: center; }
+.stop:nth-child(even):not(.is-melt) { grid-template-columns: minmax(0, 1fr) minmax(0, 420px); }
+.stop:nth-child(even):not(.is-melt) > :first-child { order: 1; }
+.stop-crew { width: 100%; aspect-ratio: 1; }
+.lore-member { display: block; padding: 0; border: var(--b) solid var(--bone); background: var(--sludge); cursor: pointer; }
+.lore-member:hover { border-color: var(--acid); }
+.lore-member canvas { display: block; width: 100%; height: auto; aspect-ratio: 1; }
+.stop-text { display: grid; gap: 12px; max-width: 44ch; font: 400 clamp(16px, 1.5vw, 19px)/1.5 var(--data); }
+.stop-text p { margin: 0; }
+.stop-text h2 { margin: 0; font: 400 clamp(26px, 4vw, 48px)/1.05 var(--display); text-transform: uppercase; }
+.stop-text .stop-at { color: var(--acid); font: 400 clamp(15px, 1.6vw, 20px)/1 var(--display); }
+.stop-text .stop-odds { min-height: 1.5em; color: var(--ash); }
+.stop-text .is-rare { color: var(--gold); }
+.is-melt { grid-template-columns: minmax(0, 1fr); }
+.is-melt .stop-text { max-width: 68ch; }
+/* both members on screen with the levels over them */
+.melt-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; max-width: max(320px, 200svh - 680px); }
+.lore-hunt { flex: none; align-self: center; margin: 8svh 0 24svh; }
+
 /* ── help: a page to read ─────────────────────────────────────────────── */
 
 .help { padding-top: 0; }
@@ -1040,6 +1068,9 @@ body:not([data-view='feed']) :is(.rate, .btn-pause, .hunt) { display: none; }
   .lore { max-width: none; }
   .lore-art { max-width: calc((100svh - 100px) * 896 / 864); margin: 0 auto; }
   .lore-art div { width: calc(100% * 1536 / 896); margin-left: calc(-100% * 640 / 896); }
+  .stop, .stop:nth-child(even):not(.is-melt) { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .stop:nth-child(even):not(.is-melt) > :first-child { order: 0; }
+  .melt-pair { gap: 8px; }
   .lore-text { position: static; width: auto; max-width: 68ch; padding: 16px 0 40px; transform: none; font-size: 17px; }
   .levels { flex-wrap: nowrap; margin-inline: calc(-1 * var(--gutter)); padding-inline: var(--gutter); overflow-x: auto; scrollbar-width: none; }
   .level { flex: none; }

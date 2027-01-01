@@ -17,6 +17,8 @@ pub struct Campaign {
     pub supply: u32,
     /// `(name, from letters)`, from 0 and rising.
     pub levels: &'static [(&'static str, u32)],
+    /// The lore's stops, from the top.
+    pub descent: &'static [Stop],
     /// The registry the names go to, and the prefix of each.
     pub registry_name: &'static str,
     pub prefix: &'static str,
@@ -42,6 +44,19 @@ pub struct Landing {
     pub pitch: &'static str,
     pub line: &'static str,
     pub levels: &'static [&'static str],
+}
+
+/// A stop of the lore's way down, `at` metres over the sea. `slot` and `piece`
+/// are empty at a crew's own member; `level` and `tier` are what the piece needs.
+pub struct Stop {
+    pub at: i32,
+    pub kind: &'static str,
+    pub name: &'static str,
+    pub text: &'static str,
+    pub slot: &'static str,
+    pub piece: &'static str,
+    pub level: u32,
+    pub tier: u32,
 }
 
 pub struct Crew {

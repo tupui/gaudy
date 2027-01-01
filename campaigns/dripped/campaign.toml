@@ -36,6 +36,86 @@ C = "anglerfish"
 G = "Sepp the ibex lives on ledges where the air runs thin."
 C = "Nix the anglerfish lives in a dark the sun never reaches."
 
+# The way down behind THE LORE, from the top: metres over the sea, the crew's
+# kind, a name, a line, and the piece its member wears there. Without a piece
+# it is the crew's own member, still clean. What a piece takes is the art's to
+# say. Every line is a fact: check it before changing one.
+[[descent]]
+at = 5364
+crew = "G"
+name = "Prayer flags"
+slot = "horn"
+piece = "prayer-flags"
+text = "Everest base camp."
+
+[[descent]]
+at = 4478
+crew = "G"
+name = "Rope"
+slot = "gear"
+piece = "rope-coil"
+text = "The Matterhorn, 1865. The rope broke on the way down."
+
+[[descent]]
+at = 3200
+crew = "G"
+name = "Sepp"
+text = "The Last Hut. One of them comes with every G account."
+
+[[descent]]
+at = 3140
+crew = "G"
+name = "Edelweiss"
+slot = "chew"
+piece = "edelweiss"
+text = "Above Zermatt, the highest one on record."
+
+[[descent]]
+at = -40
+crew = "C"
+name = "Black pearl"
+slot = "lure"
+piece = "black-pearl"
+text = "Pearl oysters live no deeper."
+
+[[descent]]
+at = -74
+crew = "C"
+name = "Mark V"
+slot = "outfit"
+piece = "mark-v"
+text = "USS Squalus, 1939. Navy divers went down to her in this."
+
+[[descent]]
+at = -500
+crew = "C"
+name = "Photophore"
+slot = "eyes"
+piece = "photophore"
+text = "Most animals here make their own light."
+
+[[descent]]
+at = -700
+crew = "C"
+name = "Barreleye"
+slot = "eyes"
+piece = "barreleye"
+text = "A fish that looks up through its own clear head."
+
+[[descent]]
+at = -900
+crew = "C"
+name = "Kraken arm"
+slot = "gear"
+piece = "kraken-arm"
+text = "Off Japan, 2004: the first photographs of a giant squid alive down here."
+
+[[descent]]
+at = -1500
+crew = "C"
+name = "Nix"
+text = "The Bottom Feeders. One of them comes with every C contract."
+
 # The levels, each from as many letters as the work fixes (Gaudy's
 # `letters`); the first is from 0.
 [[levels]]

@@ -34,6 +34,7 @@ struct CampaignToml {
     gateway: String,
     crews: BTreeMap<String, String>,
     lore: BTreeMap<String, String>,
+    descent: Vec<StopToml>,
     levels: Vec<LevelToml>,
     names: NamesToml,
     #[serde(default)]
@@ -45,6 +46,19 @@ struct CampaignToml {
 struct LevelToml {
     name: String,
     from: u32,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct StopToml {
+    at: i32,
+    crew: String,
+    name: String,
+    text: String,
+    #[serde(default)]
+    slot: String,
+    #[serde(default)]
+    piece: String,
 }
 
 #[derive(Deserialize)]
@@ -122,6 +136,7 @@ pub struct Folder {
     pub supply: u32,
     /// `(name, from letters)`, from 0 and rising.
     pub levels: Vec<(String, u32)>,
+    pub descent: Vec<Stop>,
     pub registry_name: String,
     pub prefix: String,
     /// The NFT contract and the registry on the build's network.
@@ -137,6 +152,19 @@ pub struct Folder {
     pub crews: [Crew; 2],
     /// The SHA-256 of the patch's font (rule.rs's FONT).
     pub font_sha256: [u8; 32],
+}
+
+/// A stop of the lore: `slot` and `piece` are empty at a crew's own member,
+/// and `level` and `tier` what the piece needs.
+pub struct Stop {
+    pub at: i32,
+    pub kind: String,
+    pub name: String,
+    pub text: String,
+    pub slot: String,
+    pub piece: String,
+    pub level: u32,
+    pub tier: u32,
 }
 
 pub struct Crew {
@@ -598,12 +626,46 @@ pub fn read(root: &Path, active: &str, network: &str, deny: &[String]) -> Result
     let Ok([g, c]) = <[Crew; 2]>::try_from(crews) else {
         unreachable!("one crew per kind")
     };
+    let mut descent: Vec<Stop> = Vec::new();
+    for s in campaign.descent {
+        let here = |what: &str| format!("campaign.toml: the descent's '{}' {what}", s.name);
+        if descent.last().is_some_and(|above| above.at <= s.at) {
+            return Err(here("is not under the one before it"));
+        }
+        let crew = match s.crew.as_str() {
+            "G" => &g,
+            "C" => &c,
+            _ => return Err(here("names no crew: G or C")),
+        };
+        let (level, tier) = if s.slot.is_empty() && s.piece.is_empty() {
+            (0, 0)
+        } else {
+            let slot = crew
+                .slots
+                .iter()
+                .find(|slot| slot.name == s.slot && slot.follows.is_none());
+            slot.and_then(|slot| slot.options.iter().find(|o| o.name == s.piece && o.weight > 0))
+                .map(|o| (o.level, o.tier))
+                .ok_or_else(|| here("wears a piece its crew never draws"))?
+        };
+        descent.push(Stop {
+            at: s.at,
+            kind: s.crew,
+            name: s.name,
+            text: s.text,
+            slot: s.slot,
+            piece: s.piece,
+            level,
+            tier,
+        });
+    }
     Ok(Folder {
         name: campaign.name,
         end: campaign.end,
         story: campaign.story.trim().into(),
         supply: campaign.supply,
         levels,
+        descent,
         registry_name: campaign.names.registry,
         prefix: campaign.names.prefix,
         networks: campaign
