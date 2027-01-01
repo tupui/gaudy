@@ -122,10 +122,12 @@ pub struct Draw {
     /// `(trait or slot, value)`, the hidden traits first, then the slots
     /// drawn at this level, in order; a slot that drew nothing says [`NONE`].
     pub traits: Vec<(&'static str, &'static str)>,
+    /// How many draws of such a token, of its level and its word's tier, each
+    /// piece luck drew takes on average.
+    pub odds: Vec<(&'static str, u32)>,
     /// The slots that drew a piece only some tokens can, for their level or
-    /// their word's tier, and how many draws of such a token it takes on
-    /// average.
-    pub rare: Vec<(&'static str, u32)>,
+    /// their word's tier.
+    pub rare: Vec<&'static str>,
     pub layers: Vec<Layer>,
 }
 
@@ -194,6 +196,12 @@ fn total<'a>(options: impl Iterator<Item = &'a Opt>, none: u32) -> u64 {
     options.map(|o| u64::from(o.weight)).sum::<u64>() + u64::from(none)
 }
 
+/// The draws it takes on average to get `option` of `options`, rounded.
+fn draws<'a>(option: &Opt, options: impl Iterator<Item = &'a Opt>, none: u32) -> u32 {
+    let weight = u64::from(option.weight);
+    ((total(options, none) + weight / 2) / weight) as u32
+}
+
 /// One of `options` by weight, or `None` by `none`'s weight.
 fn pick<'a>(options: impl Iterator<Item = &'a Opt> + Clone, none: u32, roll: u64) -> Option<&'a Opt> {
     let total = total(options.clone(), none);
@@ -225,10 +233,16 @@ impl Crew {
             .copied()
             .unwrap_or("#000000");
         let mut traits = Vec::new();
+        let mut odds = Vec::new();
         for t in self.traits {
             let value = match t.overrides.iter().rev().find(|(from, _)| *from <= level) {
                 Some((_, value)) => value,
-                None => pick(t.options.iter().filter(|o| o.weight > 0), 0, roll(seed, t.name)).map_or(NONE, |o| o.name),
+                None => {
+                    let drawable = t.options.iter().filter(|o| o.weight > 0);
+                    let option = pick(drawable.clone(), 0, roll(seed, t.name));
+                    odds.extend(option.map(|o| (t.name, draws(o, drawable, 0))));
+                    option.map_or(NONE, |o| o.name)
+                }
             };
             traits.push((t.name, value));
         }
@@ -258,9 +272,9 @@ impl Crew {
                         .iter()
                         .filter(|o| o.weight > 0 && o.level <= level && o.tier <= tier);
                     let option = pick(drawable.clone(), slot.none, roll(seed, slot.name));
-                    if let Some(o) = option.filter(|o| o.level > 0 || o.tier > 0) {
-                        let weight = u64::from(o.weight);
-                        rare.push((slot.name, ((total(drawable, slot.none) + weight / 2) / weight) as u32));
+                    odds.extend(option.map(|o| (slot.name, draws(o, drawable, slot.none))));
+                    if option.is_some_and(|o| o.level > 0 || o.tier > 0) {
+                        rare.push(slot.name);
                     }
                     option
                 }
@@ -276,6 +290,7 @@ impl Crew {
         Draw {
             background,
             traits,
+            odds,
             rare,
             layers,
         }

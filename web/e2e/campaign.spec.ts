@@ -25,14 +25,12 @@ test.beforeEach(async ({ context }) => {
 
 /**
  * A word nobody has hunted, so its NFT and its name are free: a letter, then
- * three of the address alphabet. The letter is no `G` or `C`: an address's own
- * may stand for it, and what sells is then the word after it.
+ * three of the address alphabet.
  */
 function fresh() {
   const [a, ...rest] = crypto.getRandomValues(new Uint8Array(4));
   const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
-  const first = letters.replace(/[GC]/g, '');
-  return first[a! % first.length]! + rest.map((b) => `${letters}234567`[b % 32]).join('');
+  return letters[a! % letters.length]! + rest.map((b) => `${letters}234567`[b % 32]).join('');
 }
 
 /**
@@ -128,22 +126,22 @@ test('a wallet short of XLM is told what it takes and what it has, and is asked 
 test('shopping around a legendary word turns up a rare piece, and its card says the same odds', async ({ page }) => {
   await enter(page);
   await page.locator('.mode [data-mode="C"]').click();
-  const rare = page.locator('#found-rare');
+  const rare = page.locator('#found-traits .is-rare');
   // One find in 22 or so of a legendary word holds one: 20 a hunt, a few hunts.
   await expect(async () => {
     await page.locator('#word').fill('');
     await page.locator('#word').fill('DEGEN');
     await page.locator('#chips .chip').first().click();
     await expect(page.locator('#found-count')).toHaveText(/\/20$/, { timeout: 30_000 });
-    for (let i = 1; i < 20 && (await rare.isHidden()); i++) {
+    for (let i = 1; i < 20 && !(await rare.count()); i++) {
       await page.locator('#found-next').click();
       await findsMember(page);
     }
-    await expect(rare).toBeVisible({ timeout: 100 });
+    await expect(rare.first()).toBeVisible({ timeout: 100 });
   }).toPass({ timeout: 180_000 });
-  const [, odds, piece] = (await rare.textContent())!.match(/^(1 in \d+) (.+)$/)!;
+  const said = await page.locator('#found-traits li').allTextContents();
   await page.locator('#found-grab').click();
-  await expect(page.locator('#nft-traits b').first()).toHaveText(`${piece} (${odds})`);
+  await expect(page.locator('#nft-traits li')).toHaveText(said);
 });
 
 test('a campaign G sale delivers the NFT its card showed, with the name it said, and its word sells once', async ({ page, context }) => {
@@ -173,8 +171,8 @@ test('a campaign G sale delivers the NFT its card showed, with the name it said,
     await expect(page.locator('#nft-tag')).toHaveText(/^NFT #\d+$/);
     await expect(page.locator('#nft-traits')).toHaveText(traits!);
     await expect(page.locator('#nft-state')).toHaveText(`NAMED ${name}`);
-    // The receipt is its buyer's alone.
-    await expect(page.locator('#print')).toBeVisible({ visible: view === 'yours' });
+    // What the wallet owns opens the same from either.
+    await expect(page.locator('#print')).toBeVisible();
     await page.locator('#stage-back').click();
   }
   // Theirs no longer sells: the wallet is not asked for anything.

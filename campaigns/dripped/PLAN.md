@@ -100,7 +100,7 @@ The server runs Gaudy's own `appraise` (`Target::appraise`, `crates/vanity/src/g
   | goggles; disco ball, lighthouse | Molten (8 letters) | 1 in 10 | 10 draws of 13 minutes: 2 hours |
   | gilded horn, edelweiss; kraken arm, Mark V, tackle, barreleye, pearl crust, black pearl, glass dome | a legendary word | 1 in 200 | 200 finds to look at, on one of 50 words, each sold once |
 
-  The sonar is a Soaked piece that also takes a cool word or better. The card and the hunt name a rare piece with its odds, which the module reads from the manifest (`Draw::rare`).
+  The sonar is a Soaked piece that also takes a cool word or better. The card and the hunt list each piece drawn with its odds, which the module reads from the manifest (`Draw::odds`), the rare ones in gold (`Draw::rare`).
 - **New draws for the same address are tedious.** They need a new session, which the server limits: sessions last hours, a few per IP per day. A sale does not end the session.
 - **One function draws the traits.** It takes the seed, the level and the tier, and reads the art's manifest. A new crate with no I/O, `crates/nft`, holds it and the level rule. The page, the server and the checks all run it, so the card, the mint and the metadata agree. Work widens the pools: an option can require a level or a tier.
 - **It can be checked, and no buyer can bias it.**

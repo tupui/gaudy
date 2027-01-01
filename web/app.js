@@ -43,7 +43,7 @@ const el = {
   hunting: $('hunting'), huntingWhat: $('hunting-what'), huntingBar: $('hunting-bar'), huntingEta: $('hunting-eta'), huntStop: $('hunt-stop'),
   found: $('found'), foundSay: $('found-say'), foundAddr: $('found-addr'), foundPrice: $('found-price'), foundEur: $('found-eur'),
   pager: $('pager'), foundPrev: $('found-prev'), foundCount: $('found-count'), foundNext: $('found-next'), foundNewest: $('found-newest'),
-  foundFunding: $('found-funding'), foundGrab: $('found-grab'), foundX: $('found-x'), foundArt: $('found-art'), foundRare: $('found-rare'),
+  foundFunding: $('found-funding'), foundGrab: $('found-grab'), foundX: $('found-x'), foundArt: $('found-art'), foundWhat: $('found-what'), foundTraits: $('found-traits'),
   frozen: $('frozen'), missed: $('missed'), missedN: $('missed-n'),
   feedDown: $('feed-down'), feed: $('feed'),
   empty: $('feed-empty'), emptyBig: $('empty-big'),
@@ -822,7 +822,7 @@ function onFind(hit) {
   if (state.finds.length > 1) return;
   el.foundSay.textContent = `Found ${wordsOf(hit).join(' ')}, ${xlm(hit.price)} XLM.`;
   if (narrow.matches) {
-    el.found.scrollIntoView({ block: 'nearest', behavior: reduced.matches ? 'auto' : 'smooth' });
+    el.found.scrollIntoView({ block: 'start', behavior: reduced.matches ? 'auto' : 'smooth' });
   }
 }
 
@@ -859,21 +859,22 @@ function paintFound() {
 /** While a campaign runs, the find's member beside it: what this address would mint. */
 function paintFoundMember(hit) {
   const on = !!app.campaign;
-  el.found.classList.toggle('has-art', on);
-  el.foundArt.hidden = !on;
+  const show = (shown) => {
+    el.found.classList.toggle('has-art', shown);
+    for (const n of [el.foundArt, el.foundWhat, el.foundTraits]) n.hidden = !shown;
+  };
+  show(on);
   if (!on) return;
   el.foundArt.getContext('2d').clearRect(0, 0, el.foundArt.width, el.foundArt.height);
   el.foundArt.removeAttribute('aria-label');
   delete el.foundArt.dataset.address;
-  el.foundRare.hidden = true;
+  el.foundWhat.textContent = '';
+  el.foundTraits.replaceChildren();
   memberOf(hit).then((m) => {
     if (el.foundAddr.dataset.address !== hit.address) return;
-    const crew = crewOf(hit.kind);
-    el.foundArt.setAttribute('aria-label', `With it: ${crew.name}, ${app.campaign.levels[m.claim.level]}, wearing ${m.claim.word}`);
-    // The rarest piece it drew, for whoever looks through the finds.
-    const [rarest] = luck(m.drawn);
-    el.foundRare.hidden = !rarest?.odds;
-    if (rarest?.odds) el.foundRare.replaceChildren(node('b', null, oneIn(rarest.odds)), ` ${rarest.text}`);
+    el.foundWhat.textContent = memberName(hit.kind, m.claim);
+    el.foundArt.setAttribute('aria-label', `With it: ${el.foundWhat.textContent}, wearing ${m.claim.word}`);
+    paintTraits(el.foundTraits, m.drawn);
     return paintMember(el.foundArt, hit, m).then(() => {
       // the address whose member the canvas now shows
       if (el.foundAddr.dataset.address === hit.address) el.foundArt.dataset.address = hit.address;
@@ -881,8 +882,7 @@ function paintFoundMember(hit) {
   }).catch(() => {
     // no picture: the find takes the card's whole width again
     if (el.foundAddr.dataset.address !== hit.address) return;
-    el.foundArt.hidden = true;
-    el.found.classList.remove('has-art');
+    show(false);
   });
 }
 
@@ -944,9 +944,8 @@ async function connectWallet() {
   }
   el.connect.disabled = false;
   paintWallet();
-  if (state.view !== 'yours') return;
-  openYours();
-  if (state.wallet && !state.stage) el.yoursTitle.focus();
+  LOADS[state.view]();
+  if (state.view === 'yours' && state.wallet && !state.stage) el.yoursTitle.focus();
 }
 
 /** DISCONNECT takes the place of the address, in the same box. */
@@ -959,7 +958,7 @@ async function disconnectWallet() {
   el.disconnect.hidePopover();
   state.wallet = null;
   paintWallet();
-  if (state.view === 'yours') openYours();
+  LOADS[state.view]();
   try {
     await (await kit()).disconnect();
   } catch {
@@ -1463,7 +1462,8 @@ async function checkToken(s, again = true) {
     const answer = await app.server.claim({ address: s.hit.address, buyer: state.wallet, hunt: s.hit.typed });
     Object.assign(t, { answer, down: false, refused: null });
     // The server's draw is the one the token gets; the card shows it, and only a different one counts as a change.
-    if (JSON.stringify(answer.draw) !== JSON.stringify(t.drawn)) t.drawn = answer.draw;
+    const looks = (d) => JSON.stringify([d?.background, d?.traits]);
+    if (looks(answer.draw) !== looks(t.drawn)) t.drawn = answer.draw;
     paintNft(s);
     return answer;
   } catch (error) {
@@ -1669,33 +1669,34 @@ function nameLine(t) {
   return [];
 }
 
+/** A member's level and crew. */
+const memberName = (kind, { level }) => `${app.campaign.levels[level]} · ${crewOf(kind).name}`;
+
 /**
- * A draw's traits as the card lists them: what luck drew, not the slots that
- * only show another trait (the back, after the skin). The rare pieces, which
- * take work or a word, come first, each with its odds.
+ * What luck drew, a line each with its odds among the draws of its level and
+ * its word's tier, the rarest first. The pieces that take work or a word are
+ * lit. Left out: the slots that only show another trait (the back, after the
+ * skin), a fur known by its number alone, and those that drew nothing.
  */
-function luck(drawn) {
-  const odds = ([slot]) => drawn.rare[slot] ?? 0;
-  return drawn.traits
-    .filter(([slot, piece]) => piece !== 'none' && !drawn.follows.includes(slot))
+function paintTraits(list, drawn) {
+  const odds = ([slot]) => drawn.odds[slot] ?? 1;
+  list.replaceChildren(...drawn.traits
+    .filter(([slot, piece]) => !/^(none|\d+)$/.test(piece) && !drawn.follows.includes(slot))
     .sort((a, b) => odds(b) - odds(a))
-    .map((trait) => ({ text: trait.join(' '), odds: odds(trait) }));
+    .map((trait) => {
+      const [slot, piece] = trait;
+      const li = node('li', drawn.rare.includes(slot) ? 'is-rare' : null);
+      li.append(node('span', null, slot), ' ', node('b', null, piece.replaceAll('-', ' ')), ' ', node('span', null, odds(trait) > 1 ? `1 in ${odds(trait)}` : 'always'));
+      return li;
+    }));
 }
 
-/** A rare piece's odds, among the draws of its level and its word's tier. */
-const oneIn = (odds) => `1 in ${odds}`;
-
-/** The member's level, crew and traits, on the card and for a screen reader. */
-function paintFacts(kind, { level: n, word }, draw) {
-  const crew = crewOf(kind);
-  const level = app.campaign.levels[n];
-  el.nftWhat.textContent = `${level} · ${crew.name}`;
-  const drawn = draw ? luck(draw) : [];
-  el.nftTraits.replaceChildren(
-    ...drawn.flatMap(({ text, odds }, i) => [i ? ', ' : '', odds ? node('b', null, `${text} (${oneIn(odds)})`) : text]),
-  );
-  const traits = el.nftTraits.textContent;
-  el.nftArt.setAttribute('aria-label', `${crew.name}, ${level}, its patch reads ${word}${traits ? `: ${traits}` : ''}`);
+/** The member's level, crew and traits on the card. */
+function paintFacts(kind, claim, drawn) {
+  el.nftWhat.textContent = memberName(kind, claim);
+  if (drawn) paintTraits(el.nftTraits, drawn);
+  else el.nftTraits.replaceChildren();
+  el.nftArt.setAttribute('aria-label', `${el.nftWhat.textContent}, its patch reads ${claim.word}`);
 }
 
 function paintNft(s) {
@@ -1949,6 +1950,22 @@ function tile({ token, kind, word, about, onOpen }) {
   return li;
 }
 
+/** The tile of an address sold: `token`, its NFT, if it has one, and `sale`, if it is the wallet's own. */
+function soldTile({ token, sale }) {
+  const { address } = token ?? sale;
+  const about = node('span', 'tile-about', token ? `#${token.id} · ${app.campaign.levels[token.level]}` : sale.time.slice(0, 10));
+  if (token?.tier === 'legendary') about.append(' · ', node('b', null, 'legendary'));
+  if (sale && state.view === 'gallery') about.append(' · ', node('b', 'is-own', 'yours'));
+  return tile({ token, kind: address[0], word: token?.word ?? wordOf(address) ?? short(address), about, onOpen: (b) => openSold({ token, sale }, b) });
+}
+
+/** What `wallet` bought, newest first, or null without an answer. A sale of this session Horizon does not list yet is on top; the page knows more of its own. */
+async function salesOf(wallet) {
+  const listed = await purchases({ horizon: app.horizon, payTo: app.site.payTo, wallet }).catch(() => null);
+  const own = state.sales.filter((s) => s.wallet === wallet);
+  return listed && [...own, ...listed.filter((h) => !own.some((s) => s.hash === h.hash))];
+}
+
 function fillTiles(list, tiles) {
   for (const art of list.querySelectorAll('canvas')) seen.unobserve(art);
   list.replaceChildren(...tiles);
@@ -1964,7 +1981,7 @@ async function openYours() {
   }
   el.yoursMsg.textContent = 'Reading the chain…';
   const [sales, tokens] = await Promise.all([
-    purchases({ horizon: app.horizon, payTo: app.site.payTo, wallet }).catch(() => null),
+    salesOf(wallet),
     app.tokens ? app.tokens.all().catch(() => null) : [],
   ]);
   if (state.view !== 'yours' || state.wallet !== wallet) return;
@@ -1972,29 +1989,18 @@ async function openYours() {
     el.yoursMsg.textContent = 'The network did not answer. Try again in a minute.';
     return;
   }
-  // A sale of this session Horizon does not list yet still shows, on top; the page knows more of its own.
-  const own = state.sales.filter((s) => s.wallet === wallet);
-  const all = [...own, ...sales.filter((h) => !own.some((s) => s.hash === h.hash))];
   const nfts = new Map((tokens ?? app.tokens.kept()).map((t) => [t.address, t]));
-  el.yoursMsg.textContent = !all.length ? 'Nothing bought with this wallet in the last year.' : tokens ? '' : 'The network did not answer: some pictures are missing.';
-  fillTiles(el.yoursList, all.map((sale) => {
-    const token = nfts.get(sale.address);
-    return tile({
-      token,
-      kind: sale.kind,
-      word: token?.word ?? wordOf(sale.address) ?? short(sale.address),
-      about: node('span', 'tile-about', sale.time.slice(0, 10)),
-      onOpen: (b) => openSold({ token, sale }, b),
-    });
-  }));
+  el.yoursMsg.textContent = !sales.length ? 'Nothing bought with this wallet in the last year.' : tokens ? '' : 'The network did not answer: some pictures are missing.';
+  fillTiles(el.yoursList, sales.map((sale) => soldTile({ token: nfts.get(sale.address), sale })));
 }
 
 async function openGallery() {
   el.galleryMsg.textContent = 'Reading the chain…';
-  const tokens = await app.tokens.all().catch(() => null);
-  if (state.view !== 'gallery') return;
-  el.galleryMsg.textContent = tokens ? '' : 'The network did not answer. Try again in a minute.';
-  if (tokens) paintGallery(tokens);
+  const { wallet } = state;
+  const [tokens, sales] = await Promise.all([app.tokens.all().catch(() => null), wallet ? salesOf(wallet) : []]);
+  if (state.view !== 'gallery' || state.wallet !== wallet) return;
+  el.galleryMsg.textContent = !tokens ? 'The network did not answer. Try again in a minute.' : sales ? '' : 'The network did not answer: yours are not marked.';
+  if (tokens) paintGallery(tokens, new Map((sales ?? []).map((sale) => [sale.address, sale])));
 }
 
 /** What a level's word takes, for the empty tile. */
@@ -2005,10 +2011,11 @@ function needs(level) {
   return next ? `${from} letters` : `${from} letters or more`;
 }
 
-function paintGallery(tokens) {
+/** `own`: the connected wallet's sales, by address. */
+function paintGallery(tokens, own) {
   const { supply, crews, levels } = app.campaign;
   const left = supply - tokens.length;
-  const again = () => paintGallery(tokens);
+  const again = () => paintGallery(tokens, own);
   el.galleryCount.replaceChildren(node('span', 'sr', 'Gallery: '), `${nf.format(tokens.length)} OUT.`, node('br'), node('b', null, `${nf.format(left)} LEFT.`));
 
   const toggle = (cls, on, onPick, ...content) => {
@@ -2041,11 +2048,7 @@ function paintGallery(tokens) {
   }));
 
   const shown = inCrew.filter((t) => state.level === null || t.level === state.level).reverse();
-  const tiles = shown.map((token) => {
-    const about = node('span', 'tile-about', `#${token.id} · ${levels[token.level]}`);
-    if (token.tier === 'legendary') about.append(' · ', node('b', null, 'legendary'));
-    return tile({ token, word: token.word, about, onOpen: (b) => openSold({ token }, b) });
-  });
+  const tiles = shown.map((token) => soldTile({ token, sale: own.get(token.address) }));
   if (left > 0) {
     const need = state.level === null ? `${nf.format(supply)} ever, one per word` : needs(state.level);
     const next = tile({ kind: `#${tokens.length}`, word: 'HUNT A WORD', about: node('span', 'tile-about', need), onOpen: goHunt });

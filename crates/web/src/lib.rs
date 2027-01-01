@@ -935,10 +935,10 @@ pub fn token_seed(session: &[u8], address: &str) -> Result<Vec<u8>, JsValue> {
 }
 
 /// The token a 32-byte `seed` draws on the crew of `kind_letter`, at `level`,
-/// for a word of `tier_name`: `{crew, level, background, traits, rare,
-/// layers}`. `traits` holds `[name, value]` pairs; `rare`, the slots whose
-/// piece takes work or a word, each with the draws it takes on average;
-/// `layers` holds file paths in the campaign folder, bottom first, with `null`
+/// for a word of `tier_name`: `{crew, level, background, traits, odds,
+/// rare, layers}`. `traits` holds `[name, value]` pairs; `odds`, the draws
+/// each piece luck drew takes on average, by trait or slot; `rare`, the slots
+/// whose piece takes work or a word; `layers` holds file paths in the campaign folder, bottom first, with `null`
 /// where the word's patch goes.
 #[wasm_bindgen(js_name = drawToken)]
 pub fn draw_token(seed: &[u8], kind_letter: &str, level: u32, tier_name: &str) -> Result<Object, JsValue> {
@@ -963,10 +963,11 @@ pub fn draw_token(seed: &[u8], kind_letter: &str, level: u32, tier_name: &str) -
             )
         })
         .collect();
-    let rare = Object::new();
-    for (slot, draws) in &drawn.rare {
-        Reflect::set(&rare, &(*slot).into(), &(*draws).into()).expect("a plain object");
+    let odds = Object::new();
+    for (name, draws) in &drawn.odds {
+        Reflect::set(&odds, &(*name).into(), &(*draws).into()).expect("a plain object");
     }
+    let rare: Array = drawn.rare.iter().map(|slot| JsValue::from_str(slot)).collect();
     // the slots shown through another trait, which add nothing to what luck drew
     let follows: Array = crew
         .slots
@@ -988,6 +989,7 @@ pub fn draw_token(seed: &[u8], kind_letter: &str, level: u32, tier_name: &str) -
         ("background", drawn.background.into()),
         ("traits", traits.into()),
         ("follows", follows.into()),
+        ("odds", odds.into()),
         ("rare", rare.into()),
         ("layers", layers.into()),
     ]))
