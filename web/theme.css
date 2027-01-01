@@ -379,7 +379,8 @@ body:not([data-view='feed']) :is(.rate, .btn-pause, .hunt) { display: none; }
   color: var(--bone);
   word-break: break-all;
 }
-.found-addr .w { color: var(--acid); }
+/* the face has one weight: a made-up bold is wider in Safari, and wraps a letter early */
+.found-addr .w { color: var(--acid); font-weight: 400; }
 .found-deal { display: flex; align-items: center; gap: 8px; }
 .found-price {
   display: inline-flex;
