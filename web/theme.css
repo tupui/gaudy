@@ -1114,7 +1114,7 @@ body:not([data-view='feed']) :is(.rate, .btn-pause, .hunt) { display: none; }
   .nav { order: 1; flex: 1 0 calc(100% - 128px); }
   .rate { order: 2; }
   .acts .btn-pause { order: 3; height: 44px; border: 0; }
-  .acts :is(#connect, #disconnect) { width: clamp(104px, 100vw - 224px, 136px); padding: 0; }
+  .acts :is(#connect, #disconnect) { width: clamp(108px, 100vw - 212px, 136px); padding: 0; }
 }
 /* beside a whole GAUDY, a wallet's address in smaller letters; the rate gives way to the views */
 @media (max-width: 359px) {
