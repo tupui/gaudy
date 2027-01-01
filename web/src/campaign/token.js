@@ -59,6 +59,7 @@ export async function paintToken(canvas, drawn, { word, tier, at }) {
   // The patch's colours are the theme's: its cloth, and a thread per tier.
   const css = getComputedStyle(canvas);
   const colours = { cloth: css.getPropertyValue('--void').trim(), thread: css.getPropertyValue(`--patch-${tier}`).trim() };
+  if (!colours.cloth || !colours.thread) throw new Error(`the theme has no patch for a ${tier} word`);
   x.fillStyle = drawn.background;
   x.fillRect(0, 0, n, n);
   for (const f of files) {

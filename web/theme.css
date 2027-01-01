@@ -71,6 +71,10 @@
 
   /* legendary and rare */
   --gold: #ffc83d;
+  /* the thread of a member's patch, by its word's tier: token.js reads them by name */
+  --patch-plain: var(--acid);
+  --patch-cool: #d8dde6;
+  --patch-legendary: var(--gold);
 }
 
 /* ── reset ─────────────────────────────────────────────────────────────── */
