@@ -2246,7 +2246,7 @@ const utc = (when) => `${when.toISOString().slice(0, 19).replace('T', ' ')} UTC`
 const euros = (cents) => `${(cents / 100).toFixed(2)} EUR`;
 
 /** A receipt (`receiptFor`) as lines, with what the campaign's server delivered; what it lacks is left out. */
-function fillReceipt(r, sale, came) {
+function fillReceipt(r, sale, token) {
   const seller = app.site.seller;
   el.rcSeller.replaceChildren(
     node('p', 'rc-name', seller.name),
@@ -2264,8 +2264,8 @@ function fillReceipt(r, sale, came) {
     receiptLine('Salt', mono(sale.salt));
     receiptLine('Deployer', mono(sale.deployer));
   }
-  if (came?.token != null) receiptLine('NFT', `${app.campaign.name} #${came.token}, ${came.word}`);
-  if (came?.named) receiptLine('Name', `${came.name}, in the Stellar Registry`);
+  if (token) receiptLine('NFT', `${app.campaign.name} #${token.id}, ${token.word}`);
+  if (token?.named) receiptLine('Name', `${token.word.toLowerCase()}, in the Stellar Registry`);
   receiptLine('Buyer wallet', mono(sale.wallet));
   receiptLine('Price', `${xlm(r.price)} XLM`, r.eur ? euros(r.eur.price) : null);
   receiptLine('VAT rate', `${r.vatRate}%`);
@@ -2290,10 +2290,10 @@ function fillReceipt(r, sale, came) {
 async function openReceipt(sale, button) {
   const asked = { button };
   state.receipt = asked;
-  // A campaign's NFT and name, as its server delivered them; a sale without has none.
-  const asks = app.campaign ? app.server.sale(sale.address).catch(() => null) : null;
+  // A campaign's NFT and name, as the chain has them; a sale without has none.
+  const asks = app.tokens?.all().catch(() => app.tokens.kept());
   let r;
-  let came;
+  let token;
   button.disabled = true;
   button.textContent = 'Loading…';
   try {
@@ -2301,13 +2301,13 @@ async function openReceipt(sale, button) {
   } catch {
     r = gaudy.receipt(sale.price);
   } finally {
-    came = await asks;
+    token = (await asks)?.find((t) => t.address === sale.address);
     button.disabled = false;
     button.textContent = 'Receipt';
   }
   // Its card has closed, or another receipt was asked for.
   if (state.receipt !== asked) return;
-  fillReceipt(r, sale, came);
+  fillReceipt(r, sale, token);
   el.body.classList.add('has-receipt');
   if (!handheld()) return window.print();
   el.stage.inert = true;

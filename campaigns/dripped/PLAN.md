@@ -331,7 +331,7 @@ Research, not legal advice.
 ## Documents
 
 - **The Terms and the Privacy notice** (`web/legal/`) cover the campaign and testnet.
-- **The receipt** names the NFT and the name the server delivered. The books (`gaudy ledger`) do not: they record money, and the NFT comes free.
+- **The receipt** names the NFT and the name, as the chain has them. The books (`gaudy ledger`) do not: they record money, and the NFT comes free.
 
 ## Tests
 

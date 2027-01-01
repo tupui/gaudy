@@ -1,9 +1,10 @@
 // The campaign's NFTs, read from its contract's own entries on chain: ids run
 // from 0 in the order of the sales, so the ones not read yet are asked for by
 // number, 200 a request (the most an RPC node takes), until one is missing.
-// - all(): every NFT, for the gallery and YOURS. The browser keeps what it
-//   has read, so a later visit asks only for what came since, at most once a
-//   minute, and again for those still without a name, which may get one.
+// - all(): every NFT, for the gallery, YOURS and a receipt. A visit's first
+//   call reads them all, since one may have changed; then, at most once a
+//   minute, what came since and those still without a name, which may get
+//   one. The browser keeps what it has read for when no node answers.
 // - over(): whether the last one is out: one key, read once per visit, and
 //   never again once it is.
 
@@ -34,6 +35,8 @@ export function createTokens({ gaudy, rpc, cache }) {
   const kept = read(key);
   /** By id, in order. */
   const known = new Map(Array.isArray(kept) ? kept.map((t) => [t.id, t]) : []);
+  /** Whether this visit has read again what an earlier one kept. */
+  let reread = false;
   const next = () => Math.max(-1, ...known.keys()) + 1;
 
   async function fetchTokens(ids) {
@@ -43,10 +46,10 @@ export function createTokens({ gaudy, rpc, cache }) {
   }
 
   async function load() {
-    const unnamed = [...known.values()].filter((t) => !t.named).map((t) => t.id);
+    const stale = [...known.values()].filter((t) => !reread || !t.named).map((t) => t.id);
     for (;;) {
       const from = next();
-      const again = unnamed.splice(0, PER_REQUEST);
+      const again = stale.splice(0, PER_REQUEST);
       const fresh = Array.from({ length: Math.min(PER_REQUEST - again.length, supply - from) }, (_, i) => from + i);
       if (!fresh.length && !again.length) break;
       const tokens = await fetchTokens([...fresh, ...again]);
@@ -54,6 +57,7 @@ export function createTokens({ gaudy, rpc, cache }) {
       write(key, [...known.values()]);
       if (fresh.length && next() < from + fresh.length) break;
     }
+    reread = true;
     return [...known.values()];
   }
 
