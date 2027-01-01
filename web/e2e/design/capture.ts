@@ -27,20 +27,20 @@ test.beforeAll(() => Promise.all([buyer.fund(), stranger.fund()]));
 
 const names = new Set(BOARDS.map((b) => b.name));
 
-/** The page as it is now, or all of `whole` when it scrolls, saved as board `name`. */
-async function shot(page: Page, name: string, whole?: string) {
+/** The page as it is now, or all of `whole` when it scrolls, or the full page, saved as board `name`. */
+async function shot(page: Page, name: string, whole?: string | { fullPage: true }) {
   if (!names.has(name)) throw new Error(`no board is called ${name}`);
   const root = page.locator('html');
   await root.evaluate((d) => { d.dataset.network = 'mainnet'; });
   const view = page.viewportSize()!;
-  if (whole) {
+  if (typeof whole === 'string') {
     const height = await page.locator(whole).evaluate((n) => Math.max(n.scrollHeight, document.documentElement.clientHeight));
     await page.setViewportSize({ width: view.width, height });
   }
   // Stamps slam, drips run and pictures load.
   await page.waitForTimeout(2_500);
-  await page.screenshot({ path: `design-out/shots/${name}.png` });
-  if (whole) await page.setViewportSize(view);
+  await page.screenshot({ path: `design-out/shots/${name}.png`, fullPage: typeof whole === 'object' });
+  if (typeof whole === 'string') await page.setViewportSize(view);
   await root.evaluate((d) => { d.dataset.network = 'testnet'; });
 }
 
@@ -258,7 +258,17 @@ test('look around the gallery, and get help', async ({ page }) => {
   await expect(page.locator('#gallery-list .tile').nth(2)).toBeVisible({ timeout: 20_000 });
   await shot(page, 'Gallery');
   await page.locator('#gallery-lore').click();
-  await shot(page, 'Lore');
+  // The whole way down in one picture, each stop painted as it is passed. It is
+  // sized by the window, so the window stays and the page grows.
+  for (const stop of await page.locator('#descent .stop').all()) {
+    await stop.scrollIntoViewIfNeeded();
+    await page.waitForTimeout(300);
+  }
+  const lore = page.locator('#lore');
+  await lore.evaluate((n) => n.scrollTo(0, 0));
+  await lore.evaluate((n) => Object.assign(n.style, { position: 'absolute', inset: '0 0 auto', height: 'auto', overflow: 'visible' }));
+  await shot(page, 'Lore', { fullPage: true });
+  await lore.evaluate((n) => Object.assign(n.style, { position: '', inset: '', height: '', overflow: '' }));
   await page.locator('#lore-back').click();
   await page.locator('#gallery-crews .crew').first().click();
   await shot(page, 'GalleryFilter');
