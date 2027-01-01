@@ -84,7 +84,7 @@ crew = "C"
 name = "Mark V"
 slot = "outfit"
 piece = "mark-v"
-text = "USS Squalus, 1939. Navy divers went down to her in this."
+text = "USS Squalus, 1939. Navy divers went down to her."
 
 [[descent]]
 at = -500
