@@ -101,6 +101,18 @@ New art, new odds or new code go into the contract that sells, never into a new 
 
 Tokens minted before keep their pictures, which are pinned and drawn from the art of their day: tokens 0 to 2 from the manifest `b76ac835…`, commit 5fe8277; from token 3 on, `d2e35f7e…`. The contract keeps only the latest hash, so write here and in `PLAN.md` (The art freezes at launch) the first token of each new one: the contract's `next` at the upgrade.
 
+## A word that lost its first letter
+
+Before January 2027, a word typed with the address's own first letter was minted and named without it: `GANDALF`, on `GANDALF…`, became `ANDALF`. `scripts/correct-word.ts` corrects one token in place, through `contracts/correct`: its word, its picture and metadata, and its name. Its traits, level and number stay. The name needs the buyer: an account consents to each of its names.
+
+1. The fixed server and page are out, or the next such sale loses its letter too.
+2. `make contracts worker-wasm`, then `bun scripts/correct-word.ts <network> <address>`. It sends nothing: it reads the chain, says what would change, writes the new picture, its metadata and their CARs into `target/correct/<word>/`, and prints the transaction by which the buyer consents.
+3. Pin both: run it with `FILEBASE_TOKEN` set.
+4. The buyer signs and sends the transaction from the address itself, which their wallet controls. Any change to the account makes the printed one stale: run the script again for a fresh one.
+5. `bun scripts/correct-word.ts <network> <address> send`, once every sale is delivered. The admin sends three transactions, and a mint that falls between them is refused and tried again by the server. If it stops between the upgrade and the correction, it prints the call that ends it.
+
+The server's own record of the sale (`GET /sale/<address>`) keeps the old word and picture; the page reads the chain.
+
 ## While it runs
 
 - The server logs an operator balance under 50 XLM at every delivery, with its network: `bunx wrangler tail gaudy-campaign`.

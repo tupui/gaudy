@@ -15,6 +15,7 @@ import { Address, nativeToScVal, xdr, type Keypair } from "@stellar/stellar-sdk"
 import { Refused, exists, invoke, read } from "./chain";
 import type { ClaimRow } from "./desk";
 import { pin } from "./ipfs";
+import { secret } from "./networks";
 import { tokenFiles, TIERS, type Net } from "./module";
 
 const str = (s: string) => nativeToScVal(s, { type: "string" });
@@ -73,8 +74,9 @@ export async function deliver(
     let metadata = claim.meta_cid;
     if (!metadata) {
       const files = tokenFiles(Buffer.from(claim.seed, "hex"), claim.address[0]!, claim.level, TIERS[claim.tier]!, claim.word, claim.address);
-      await pin(env, files.imageCar, files.imageCid);
-      await pin(env, files.metadataCar, files.metadataCid);
+      const bucket = secret(env, "FILEBASE_TOKEN");
+      await pin(bucket, files.imageCar, files.imageCid);
+      await pin(bucket, files.metadataCar, files.metadataCid);
       pinned({ image: files.imageCid, metadata: files.metadataCid });
       metadata = files.metadataCid;
     }

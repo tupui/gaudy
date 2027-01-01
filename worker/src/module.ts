@@ -58,8 +58,9 @@ export interface Draw {
   level: number;
   background: string;
   traits: [string, string][];
-  /** The slots whose piece takes work or a word, and the draws it takes on average. */
+  /** One draw in how many gives each slot its piece. */
   odds: Record<string, number>;
+  /** The slots whose piece takes work or a word. */
   rare: string[];
   /** The slots shown through another trait. */
   follows: string[];
