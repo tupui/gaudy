@@ -125,7 +125,7 @@ campaigns/dripped/
 ```
 
 **`campaign.toml`** holds what changes from one campaign to the next:
-- the name, the splash's headline and pitch, the social card's line, the story and each crew's lore;
+- the name, the splash's headline and pitch, the closing screen's line, the story and each crew's lore;
 - the supply;
 - per network, the NFT contract's id, which is also the `C` deployer;
 - the registry names go to: its name (`registry = "unverified"` for now), its contract id per network, and an optional prefix for the names;

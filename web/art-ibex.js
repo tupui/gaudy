@@ -12,8 +12,8 @@
  * in rivulets, a level further every time; the last covers it from side to
  * side and leaves it Molten, and runs off at its foot. His jaw's fall behind
  * them into the dark. Nix rises out of the dark as they appear. It ends as it
- * stands with reduced motion and on the social card, where nothing moves:
- * both at Molten, as they are drawn.
+ * stands with reduced motion, where nothing moves: both at Molten, as they
+ * are drawn.
  *
  * He is drawn as a vector (./campaign/splash/painter.svg, traced from his
  * picture by tools/splash.py) once it has loaded, so the goo and he are the
@@ -49,7 +49,7 @@ export function ibexArt({ painter, ready }) {
         const box = document.createElement('div');
         box.className = `splash-member is-${crew}`;
         box.setAttribute('role', 'img');
-        // nothing shows until its first frame does (the card never loads one)
+        // nothing shows until its first frame does
         box.hidden = true;
         return box;
       });
@@ -60,24 +60,22 @@ export function ibexArt({ painter, ready }) {
       const painted = root.querySelector('.painter');
       painted.after(scene);
       // his vector takes his picture's place once it can show at once
-      if (!ctx.card) {
-        const vector = new Image();
-        vector.src = art('painter.svg');
-        vector.decode().then(() => { if (!stopped) painted.src = vector.src; }, () => {});
-      }
+      const vector = new Image();
+      vector.src = art('painter.svg');
+      vector.decode().then(() => { if (!stopped) painted.src = vector.src; }, () => {});
 
       ready.then(async ({ campaign }) => {
         if (!campaign) return;
         ctx.line.textContent = campaign.line;
         // his headline over the dark, and what he does over the find, in the line's place
-        if (campaign.pitch && !ctx.card) {
+        if (campaign.pitch) {
           const title = Object.assign(document.createElement('p'), { className: 'splash-title' });
           title.append(...campaign.title.split('\n').map((text) => Object.assign(document.createElement('span'), { textContent: text })));
           root.prepend(title, Object.assign(document.createElement('p'), { className: 'splash-pitch', textContent: campaign.pitch }));
           ctx.line.hidden = true;
         }
         const top = campaign.levels.length - 1;
-        const still = ctx.reduced || ctx.card;
+        const still = ctx.reduced;
         const layers = CREWS.map((crew, i) => {
           members[i].setAttribute('aria-label', `${NAMES[crew]} under GAUDY's acid: ${campaign.levels[top]}`);
           const imgs = campaign.levels.map((_, n) => Object.assign(document.createElement('img'), { alt: '', src: frame(crew, n) }));

@@ -141,9 +141,10 @@ test('arrive', async ({ page, context }) => {
 // The picture a shared link shows, as it ships: assets/card.png.
 test('the social card', async ({ page }) => {
   await page.setViewportSize({ width: 1200, height: 630 });
-  await page.goto('/?card');
-  await expect(page.locator('.is-molten .splash-member').first()).toBeVisible({ timeout: 15_000 });
+  await page.goto('/?card&network=testnet');
+  await expect(page.locator('.painter')).toBeVisible();
   await shot(page, 'SocialCard');
+  await expect(page.locator('.net')).toBeHidden();
   await page.screenshot({ path: '../assets/card.png', scale: 'css' });
 });
 

@@ -2566,10 +2566,12 @@ let loaded;
 const ready = new Promise((resolve) => { loaded = resolve; });
 
 // Every load opens on GAUDY in front of the drop, which boots underneath;
-// ?card renders the social card alone. The campaign's landing (dev.ts and
-// build.ts mark the page with it) is the same on both networks.
+// ?card renders the social card alone: the painter and the mark, whatever runs.
+// The campaign's landing (dev.ts and build.ts mark the page with it) is the
+// same on both networks.
+const { campaign: landing, splash: gate } = document.documentElement.dataset;
 const splash = createSplash({
-  art: document.documentElement.dataset.campaign
+  art: landing && gate !== 'card'
     ? ibexArt({ painter: painterArt({ src: './assets/painter.webp' }), ready })
     : painterArt({ src: './assets/painter.webp' }),
   onEnter(hit, grabbed, to) {
@@ -2585,5 +2587,3 @@ const splash = createSplash({
   },
 });
 if (!splash.card) boot();
-// The card draws from the campaign's texts alone: no network, no grinder.
-else init({ module_or_path: wasmUrl }).then(() => loaded({ campaign: gaudy.landing() }));
